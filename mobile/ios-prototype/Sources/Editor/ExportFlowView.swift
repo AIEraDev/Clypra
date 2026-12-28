@@ -136,6 +136,7 @@ struct ExportFlowView: View {
     @State private var savingToPhotos: Bool = false
     @State private var copiedDiagnostics: Bool = false
     @State private var previewMuted: Bool = true
+    @State private var livePosterImage: UIImage? = nil
 
     private var proj: Project? { store.activeProject }
 
@@ -297,19 +298,36 @@ struct ExportFlowView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    // Aspect-Accurate Hero Poster Bay
+                    // Aspect-Accurate Live Preview Bay matching the Editor frame 1:1
                     if let proj = proj {
-                        let isPortrait = proj.aspectRatio == "9:16" || proj.aspectRatio == "4:5"
-                        let frameW: CGFloat = isPortrait ? 116 : (proj.aspectRatio == "1:1" ? 148 : 230)
-                        let frameH: CGFloat = isPortrait ? 186 : (proj.aspectRatio == "1:1" ? 148 : 132)
+                        let (frameW, frameH): (CGFloat, CGFloat) = {
+                            switch proj.aspectRatio {
+                            case "9:16": return (108, 192)
+                            case "4:5": return (144, 180)
+                            case "1:1": return (156, 156)
+                            case "21:9": return (252, 108)
+                            default: return (240, 135) // 16:9
+                            }
+                        }()
 
                         VStack(spacing: 10) {
                             ZStack {
-                                ProjectPosterImage(store: store, project: proj, showPlayFallback: true)
-                                    .frame(width: frameW, height: frameH)
-                                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
-                                    .shadow(color: Color.black.opacity(0.45), radius: 16, y: 8)
+                                if let live = livePosterImage {
+                                    Image(uiImage: live)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: frameW, height: frameH)
+                                        .background(Color(hex: 0x0A0D12))
+                                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
+                                        .shadow(color: Color.black.opacity(0.45), radius: 16, y: 8)
+                                } else {
+                                    ProjectPosterImage(store: store, project: proj, showPlayFallback: true)
+                                        .frame(width: frameW, height: frameH)
+                                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
+                                        .shadow(color: Color.black.opacity(0.45), radius: 16, y: 8)
+                                }
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -326,6 +344,11 @@ struct ExportFlowView: View {
                             .background(p.bgPreview)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16).stroke(hairline, lineWidth: 0.7))
+                            .task(id: "\(proj.id)|\(proj.aspectRatio)|\(proj.clips.count)|\(store.playheadSec)|\(store.thumbnailVersion)|\(store.catalogRevision)") {
+                                ProjectThumbnailService.shared.renderLiveSnapshot(project: proj, at: store.playheadSec) { img in
+                                    if let img { livePosterImage = img }
+                                }
+                            }
 
                             HStack(spacing: 8) {
                                 Text(proj.name)

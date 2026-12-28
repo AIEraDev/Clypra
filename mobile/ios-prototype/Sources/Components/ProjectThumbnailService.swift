@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreImage
 
 /// Canonical project poster thumbnail service mirroring desktop `ProjectThumbnailService.ts`.
 /// Renders the composited preview look (video/image frames, overlays, `@clypra-studio/engine`
@@ -170,6 +171,7 @@ final class ProjectThumbnailService: @unchecked Sendable {
             switch project.aspectRatio {
             case "16:9": return (640, 360)
             case "21:9": return (640, 274)
+            case "4:5": return (480, 600)
             case "1:1": return (480, 480)
             default: return (360, 640) // 9:16 exact portrait aspect
             }
@@ -189,7 +191,8 @@ final class ProjectThumbnailService: @unchecked Sendable {
             let baseClip = active.first { $0.kind == .video || $0.kind == .image }
             if let b = baseClip {
                 if let img = decodeMediaFrame(clip: b, at: targetSec, maxHeight: UInt32(h)) {
-                    drawAspectFill(img, in: CGRect(origin: .zero, size: size))
+                    let graded = applyColorGrade(img, clip: b, project: project, at: targetSec)
+                    drawTransformedMedia(graded, clip: b, localSec: max(0, targetSec - b.startTimeSec), in: size, cg: cg)
                 } else {
                     let c = uiColor(b.colorSeedHex)
                     let grad = CGGradient(
@@ -206,15 +209,19 @@ final class ProjectThumbnailService: @unchecked Sendable {
             // Overlay images/videos
             for ov in active where (ov.kind == .video || ov.kind == .image) && ov.id != baseClip?.id {
                 guard let img = decodeMediaFrame(clip: ov, at: targetSec, maxHeight: 240) else { continue }
-                let ovScale = CGFloat(max(0.2, ov.scale))
+                let gradedOv = applyColorGrade(img, clip: ov, project: project, at: targetSec)
+                let kf = TimelineRules.evaluateClipTransform(clip: ov, localSec: max(0, targetSec - ov.startTimeSec))
+                let ovScale = CGFloat(max(0.1, kf.scale))
                 let maxBox = min(w, h) * 0.46 * ovScale
-                let imgAspect = max(0.1, img.size.width / max(1, img.size.height))
+                let imgAspect = max(0.1, gradedOv.size.width / max(1, gradedOv.size.height))
                 let drawW = imgAspect >= 1 ? maxBox : maxBox * imgAspect
                 let drawH = imgAspect >= 1 ? maxBox / imgAspect : maxBox
                 cg.saveGState()
-                cg.translateBy(x: w * 0.5 + CGFloat(ov.offsetX) * w, y: h * 0.5 + CGFloat(ov.offsetY) * h)
-                cg.rotate(by: CGFloat(ov.rotationDeg) * .pi / 180.0)
-                img.draw(in: CGRect(x: -drawW * 0.5, y: -drawH * 0.5, width: drawW, height: drawH))
+                cg.setAlpha(CGFloat(max(0, min(1, kf.opacity))))
+                cg.translateBy(x: w * 0.5 + CGFloat(kf.offsetX) * w, y: h * 0.5 + CGFloat(kf.offsetY) * h)
+                cg.rotate(by: CGFloat(kf.rotationDeg) * .pi / 180.0)
+                cg.scaleBy(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
+                gradedOv.draw(in: CGRect(x: -drawW * 0.5, y: -drawH * 0.5, width: drawW, height: drawH))
                 cg.restoreGState()
             }
 
@@ -296,31 +303,147 @@ final class ProjectThumbnailService: @unchecked Sendable {
         return UIImage(cgImage: cg)
     }
 
-    private func drawAspectFill(_ img: UIImage, in rect: CGRect) {
-        let imgAspect = img.size.width / max(1, img.size.height)
-        let boxAspect = rect.width / max(1, rect.height)
-        var drawRect = rect
-        if imgAspect > boxAspect {
-            let newW = rect.height * imgAspect
-            drawRect = CGRect(x: rect.midX - newW * 0.5, y: rect.minY, width: newW, height: rect.height)
-        } else {
-            let newH = rect.width / max(0.01, imgAspect)
-            drawRect = CGRect(x: rect.minX, y: rect.midY - newH * 0.5, width: rect.width, height: newH)
+    /// Renders an exact live snapshot at `timeSec` for the Export confirm preview without overwriting disk cache.
+    @MainActor
+    func renderLiveSnapshot(
+        project: Project,
+        at timeSec: Double,
+        onComplete: @escaping (UIImage?) -> Void
+    ) {
+        let clampedT = max(0.0, timeSec)
+        let hiddenTrackIds = Set(project.tracks.filter { $0.hidden == true }.map(\.id))
+        let trackOrder = Dictionary(uniqueKeysWithValues: project.tracks.map { ($0.id, $0.index) })
+        let active = project.clips.filter { c in
+            !hiddenTrackIds.contains(c.trackId) &&
+            clampedT >= c.startTimeSec &&
+            clampedT < c.startTimeSec + c.durationSec
+        }.sorted { (trackOrder[$0.trackId] ?? 0) < (trackOrder[$1.trackId] ?? 0) }
+        guard !active.isEmpty else {
+            onComplete(nil)
+            return
         }
-        img.draw(in: drawRect)
+        var fxImages: [String: UIImage] = [:]
+        for c in active where c.kind == .text {
+            if let tplRaw = c.textTemplateSpecJson, !tplRaw.isEmpty {
+                let localT = max(0.0, min(c.durationSec, clampedT - c.startTimeSec))
+                let ctrlJson = c.textTemplateControlsJson ?? "{}"
+                if let hit = StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: tplRaw, controlsJson: ctrlJson, timeSec: localT, durationSec: max(0.5, c.durationSec)) {
+                    fxImages[c.id] = hit
+                    continue
+                }
+            }
+            if let spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson),
+               let raw = spec.rawJson, !raw.isEmpty {
+                let txt = c.textContent.isEmpty ? (spec.sampleText.isEmpty ? "CLYPRA" : spec.sampleText) : c.textContent
+                if let hit = StudioTextEffectRenderer.shared.cached(rawJson: raw, text: txt) {
+                    fxImages[c.id] = hit
+                }
+            }
+        }
+        for c in active where c.kind == .caption {
+            let styleJson = c.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
+            if let hit = StudioTextEffectRenderer.shared.cachedCaptionFrame(text: c.textContent, styleJson: styleJson, activeWordIdx: 0) {
+                fxImages[c.id] = hit
+            }
+        }
+        let fxCopy = fxImages
+        renderQueue.async { [weak self] in
+            let img = self?.renderPoster(project: project, active: active, targetSec: clampedT, fxImages: fxCopy)
+            DispatchQueue.main.async { onComplete(img) }
+        }
+    }
+
+    private func drawTransformedMedia(_ img: UIImage, clip: Clip, localSec: Double, in size: CGSize, cg: CGContext) {
+        let kf = TimelineRules.evaluateClipTransform(clip: clip, localSec: max(0, localSec))
+        let imgW = max(1, img.size.width)
+        let imgH = max(1, img.size.height)
+        let sx = size.width / imgW
+        let sy = size.height / imgH
+        let baseScale = (clip.fitMode == "Fill") ? max(sx, sy) : min(sx, sy)
+        let drawW = imgW * baseScale
+        let drawH = imgH * baseScale
+        let cx = size.width * (0.5 + CGFloat(kf.offsetX))
+        let cy = size.height * (0.5 + CGFloat(kf.offsetY))
+        let userScale = CGFloat(max(0.05, kf.scale))
+        let fx: CGFloat = clip.flipX ? -1.0 : 1.0
+        let fy: CGFloat = clip.flipY ? -1.0 : 1.0
+        cg.saveGState()
+        cg.setAlpha(CGFloat(max(0, min(1, kf.opacity))))
+        cg.translateBy(x: cx, y: cy)
+        cg.rotate(by: CGFloat(kf.rotationDeg) * .pi / 180.0)
+        cg.scaleBy(x: userScale * fx, y: userScale * fy)
+        img.draw(in: CGRect(x: -drawW * 0.5, y: -drawH * 0.5, width: drawW, height: drawH))
+        cg.restoreGState()
+    }
+
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    private func applyColorGrade(_ img: UIImage, clip: Clip, project: Project, at timeSec: Double) -> UIImage {
+        let eff = TimelineRules.effectiveFilter(for: clip, tracks: project.tracks, clips: project.clips, at: timeSec)
+        let hasPreset = eff.preset != "None" && !eff.preset.isEmpty
+        let hasAdj = abs(clip.exposure) > 0.01 || abs(clip.contrast - 1.0) > 0.01 || abs(clip.saturation - 1.0) > 0.01 || abs(clip.brightness ?? 0) > 0.01 || abs(clip.temperature ?? 0) > 0.01
+        guard hasPreset || hasAdj, let cgIn = img.cgImage else { return img }
+        var ci = CIImage(cgImage: cgIn)
+        var contrast = Double(clip.contrast)
+        var saturation = Double(clip.saturation)
+        let brightness = Double(clip.brightness ?? 0) * 0.45
+        var temp = Double(clip.temperature ?? 0)
+        var sepia = 0.0
+        if hasPreset {
+            let amt = Double(max(0, min(1, eff.intensity)))
+            let key = eff.preset.lowercased()
+            if key.contains("noir") || key.contains("b&w") { saturation *= (1.0 - 0.85 * amt); contrast *= (1.0 + 0.18 * amt); temp -= 0.15 * amt }
+            else if key.contains("sepia") || key.contains("vintage") { sepia = 0.6 * amt; temp += 0.15 * amt }
+            else if key.contains("warm") || key.contains("film") { temp += 0.25 * amt; saturation *= (1.0 + 0.08 * amt) }
+            else if key.contains("cool") { temp -= 0.25 * amt; saturation *= (1.0 - 0.06 * amt) }
+            else if key.contains("cinematic") || key.contains("teal") { contrast *= (1.0 + 0.1 * amt); saturation *= (1.0 - 0.1 * amt) }
+        }
+        if abs(clip.exposure) > 0.01 {
+            ci = ci.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: clip.exposure])
+        }
+        if abs(contrast - 1.0) > 0.01 || abs(saturation - 1.0) > 0.01 || abs(brightness) > 0.01 {
+            ci = ci.applyingFilter("CIColorControls", parameters: [
+                kCIInputContrastKey: contrast,
+                kCIInputSaturationKey: saturation,
+                kCIInputBrightnessKey: brightness
+            ])
+        }
+        if sepia > 0.01 {
+            ci = ci.applyingFilter("CISepiaTone", parameters: [kCIInputIntensityKey: sepia])
+        }
+        if abs(temp) > 0.01 {
+            ci = ci.applyingFilter("CITemperatureAndTint", parameters: [
+                "inputNeutral": CIVector(x: 6500, y: 0),
+                "inputTargetNeutral": CIVector(x: 6500.0 - temp * 2000.0, y: 0)
+            ])
+        }
+        guard let cgOut = Self.ciContext.createCGImage(ci, from: ci.extent) else { return img }
+        return UIImage(cgImage: cgOut)
     }
 
     private func drawStyledText(clip: Clip, canvasW: CGFloat, canvasH: CGFloat, cg: CGContext) {
         let isTemplate = (clip.textTemplateId?.isEmpty == false)
         let sizeNorm = CGFloat(((clip.textFontSize ?? 22) - 14) / 26).clamped(to: 0...1)
-        let fontPx = max(16, min(68, canvasW * (0.052 + sizeNorm * 0.036)))
+        let fontPx = max(8, min(68, canvasW * (0.052 + sizeNorm * 0.036)))
         let fg = uiColor(clip.textColorHex ?? 0xFFFFFF)
         let font = UIFont.systemFont(ofSize: fontPx, weight: .bold)
-        let txt = (clip.textContent.isEmpty ? clip.name : clip.textContent) as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg]
-        let txtSize = txt.size(withAttributes: attrs)
-        let padX: CGFloat = fontPx * 0.5
-        let padY: CGFloat = fontPx * 0.28
+        let rawText = clip.textContent.isEmpty ? clip.name : clip.textContent
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = clip.textAlign == "left" ? .left : (clip.textAlign == "right" ? .right : .center)
+        paragraph.lineBreakMode = .byWordWrapping
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph]
+        let padX: CGFloat = fontPx * 0.52
+        let padY: CGFloat = fontPx * 0.26
+        let showPill = !isTemplate && ((clip.textBgEnabled == true) || clip.textEffectStyle == "pill-dark" || clip.textEffectStyle == "pill-yellow")
+        let maxTextW = max(24, canvasW * 0.86 - (showPill ? padX * 2 : 0))
+        let nsText = rawText as NSString
+        let bounding = nsText.boundingRect(
+            with: CGSize(width: maxTextW, height: canvasH * 0.8),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attrs,
+            context: nil
+        )
+        let txtSize = CGSize(width: ceil(bounding.width), height: ceil(bounding.height))
 
         if isTemplate {
             let sub = (clip.textSubtitle ?? "") as NSString
@@ -339,19 +462,23 @@ final class ProjectThumbnailService: @unchecked Sendable {
             let bar = UIBezierPath(roundedRect: CGRect(x: boxRect.minX + padX * 0.7, y: boxRect.minY + padY, width: 3.5, height: innerH), cornerRadius: 2)
             UIColor(red: 124/255, green: 196/255, blue: 232/255, alpha: 1).setFill()
             bar.fill()
-            txt.draw(at: CGPoint(x: boxRect.minX + padX * 0.7 + 9, y: boxRect.minY + padY), withAttributes: attrs)
+            nsText.draw(with: CGRect(x: boxRect.minX + padX * 0.7 + 9, y: boxRect.minY + padY, width: innerW, height: txtSize.height), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
             if sub.length > 0 {
                 sub.draw(at: CGPoint(x: boxRect.minX + padX * 0.7 + 9, y: boxRect.minY + padY + txtSize.height + 2), withAttributes: subAttrs)
             }
         } else {
-            let showPill = (clip.textBgEnabled == true) || clip.textEffectStyle == "pill-dark" || clip.textEffectStyle == "pill-yellow"
             if showPill {
+                let rad = CGFloat(max(0, min(24, clip.textBgRadius ?? Float(max(4, fontPx * 0.34))))) * (canvasW / 360.0)
+                let alpha = CGFloat(max(0, min(1, clip.textBgOpacity ?? 0.74)))
                 let pillRect = CGRect(x: -txtSize.width * 0.5 - padX, y: -txtSize.height * 0.5 - padY, width: txtSize.width + padX * 2, height: txtSize.height + padY * 2)
-                let pill = UIBezierPath(roundedRect: pillRect, cornerRadius: 7)
-                (clip.textEffectStyle == "pill-yellow" ? UIColor(red: 250/255, green: 204/255, blue: 21/255, alpha: 1) : UIColor.black.withAlphaComponent(0.74)).setFill()
+                let pill = UIBezierPath(roundedRect: pillRect, cornerRadius: rad)
+                let baseBg = clip.textEffectStyle == "pill-yellow"
+                    ? UIColor(red: 250/255, green: 204/255, blue: 21/255, alpha: alpha)
+                    : UIColor.black.withAlphaComponent(alpha)
+                baseBg.setFill()
                 pill.fill()
             }
-            txt.draw(at: CGPoint(x: -txtSize.width * 0.5, y: -txtSize.height * 0.5), withAttributes: attrs)
+            nsText.draw(with: CGRect(x: -txtSize.width * 0.5, y: -txtSize.height * 0.5, width: txtSize.width, height: txtSize.height), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
         }
     }
 

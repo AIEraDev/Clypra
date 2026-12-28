@@ -13,6 +13,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -572,9 +575,24 @@ private fun ExportConfigureStage(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (proj != null) {
-                val isPortrait = proj.aspectRatio == "9:16" || proj.aspectRatio == "4:5"
-                val frameW = if (isPortrait) 116.dp else if (proj.aspectRatio == "1:1") 148.dp else 230.dp
-                val frameH = if (isPortrait) 186.dp else if (proj.aspectRatio == "1:1") 148.dp else 132.dp
+                val (frameW, frameH) = when (proj.aspectRatio) {
+                    "9:16" -> 108.dp to 192.dp
+                    "4:5" -> 144.dp to 180.dp
+                    "1:1" -> 156.dp to 156.dp
+                    "21:9" -> 252.dp to 108.dp
+                    else -> 240.dp to 135.dp // 16:9
+                }
+                val liveCtx = LocalContext.current
+                var liveBmp by remember(proj.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                LaunchedEffect(proj.id, proj.aspectRatio, proj.clips.size, store.playheadSec, store.thumbnailVersion, store.catalogRevision) {
+                    com.clypra.mobile.prototype.ui.components.ProjectThumbnailService.renderLiveSnapshot(
+                        context = liveCtx,
+                        project = proj,
+                        timeSec = store.playheadSec
+                    ) { bmp ->
+                        if (bmp != null) liveBmp = bmp
+                    }
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
@@ -589,11 +607,22 @@ private fun ExportConfigureStage(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(frameW, frameH)
-                                .shadow(12.dp, RoundedCornerShape(13.dp))
-                                .clip(RoundedCornerShape(13.dp))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+                                .shadow(12.dp, RoundedCornerShape(11.dp))
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Color(0xFF0A0D12))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(11.dp))
                         ) {
-                            ProjectPosterImage(store = store, project = proj, modifier = Modifier.fillMaxSize(), showPlayFallback = true)
+                            val bmp = liveBmp
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = proj.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                ProjectPosterImage(store = store, project = proj, modifier = Modifier.fillMaxSize(), showPlayFallback = true)
+                            }
                         }
                         Surface(
                             color = Color.Black.copy(alpha = 0.68f),

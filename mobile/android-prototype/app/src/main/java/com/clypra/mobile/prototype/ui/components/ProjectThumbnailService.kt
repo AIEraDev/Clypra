@@ -203,6 +203,7 @@ object ProjectThumbnailService {
         val (w, h) = when (project.aspectRatio) {
             "16:9" -> 640 to 360
             "21:9" -> 640 to 274
+            "4:5" -> 480 to 600
             "1:1" -> 480 to 480
             else -> 360 to 640 // 9:16 exact portrait aspect
         }
@@ -215,7 +216,10 @@ object ProjectThumbnailService {
         if (baseClip != null) {
             val baseBmp = decodeMediaFrame(baseClip, targetSec, h)
             if (baseBmp != null) {
-                drawAspectFill(canvas, baseBmp, w.toFloat(), h.toFloat(), paint)
+                paint.colorFilter = buildColorFilter(baseClip, project, targetSec)
+                drawTransformedMedia(canvas, baseBmp, baseClip, max(0.0, targetSec - baseClip.startTimeSec), w.toFloat(), h.toFloat(), paint)
+                paint.colorFilter = null
+                paint.alpha = 255
             } else {
                 val c = baseClip.colorSeedHex.toInt()
                 val grad = LinearGradient(
@@ -233,16 +237,22 @@ object ProjectThumbnailService {
         // Overlay videos/images
         active.filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.id != baseClip?.id }.forEach { ov ->
             val ovBmp = decodeMediaFrame(ov, targetSec, 240) ?: return@forEach
-            val sc = max(0.2f, ov.scale)
+            val kf = com.clypra.mobile.prototype.ui.editor.TimelineRules.evaluateClipTransform(ov, max(0.0, targetSec - ov.startTimeSec))
+            val sc = max(0.1f, kf.scale)
             val maxBox = min(w, h) * 0.46f * sc
             val imgAspect = max(0.1f, ovBmp.width.toFloat() / max(1, ovBmp.height).toFloat())
             val drawW = if (imgAspect >= 1f) maxBox else maxBox * imgAspect
             val drawH = if (imgAspect >= 1f) maxBox / imgAspect else maxBox
+            paint.colorFilter = buildColorFilter(ov, project, targetSec)
+            paint.alpha = (kf.opacity.coerceIn(0f, 1f) * 255f).toInt()
             canvas.save()
-            canvas.translate(w * 0.5f + ov.offsetX * w, h * 0.5f + ov.offsetY * h)
-            canvas.rotate(ov.rotationDeg)
+            canvas.translate(w * 0.5f + kf.offsetX * w, h * 0.5f + kf.offsetY * h)
+            canvas.rotate(kf.rotationDeg)
+            canvas.scale(if (ov.flipX) -1f else 1f, if (ov.flipY) -1f else 1f)
             canvas.drawBitmap(ovBmp, null, RectF(-drawW * 0.5f, -drawH * 0.5f, drawW * 0.5f, drawH * 0.5f), paint)
             canvas.restore()
+            paint.colorFilter = null
+            paint.alpha = 255
         }
 
         // Text effects, templates & styled text
@@ -322,35 +332,161 @@ object ProjectThumbnailService {
         }.getOrNull()
     }
 
-    private fun drawAspectFill(canvas: Canvas, bmp: Bitmap, boxW: Float, boxH: Float, paint: Paint) {
-        val imgAspect = bmp.width.toFloat() / max(1, bmp.height).toFloat()
-        val boxAspect = boxW / max(1f, boxH)
-        val dst = if (imgAspect > boxAspect) {
-            val newW = boxH * imgAspect
-            RectF((boxW - newW) * 0.5f, 0f, (boxW + newW) * 0.5f, boxH)
-        } else {
-            val newH = boxW / max(0.01f, imgAspect)
-            RectF(0f, (boxH - newH) * 0.5f, boxW, (boxH + newH) * 0.5f)
+    /** Renders an exact live snapshot at [timeSec] for Export confirm preview without overwriting disk cache. */
+    fun renderLiveSnapshot(
+        context: Context,
+        project: Project,
+        timeSec: Double,
+        onComplete: (Bitmap?) -> Unit
+    ) {
+        val clampedT = max(0.0, timeSec)
+        val hiddenIds = project.tracks.filter { it.hidden }.map { it.id }.toSet()
+        val trackOrder = project.tracks.associate { it.id to it.index }
+        val active = project.clips.filter { c ->
+            c.trackId !in hiddenIds &&
+                clampedT >= c.startTimeSec &&
+                clampedT < c.startTimeSec + c.durationSec
+        }.sortedBy { trackOrder[it.trackId] ?: 0 }
+        if (active.isEmpty()) {
+            onComplete(null)
+            return
         }
-        canvas.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), dst, paint)
+        val appCtx = context.applicationContext
+        val fxBitmaps = mutableMapOf<String, Bitmap>()
+        active.filter { it.kind == ClipKind.TEXT }.forEach { c ->
+            val tplRaw = c.textTemplateSpecJson?.takeIf { it.isNotBlank() }
+            if (tplRaw != null) {
+                val localT = (clampedT - c.startTimeSec).coerceIn(0.0, c.durationSec.coerceAtLeast(0.5))
+                val ctrlJson = c.textTemplateControlsJson.orEmpty().ifBlank { "{}" }
+                StudioTextEffectRenderer.getCachedTemplateFrame(appCtx, tplRaw, ctrlJson, localT, max(0.5, c.durationSec))?.let {
+                    fxBitmaps[c.id] = it
+                    return@forEach
+                }
+            }
+            val spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson)
+            val raw = spec?.rawJson
+            if (!raw.isNullOrBlank()) {
+                val txt = c.textContent.ifBlank { spec.sampleText.ifBlank { "CLYPRA" } }
+                StudioTextEffectRenderer.getCached(appCtx, raw, txt)?.let { fxBitmaps[c.id] = it }
+            }
+        }
+        active.filter { it.kind == ClipKind.CAPTION }.forEach { c ->
+            val styleJson = c.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
+            StudioTextEffectRenderer.getCachedCaptionFrame(appCtx, c.textContent, styleJson, 0)?.let { fxBitmaps[c.id] = it }
+        }
+        executor.execute {
+            val bmp = runCatching { renderPoster(project, active, clampedT, fxBitmaps) }.getOrNull()
+            mainHandler.post { onComplete(bmp) }
+        }
+    }
+
+    private fun drawTransformedMedia(
+        canvas: Canvas,
+        bmp: Bitmap,
+        clip: Clip,
+        localSec: Double,
+        boxW: Float,
+        boxH: Float,
+        paint: Paint
+    ) {
+        val kf = com.clypra.mobile.prototype.ui.editor.TimelineRules.evaluateClipTransform(clip, max(0.0, localSec))
+        val imgW = max(1f, bmp.width.toFloat())
+        val imgH = max(1f, bmp.height.toFloat())
+        val sx = boxW / imgW
+        val sy = boxH / imgH
+        val baseScale = if (clip.fitMode == "Fill") max(sx, sy) else min(sx, sy)
+        val drawW = imgW * baseScale
+        val drawH = imgH * baseScale
+        val cx = boxW * (0.5f + kf.offsetX)
+        val cy = boxH * (0.5f + kf.offsetY)
+        val userScale = max(0.05f, kf.scale)
+        val fx = if (clip.flipX) -1f else 1f
+        val fy = if (clip.flipY) -1f else 1f
+        paint.alpha = (kf.opacity.coerceIn(0f, 1f) * 255f).toInt()
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(kf.rotationDeg)
+        canvas.scale(userScale * fx, userScale * fy)
+        canvas.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), RectF(-drawW * 0.5f, -drawH * 0.5f, drawW * 0.5f, drawH * 0.5f), paint)
+        canvas.restore()
+    }
+
+    private fun buildColorFilter(clip: Clip, project: Project, timeSec: Double): android.graphics.ColorFilter? {
+        val (preset, intensity) = com.clypra.mobile.prototype.ui.editor.TimelineRules.effectiveFilter(clip, project.tracks, project.clips, timeSec)
+        val hasPreset = preset.isNotEmpty() && preset != "None"
+        val hasAdj = kotlin.math.abs(clip.exposure) > 0.01f || kotlin.math.abs(clip.contrast - 1f) > 0.01f ||
+            kotlin.math.abs(clip.saturation - 1f) > 0.01f || kotlin.math.abs(clip.brightness) > 0.01f ||
+            kotlin.math.abs(clip.temperature) > 0.01f
+        if (!hasPreset && !hasAdj) return null
+        var contrast = clip.contrast
+        var sat = clip.saturation
+        var bright = clip.brightness * 90f + clip.exposure * 40f
+        var warm = clip.temperature * 24f
+        if (hasPreset) {
+            val amt = intensity.coerceIn(0f, 1f)
+            val key = preset.lowercase(java.util.Locale.US)
+            when {
+                key.contains("noir") || key.contains("b&w") -> {
+                    sat *= (1f - 0.85f * amt); contrast *= (1f + 0.18f * amt); warm -= 14f * amt
+                }
+                key.contains("sepia") || key.contains("vintage") -> {
+                    sat *= (1f - 0.45f * amt); warm += 22f * amt
+                }
+                key.contains("warm") || key.contains("film") -> {
+                    warm += 18f * amt; sat *= (1f + 0.08f * amt)
+                }
+                key.contains("cool") -> {
+                    warm -= 18f * amt; sat *= (1f - 0.06f * amt)
+                }
+                key.contains("cinematic") || key.contains("teal") -> {
+                    contrast *= (1f + 0.1f * amt); sat *= (1f - 0.1f * amt)
+                }
+            }
+        }
+        val cm = android.graphics.ColorMatrix().apply { setSaturation(sat.coerceIn(0f, 2f)) }
+        val t = (-0.5f * contrast + 0.5f) * 255f + bright
+        val cMat = android.graphics.ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, t + warm,
+                0f, contrast, 0f, 0f, t,
+                0f, 0f, contrast, 0f, t - warm,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        cm.postConcat(cMat)
+        return android.graphics.ColorMatrixColorFilter(cm)
     }
 
     private fun drawStyledText(canvas: Canvas, clip: Clip, canvasW: Float, canvasH: Float) {
         val isTemplate = !clip.textTemplateId.isNullOrBlank()
         val sizeNorm = (((clip.textFontSize ?: 22f) - 14f) / 26f).coerceIn(0f, 1f)
-        val fontPx = (canvasW * (0.052f + sizeNorm * 0.036f)).coerceIn(16f, 68f)
+        val fontPx = (canvasW * (0.052f + sizeNorm * 0.036f)).coerceIn(8f, 68f)
         val fg = (clip.textColorHex ?: 0xFFFFFFFFL).toInt()
         val txt = clip.textContent.ifBlank { clip.name }
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fg
             textSize = fontPx
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val tw = textPaint.measureText(txt)
-        val fm = textPaint.fontMetrics
-        val th = fm.descent - fm.ascent
-        val padX = fontPx * 0.5f
-        val padY = fontPx * 0.28f
+        val padX = fontPx * 0.52f
+        val padY = fontPx * 0.26f
+        val showPill = !isTemplate && ((clip.textBgEnabled == true) || clip.textEffectStyle == "pill-dark" || clip.textEffectStyle == "pill-yellow")
+        val maxTextW = (canvasW * 0.86f - if (showPill) padX * 2f else 0f).roundToInt().coerceAtLeast(16)
+        val align = when (clip.textAlign) {
+            "left" -> android.text.Layout.Alignment.ALIGN_NORMAL
+            "right" -> android.text.Layout.Alignment.ALIGN_OPPOSITE
+            else -> android.text.Layout.Alignment.ALIGN_CENTER
+        }
+        val layout = android.text.StaticLayout.Builder.obtain(txt, 0, txt.length, textPaint, maxTextW)
+            .setAlignment(align)
+            .setIncludePad(false)
+            .build()
+        var actualW = 0f
+        for (i in 0 until layout.lineCount) {
+            actualW = max(actualW, layout.getLineWidth(i))
+        }
+        val tw = actualW.coerceAtLeast(1f)
+        val th = layout.height.toFloat().coerceAtLeast(fontPx)
 
         if (isTemplate) {
             val sub = clip.textSubtitle.orEmpty()
@@ -371,18 +507,26 @@ object ProjectThumbnailService {
             })
             val bar = RectF(box.left + padX * 0.7f, box.top + padY, box.left + padX * 0.7f + 3.5f, box.bottom - padY)
             canvas.drawRoundRect(bar, 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(124, 196, 232) })
-            canvas.drawText(txt, bar.right + 8f, box.top + padY - fm.ascent, textPaint)
+            canvas.save()
+            canvas.translate(bar.right + 8f - (maxTextW - innerW) * 0.5f, box.top + padY)
+            layout.draw(canvas)
+            canvas.restore()
             if (sub.isNotBlank()) {
                 canvas.drawText(sub, bar.right + 8f, box.top + padY + th + 2f - subFm.ascent, subPaint)
             }
         } else {
-            val showPill = (clip.textBgEnabled == true) || clip.textEffectStyle == "pill-dark" || clip.textEffectStyle == "pill-yellow"
             if (showPill) {
+                val rad = clip.textBgRadius.coerceIn(0f, 24f) * (canvasW / 360f)
+                val alpha = (clip.textBgOpacity.coerceIn(0f, 1f) * 255f).toInt()
                 val pill = RectF(-tw * 0.5f - padX, -th * 0.5f - padY, tw * 0.5f + padX, th * 0.5f + padY)
-                val pillColor = if (clip.textEffectStyle == "pill-yellow") Color.rgb(250, 204, 21) else Color.argb(188, 0, 0, 0)
-                canvas.drawRoundRect(pill, 7f, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillColor })
+                val baseRgb = if (clip.textEffectStyle == "pill-yellow") Color.rgb(250, 204, 21) else Color.BLACK
+                val pillColor = Color.argb(alpha, Color.red(baseRgb), Color.green(baseRgb), Color.blue(baseRgb))
+                canvas.drawRoundRect(pill, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillColor })
             }
-            canvas.drawText(txt, -tw * 0.5f, -th * 0.5f - fm.ascent, textPaint)
+            canvas.save()
+            canvas.translate(-maxTextW * 0.5f, -th * 0.5f)
+            layout.draw(canvas)
+            canvas.restore()
         }
     }
 
