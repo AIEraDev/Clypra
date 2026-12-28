@@ -30,12 +30,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -270,7 +272,8 @@ fun TextTemplatesSheet(store: PrototypeStore) {
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
-        dragHandle = { SheetDragHandlePill() }
+        dragHandle = { SheetDragHandlePill() },
+        modifier = Modifier.statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -393,6 +396,13 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 
             when (tab) {
                 TextStudioTab.TEXT -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                     // Text input + Aa/AA case toggle
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -629,9 +639,17 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                         }
                     }
+                    }
                 }
 
                 TextStudioTab.EFFECTS -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                     val visibleFx = filterTextCatalog(fxItems, isTemplate = false, libScope = libScope, query = searchQuery)
                     LibraryScopeAndSearchBar(
                         libScope = libScope,
@@ -756,9 +774,17 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                         }
                     }
+                    }
                 }
 
                 TextStudioTab.TEMPLATES -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                     val visibleTpl = filterTextCatalog(tplItems, isTemplate = true, libScope = libScope, query = searchQuery)
                     LibraryScopeAndSearchBar(
                         libScope = libScope,
@@ -881,6 +907,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
