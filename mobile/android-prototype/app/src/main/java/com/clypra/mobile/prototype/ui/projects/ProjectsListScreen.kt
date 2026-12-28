@@ -558,7 +558,7 @@ private fun ProjectGridCard(
         Row(modifier = Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(project.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${project.aspectRatio} · $tracksLabel · ${project.updatedAtLabel}", color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${project.aspectRatio} · $tracksLabel · ${project.displayUpdatedAt(store.nowEpochMs)}", color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(modifier = Modifier.size(26.dp).clip(CircleShape).clickable(onClick = onMoreClick), contentAlignment = Alignment.Center) {
                 Icon(painter = painterResource(ClypraIcons.More), contentDescription = "Options", tint = palette.textMuted, modifier = Modifier.size(15.dp))
@@ -642,7 +642,7 @@ private fun ProjectCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${project.aspectRatio} · $tracksLabel · ${project.updatedAtLabel}",
+                    text = "${project.aspectRatio} · $tracksLabel · ${project.displayUpdatedAt(store.nowEpochMs)}",
                     color = palette.textMuted,
                     fontSize = 11.5.sp,
                     lineHeight = 15.sp,

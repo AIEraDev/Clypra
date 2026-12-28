@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.clypra.mobile.prototype.model.CatalogFetchResult
@@ -82,6 +83,7 @@ class PrototypeStore {
     var recentSearches by mutableStateOf<List<String>>(emptyList())
 
     fun openSpotlight(origin: Offset = Offset.Unspecified) {
+        refreshRelativeClock()
         spotlightOrigin = origin
         showSpotlightSearch = true
     }
@@ -92,6 +94,11 @@ class PrototypeStore {
         recentSearches = (listOf(clean) + recentSearches.filterNot { it.equals(clean, ignoreCase = true) }).take(6)
     }
     var projects by mutableStateOf<List<Project>>(emptyList())
+    var nowEpochMs by mutableLongStateOf(com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs())
+
+    fun refreshRelativeClock() {
+        nowEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
+    }
     var searchQuery by mutableStateOf("")
     var isHomeLoading by mutableStateOf(false)
     var crashDraftDismissed by mutableStateOf(false)
@@ -264,7 +271,8 @@ class PrototypeStore {
             fps = defaultFps,
             tracks = listOf(Track("t-v0", TrackType.VIDEO, "Main Video", 0)),
             clips = emptyList(),
-            updatedAtLabel = "Just now"
+            updatedAtLabel = "Just now",
+            updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
         )
         projects = listOf(proj) + projects
         showNewProjectSheet = false
@@ -280,6 +288,7 @@ class PrototypeStore {
             id = "proj-${java.util.UUID.randomUUID().toString().take(8)}",
             name = "${project.name} (Copy)",
             updatedAtLabel = "Just now",
+            updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs(),
             hasCrashDraft = false
         )
         projects = listOf(copy) + projects
@@ -382,7 +391,12 @@ class PrototypeStore {
     private fun updateActiveProject(tracks: List<Track>, clips: List<Clip>) {
         val id = activeProjectId ?: return
         projects = projects.map { p ->
-            if (p.id == id) p.copy(tracks = tracks, clips = clips, updatedAtLabel = "Just now") else p
+            if (p.id == id) p.copy(
+                tracks = tracks,
+                clips = clips,
+                updatedAtLabel = "Just now",
+                updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
+            ) else p
         }
         val maxEnd = clips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
         if (playheadSec > maxEnd) playheadSec = maxEnd
@@ -416,7 +430,11 @@ class PrototypeStore {
                         added++
                     }
                 }
-                p.copy(mediaAssets = existing, updatedAtLabel = "Just now")
+                p.copy(
+                    mediaAssets = existing,
+                    updatedAtLabel = "Just now",
+                    updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
+                )
             }
         }
         if (showConfirmation) {
@@ -434,7 +452,8 @@ class PrototypeStore {
         projects = projects.map { p ->
             if (p.id != pid) p else p.copy(
                 mediaAssets = p.resolvedBinAssets.map { if (it.id == assetId) it.copy(name = trimmed) else it },
-                updatedAtLabel = "Just now"
+                updatedAtLabel = "Just now",
+                updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
             )
         }
         showToast("Renamed to \"$trimmed\"")
@@ -445,7 +464,8 @@ class PrototypeStore {
         projects = projects.map { p ->
             if (p.id != pid) p else p.copy(
                 mediaAssets = p.resolvedBinAssets.filterNot { it.id == assetId },
-                updatedAtLabel = "Just now"
+                updatedAtLabel = "Just now",
+                updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
             )
         }
         showToast("Removed from Project Bin")
@@ -1627,7 +1647,8 @@ class PrototypeStore {
                 width = newW,
                 height = newH,
                 clips = refittedClips,
-                updatedAtLabel = "Just now"
+                updatedAtLabel = "Just now",
+                updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
             ) else p
         }
         com.clypra.mobile.app.ClypraEngine().devLog(

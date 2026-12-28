@@ -26,7 +26,15 @@ func filterAndSortProjects(
         case .missing: return pr.missingAssetCount > 0
         }
     }
-    return sortByName ? filtered.sorted { $0.name.lowercased() < $1.name.lowercased() } : filtered
+    if sortByName {
+        return filtered.sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+    return filtered.sorted { a, b in
+        let ta = a.updatedAtEpochMs ?? 0
+        let tb = b.updatedAtEpochMs ?? 0
+        if ta != tb { return ta > tb }
+        return false
+    }
 }
 
 func computeProjectStats(_ projects: [Project]) -> ProjectQueryStats {

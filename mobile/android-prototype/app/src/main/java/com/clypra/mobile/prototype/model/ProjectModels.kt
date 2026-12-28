@@ -119,6 +119,66 @@ data class Clip(
     val isMissing: Boolean = false
 )
 
+/**
+ * Formats persisted project edit timestamps into concise human-readable relative labels
+ * with clock-skew, invalid-epoch, midnight-boundary, and multi-year validation.
+ */
+object ProjectTimestampFormatter {
+    const val MINUTE_MS = 60_000L
+    const val HOUR_MS = 3_600_000L
+    const val SIX_HOURS_MS = 6 * 3_600_000L
+
+    fun nowEpochMs(): Long = System.currentTimeMillis()
+
+    fun relativeLabel(
+        updatedAtEpochMs: Long?,
+        nowEpochMs: Long = nowEpochMs(),
+        fallbackLabel: String = "Saved",
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault(),
+        locale: java.util.Locale = java.util.Locale.US
+    ): String {
+        if (updatedAtEpochMs == null || updatedAtEpochMs <= 0L) {
+            val trimmed = fallbackLabel.trim()
+            return if (trimmed.isEmpty()) "Saved" else trimmed
+        }
+        val deltaMs = nowEpochMs - updatedAtEpochMs
+        if (deltaMs < 0L) return "Just now"
+        if (deltaMs < MINUTE_MS) return "Just now"
+        if (deltaMs < HOUR_MS) return "${deltaMs / MINUTE_MS}m ago"
+        if (deltaMs < SIX_HOURS_MS) return "${deltaMs / HOUR_MS}h ago"
+
+        val updatedCal = java.util.Calendar.getInstance(timeZone, locale).apply {
+            timeInMillis = updatedAtEpochMs
+        }
+        val nowCal = java.util.Calendar.getInstance(timeZone, locale).apply {
+            timeInMillis = nowEpochMs
+        }
+        val updatedDayStart = java.util.Calendar.getInstance(timeZone, locale).apply {
+            clear()
+            set(updatedCal.get(java.util.Calendar.YEAR), updatedCal.get(java.util.Calendar.MONTH), updatedCal.get(java.util.Calendar.DAY_OF_MONTH))
+        }
+        val nowDayStart = java.util.Calendar.getInstance(timeZone, locale).apply {
+            clear()
+            set(nowCal.get(java.util.Calendar.YEAR), nowCal.get(java.util.Calendar.MONTH), nowCal.get(java.util.Calendar.DAY_OF_MONTH))
+        }
+        val dayDiff = Math.round((nowDayStart.timeInMillis - updatedDayStart.timeInMillis) / 86_400_000.0).toInt()
+        if (dayDiff <= 0) {
+            return "${(deltaMs / HOUR_MS).coerceAtLeast(1L)}h ago"
+        }
+        if (dayDiff == 1) {
+            return "Yesterday"
+        }
+        if (dayDiff < 7) {
+            return "${dayDiff}d ago"
+        }
+        val sameYear = updatedCal.get(java.util.Calendar.YEAR) == nowCal.get(java.util.Calendar.YEAR)
+        val pattern = if (sameYear) "MMM d" else "MMM d, yyyy"
+        return java.text.SimpleDateFormat(pattern, locale).apply {
+            this.timeZone = timeZone
+        }.format(java.util.Date(updatedAtEpochMs))
+    }
+}
+
 data class Project(
     val id: String,
     val name: String,
@@ -129,9 +189,17 @@ data class Project(
     val tracks: List<Track>,
     val clips: List<Clip>,
     val updatedAtLabel: String,
+    /** Real Unix epoch milliseconds of the last user mutation; nullable for legacy JSON migration. */
+    val updatedAtEpochMs: Long? = null,
     val hasCrashDraft: Boolean = false,
     val mediaAssets: List<ProjectMediaAsset> = emptyList()
 ) {
+    fun displayUpdatedAt(nowEpochMs: Long = ProjectTimestampFormatter.nowEpochMs()): String =
+        ProjectTimestampFormatter.relativeLabel(
+            updatedAtEpochMs = updatedAtEpochMs,
+            nowEpochMs = nowEpochMs,
+            fallbackLabel = updatedAtLabel
+        )
     val totalDurationSec: Double
         get() = clips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
 

@@ -108,6 +108,7 @@ struct EditStudioHomeView: View {
                         Spacer().frame(height: 14)
                         CrashDraftBannerView(
                             draft: draft,
+                            nowEpochMs: store.nowEpochMs,
                             palette: p,
                             onDismiss: {
                                 store.crashDraftDismissed = true
@@ -326,7 +327,7 @@ private struct RecentStoryboardRail: View {
 
     var body: some View {
         let p = store.palette
-        let items = Array(store.projects.prefix(6))
+        let items = Array(filterAndSortProjects(store.projects, filter: .all, sortByName: false).prefix(6))
         let edgeBg = p.isDark ? Color(hex: 0x1A222C).opacity(0.88) : Color.white.opacity(0.90)
 
         ScrollViewReader { proxy in
@@ -446,7 +447,7 @@ private struct StoryboardCard: View {
                         .font(ClypraFont.sans(12.5, weight: .semibold))
                         .foregroundColor(palette.textPrimary)
                         .lineLimit(1)
-                    Text("\(project.aspectRatio) · \(project.updatedAtLabel)")
+                    Text("\(project.aspectRatio) · \(project.displayUpdatedAt(nowEpochMs: store.nowEpochMs))")
                         .font(ClypraFont.sans(11))
                         .foregroundColor(palette.textMuted)
                         .lineLimit(1)
@@ -469,6 +470,7 @@ private struct StoryboardCard: View {
 
 private struct CrashDraftBannerView: View {
     let draft: Project
+    let nowEpochMs: Int64
     let palette: ClypraPalette
     let onDismiss: () -> Void
     let onResume: () -> Void
@@ -489,7 +491,7 @@ private struct CrashDraftBannerView: View {
                         .font(ClypraFont.sans(14, weight: .semibold))
                         .foregroundColor(palette.textPrimary)
                         .lineLimit(1)
-                    Text("\(draft.name) · \(draft.updatedAtLabel)")
+                    Text("\(draft.name) · \(draft.displayUpdatedAt(nowEpochMs: nowEpochMs))")
                         .font(ClypraFont.sans(12))
                         .foregroundColor(palette.textMuted)
                         .lineLimit(1)

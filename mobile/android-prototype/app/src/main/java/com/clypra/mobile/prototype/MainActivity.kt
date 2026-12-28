@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        appStore?.refreshRelativeClock()
         appStore?.engineSession?.onResume()
     }
 
@@ -183,6 +184,14 @@ class MainActivity : ComponentActivity() {
 private fun ClypraPrototypeApp(store: PrototypeStore) {
     ClypraTheme(darkTheme = store.darkTheme) {
         val palette = LocalClypraPalette.current
+
+        // Keep relative project timestamps ("Just now" → "1m ago" → "2m ago") fresh automatically
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(30_000L)
+                store.refreshRelativeClock()
+            }
+        }
 
         // Init structured JSONL dev_logs under files/dev_logs/<session>/events.jsonl
         val appFilesDir = androidx.compose.ui.platform.LocalContext.current.filesDir.absolutePath

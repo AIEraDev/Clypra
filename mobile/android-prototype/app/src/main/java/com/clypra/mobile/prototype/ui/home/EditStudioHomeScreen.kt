@@ -358,6 +358,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                 Spacer(Modifier.height(14.dp))
                 CrashDraftBanner(
                     crashDraft = crashDraft,
+                    nowEpochMs = store.nowEpochMs,
                     onDismiss = {
                         store.crashDraftDismissed = true
                         store.showToast("Draft prompt dismissed")
@@ -486,7 +487,15 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                         state = recentListState,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(store.projects.take(6), key = { it.id }) { proj ->
+                        items(
+                            filterAndSortProjects(
+                                store.projects,
+                                "",
+                                com.clypra.mobile.prototype.logic.ProjectFilter.ALL,
+                                sortByName = false
+                            ).take(6),
+                            key = { it.id }
+                        ) { proj ->
                             RecentStripThumbnail(
                                 store = store,
                                 project = proj,
@@ -872,7 +881,7 @@ private fun RecentStripThumbnail(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${project.aspectRatio} · ${project.updatedAtLabel}",
+                    text = "${project.aspectRatio} · ${project.displayUpdatedAt(store.nowEpochMs)}",
                     color = palette.textMuted,
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
@@ -901,6 +910,7 @@ private fun RecentStripThumbnail(
 @Composable
 private fun CrashDraftBanner(
     crashDraft: Project,
+    nowEpochMs: Long,
     onDismiss: () -> Unit,
     onResume: () -> Unit
 ) {
@@ -953,7 +963,7 @@ private fun CrashDraftBanner(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${crashDraft.name} · ${crashDraft.updatedAtLabel}",
+                        text = "${crashDraft.name} · ${crashDraft.displayUpdatedAt(nowEpochMs)}",
                         color = palette.textMuted,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,

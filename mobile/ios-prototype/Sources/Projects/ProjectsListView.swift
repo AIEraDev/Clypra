@@ -243,7 +243,7 @@ struct ProjectsListView: View {
                                 HStack(alignment: .top) {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(proj.name).font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
-                                        Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.updatedAtLabel)").font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
+                                        Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.displayUpdatedAt(nowEpochMs: store.nowEpochMs))").font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture { store.openProject(proj.id) }
@@ -276,7 +276,7 @@ struct ProjectsListView: View {
                                 }
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(proj.name).font(ClypraFont.sans(14.5, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
-                                    Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.updatedAtLabel)")
+                                    Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.displayUpdatedAt(nowEpochMs: store.nowEpochMs))")
                                         .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted).lineLimit(1)
                                     if proj.missingAssetCount > 0 {
                                         Text("\(proj.missingAssetCount) missing clip")

@@ -400,6 +400,35 @@ struct MobileUnitTests {
             expect(false, "70 min video triggers blockExtreme")
         }
 
+        // 20. ProjectTimestampFormatter validation & Recent sorting
+        let utc = TimeZone(secondsFromGMT: 0)!
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = utc
+        func utcMs(_ y: Int, _ m: Int, _ d: Int, _ hh: Int, _ mm: Int, _ ss: Int = 0) -> Int64 {
+            let dt = utcCal.date(from: DateComponents(year: y, month: m, day: d, hour: hh, minute: mm, second: ss))!
+            return Int64(dt.timeIntervalSince1970 * 1000.0)
+        }
+        let nowRef = utcMs(2026, 12, 28, 12, 0, 0)
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: nil, nowEpochMs: nowRef, fallbackLabel: "12m ago", timeZone: utc) == "12m ago", "nil epoch falls back to legacy label")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: 0, nowEpochMs: nowRef, fallbackLabel: "", timeZone: utc) == "Saved", "zero epoch with empty fallback returns Saved")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: nowRef + 120_000, nowEpochMs: nowRef, timeZone: utc) == "Just now", "future timestamp clamps to Just now")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: nowRef - 59_999, nowEpochMs: nowRef, timeZone: utc) == "Just now", "59s ago returns Just now")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: nowRef - 60_000, nowEpochMs: nowRef, timeZone: utc) == "1m ago", "60s ago returns 1m ago")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: nowRef - 12 * 60_000, nowEpochMs: nowRef, timeZone: utc) == "12m ago", "12m ago returns 12m ago")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: nowRef - 5 * 3_600_000, nowEpochMs: nowRef, timeZone: utc) == "5h ago", "5h ago returns 5h ago")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: utcMs(2026, 12, 28, 2, 0), nowEpochMs: nowRef, timeZone: utc) == "10h ago", "same day 10h ago returns 10h ago")
+        let justAfterMidnight = utcMs(2026, 12, 28, 0, 10)
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: utcMs(2026, 12, 27, 23, 50), nowEpochMs: justAfterMidnight, timeZone: utc) == "20m ago", "20m across midnight stays 20m ago")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: utcMs(2026, 12, 27, 15, 0), nowEpochMs: nowRef, timeZone: utc) == "Yesterday", "previous calendar day >=6h returns Yesterday")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: utcMs(2026, 12, 25, 12, 0), nowEpochMs: nowRef, timeZone: utc) == "3d ago", "3 days ago returns 3d ago")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: utcMs(2026, 12, 10, 12, 0), nowEpochMs: nowRef, timeZone: utc) == "Dec 10", "same year >=7d formats MMM d")
+        expect(ProjectTimestampFormatter.relativeLabel(updatedAtEpochMs: utcMs(2025, 12, 10, 12, 0), nowEpochMs: nowRef, timeZone: utc) == "Dec 10, 2025", "prior year formats MMM d, yyyy")
+
+        let pOld = Project(id: "p-old", name: "Old", aspectRatio: "9:16", width: 1080, height: 1920, tracks: [], clips: [], updatedAtLabel: "Just now", updatedAtEpochMs: nowRef - 3_600_000)
+        let pNew = Project(id: "p-new", name: "New", aspectRatio: "9:16", width: 1080, height: 1920, tracks: [], clips: [], updatedAtLabel: "Just now", updatedAtEpochMs: nowRef - 60_000)
+        let sortedRecent = filterAndSortProjects([pOld, pNew], filter: .all, sortByName: false)
+        expect(sortedRecent.map { $0.id } == ["p-new", "p-old"], "Recent sort orders newest updatedAtEpochMs first")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

@@ -52,6 +52,7 @@ final class PrototypeStore: ObservableObject {
     }
 
     func openSpotlight(origin: CGPoint = .zero) {
+        refreshRelativeClock()
         spotlightOrigin = origin
         showSpotlightSearch = true
     }
@@ -64,6 +65,11 @@ final class PrototypeStore: ObservableObject {
 
     @Published var activeProjectId: String? = nil
     @Published var thumbnailVersion: Int = 0
+    @Published var nowEpochMs: Int64 = ProjectTimestampFormatter.nowEpochMs()
+
+    func refreshRelativeClock() {
+        nowEpochMs = ProjectTimestampFormatter.nowEpochMs()
+    }
     @Published var playheadSec: Double = 0.0
     @Published var isPlaying: Bool = false
     @Published var isFullscreen: Bool = false
@@ -208,7 +214,8 @@ final class PrototypeStore: ObservableObject {
             id: uniqueId, name: name.isEmpty ? "Untitled Project" : name,
             aspectRatio: aspectRatio, width: w, height: h, fps: defaultFps,
             tracks: [Track(id: "t-v0", type: .video, name: "Main Video", index: 0)],
-            clips: [], updatedAtLabel: "Just now"
+            clips: [], updatedAtLabel: "Just now",
+            updatedAtEpochMs: ProjectTimestampFormatter.nowEpochMs()
         )
         projects.insert(p, at: 0)
         showNewProjectSheet = false
@@ -307,6 +314,7 @@ final class PrototypeStore: ObservableObject {
             copy.tracks = tracks
             copy.clips = clips
             copy.updatedAtLabel = "Just now"
+            copy.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
             return copy
         }
         let maxEnd = clips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0
@@ -339,6 +347,7 @@ final class PrototypeStore: ObservableObject {
             }
             copy.mediaAssets = existing
             copy.updatedAtLabel = "Just now"
+            copy.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
             return copy
         }
         if showConfirmation {
@@ -360,6 +369,7 @@ final class PrototypeStore: ObservableObject {
                 a.id == assetId ? ProjectMediaAsset(id: a.id, name: trimmed, kind: a.kind, durationSec: a.durationSec, aspectLabel: a.aspectLabel, colorSeedHex: a.colorSeedHex, isMissing: a.isMissing) : a
             }
             copy.updatedAtLabel = "Just now"
+            copy.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
             return copy
         }
         showToast("Renamed to \"\(trimmed)\"")
@@ -372,6 +382,7 @@ final class PrototypeStore: ObservableObject {
             var copy = p
             copy.mediaAssets = copy.resolvedBinAssets.filter { $0.id != assetId }
             copy.updatedAtLabel = "Just now"
+            copy.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
             return copy
         }
         showToast("Removed from Project Bin")
@@ -1121,7 +1132,8 @@ final class PrototypeStore: ObservableObject {
         let dup = Project(
             id: "proj-\(UUID().uuidString.prefix(8).lowercased())", name: "\(project.name) (Copy)", aspectRatio: project.aspectRatio,
             width: project.width, height: project.height, fps: project.fps,
-            tracks: copy.tracks, clips: copy.clips, updatedAtLabel: "Just now", hasCrashDraft: false
+            tracks: copy.tracks, clips: copy.clips, updatedAtLabel: "Just now",
+            updatedAtEpochMs: ProjectTimestampFormatter.nowEpochMs(), hasCrashDraft: false
         )
         projects.insert(dup, at: 0)
         ClypraEngineHost.devLog(category: "project", msg: "project_duplicated", fieldsJson: "{\"id\":\"\(dup.id)\"}")
@@ -1772,6 +1784,7 @@ final class PrototypeStore: ObservableObject {
             next.width = dims.0
             next.height = dims.1
             next.updatedAtLabel = "Just now"
+            next.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
             next.clips = p.clips.map { c in
                 var mc = c
                 mc.offsetX = max(-4.0, min(4.0, c.offsetX * scaleX))

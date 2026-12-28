@@ -700,6 +700,7 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                                 SpotlightResultRow(
                                     entry = entry,
                                     highlightQuery = cleanHighlight,
+                                    nowEpochMs = store.nowEpochMs,
                                     onClick = { activateEntry(entry) }
                                 )
                             }
@@ -773,6 +774,7 @@ private fun QuickQueryChip(
 private fun SpotlightResultRow(
     entry: SpotlightEntry,
     highlightQuery: String,
+    nowEpochMs: Long,
     onClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
@@ -814,7 +816,7 @@ private fun SpotlightResultRow(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "${entry.project.aspectRatio} · ${entry.durationLabel} · ${entry.project.updatedAtLabel}",
+                            text = "${entry.project.aspectRatio} · ${entry.durationLabel} · ${entry.project.displayUpdatedAt(nowEpochMs)}",
                             color = palette.textMuted,
                             fontSize = 11.sp,
                             maxLines = 1

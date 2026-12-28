@@ -4,6 +4,9 @@ import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.ExportConfig
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.model.ProjectTimestampFormatter
+import com.clypra.mobile.prototype.logic.ProjectFilter
+import com.clypra.mobile.prototype.logic.filterAndSortProjects
 import com.clypra.mobile.prototype.model.Keyframe
 import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.Track
@@ -350,6 +353,35 @@ fun main() {
     expect(TimelineRules.evaluateVideoImport(750.0, 200_000_000L) is TimelineRules.VideoImportAdvice.WarnLong, "12.5 min video triggers WarnLong")
     expect(TimelineRules.evaluateVideoImport(300.0, 1_500_000_000L) is TimelineRules.VideoImportAdvice.WarnLong, "1.5 GB short 4K video triggers WarnLong")
     expect(TimelineRules.evaluateVideoImport(4200.0, 500_000_000L) is TimelineRules.VideoImportAdvice.BlockExtreme, "70 min video triggers BlockExtreme")
+
+    // 19. ProjectTimestampFormatter validation & Recent sorting
+    val utc = java.util.TimeZone.getTimeZone("UTC")
+    fun utcMs(y: Int, m: Int, d: Int, hh: Int, mm: Int, ss: Int = 0): Long {
+        val c = java.util.Calendar.getInstance(utc, java.util.Locale.US)
+        c.clear()
+        c.set(y, m - 1, d, hh, mm, ss)
+        return c.timeInMillis
+    }
+    val nowRef = utcMs(2026, 12, 28, 12, 0, 0)
+    expect(ProjectTimestampFormatter.relativeLabel(null, nowRef, "12m ago", utc) == "12m ago", "null epoch falls back to legacy label")
+    expect(ProjectTimestampFormatter.relativeLabel(0L, nowRef, "", utc) == "Saved", "zero epoch with empty fallback returns Saved")
+    expect(ProjectTimestampFormatter.relativeLabel(nowRef + 120_000L, nowRef, timeZone = utc) == "Just now", "future timestamp clamps to Just now")
+    expect(ProjectTimestampFormatter.relativeLabel(nowRef - 59_999L, nowRef, timeZone = utc) == "Just now", "59s ago returns Just now")
+    expect(ProjectTimestampFormatter.relativeLabel(nowRef - 60_000L, nowRef, timeZone = utc) == "1m ago", "60s ago returns 1m ago")
+    expect(ProjectTimestampFormatter.relativeLabel(nowRef - 12 * 60_000L, nowRef, timeZone = utc) == "12m ago", "12m ago returns 12m ago")
+    expect(ProjectTimestampFormatter.relativeLabel(nowRef - 5 * 3_600_000L, nowRef, timeZone = utc) == "5h ago", "5h ago returns 5h ago")
+    expect(ProjectTimestampFormatter.relativeLabel(utcMs(2026, 12, 28, 2, 0), nowRef, timeZone = utc) == "10h ago", "same day 10h ago returns 10h ago")
+    val justAfterMidnight = utcMs(2026, 12, 28, 0, 10)
+    expect(ProjectTimestampFormatter.relativeLabel(utcMs(2026, 12, 27, 23, 50), justAfterMidnight, timeZone = utc) == "20m ago", "20m across midnight stays 20m ago")
+    expect(ProjectTimestampFormatter.relativeLabel(utcMs(2026, 12, 27, 15, 0), nowRef, timeZone = utc) == "Yesterday", "previous calendar day >=6h returns Yesterday")
+    expect(ProjectTimestampFormatter.relativeLabel(utcMs(2026, 12, 25, 12, 0), nowRef, timeZone = utc) == "3d ago", "3 days ago returns 3d ago")
+    expect(ProjectTimestampFormatter.relativeLabel(utcMs(2026, 12, 10, 12, 0), nowRef, timeZone = utc) == "Dec 10", "same year >=7d formats MMM d")
+    expect(ProjectTimestampFormatter.relativeLabel(utcMs(2025, 12, 10, 12, 0), nowRef, timeZone = utc) == "Dec 10, 2025", "prior year formats MMM d, yyyy")
+
+    val pOld = Project("p-old", "Old", "9:16", 1080, 1920, tracks = emptyList(), clips = emptyList(), updatedAtLabel = "Just now", updatedAtEpochMs = nowRef - 3_600_000L)
+    val pNew = Project("p-new", "New", "9:16", 1080, 1920, tracks = emptyList(), clips = emptyList(), updatedAtLabel = "Just now", updatedAtEpochMs = nowRef - 60_000L)
+    val sortedRecent = filterAndSortProjects(listOf(pOld, pNew), "", ProjectFilter.ALL, sortByName = false)
+    expect(sortedRecent.map { it.id } == listOf("p-new", "p-old"), "Recent sort orders newest updatedAtEpochMs first")
 
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)

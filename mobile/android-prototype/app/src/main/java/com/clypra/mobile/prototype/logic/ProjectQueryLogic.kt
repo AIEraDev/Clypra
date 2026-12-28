@@ -31,7 +31,11 @@ fun filterAndSortProjects(
         }
         matchQuery && matchFilter
     }
-    return if (sortByName) filtered.sortedBy { it.name.lowercase() } else filtered
+    return if (sortByName) {
+        filtered.sortedBy { it.name.lowercase() }
+    } else {
+        filtered.sortedByDescending { it.updatedAtEpochMs ?: 0L }
+    }
 }
 
 fun computeProjectStats(projects: List<Project>): ProjectQueryStats = ProjectQueryStats(

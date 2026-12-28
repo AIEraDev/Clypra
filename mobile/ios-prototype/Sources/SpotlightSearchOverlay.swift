@@ -364,7 +364,7 @@ struct SpotlightSearchOverlay: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(highlightedText(pr.name, highlight, p.accentPrimary, p.textPrimary))
                         .font(ClypraFont.sans(13.5, weight: .semibold)).lineLimit(1)
-                    Text("\(pr.aspectRatio) · \(dur) · \(pr.updatedAtLabel)")
+                    Text("\(pr.aspectRatio) · \(dur) · \(pr.displayUpdatedAt(nowEpochMs: store.nowEpochMs))")
                         .font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
                 }
                 Spacer()

@@ -124,6 +124,9 @@ struct ClypraMobilePrototypeApp: App {
             .onChange(of: store.previewQuality) { _, _ in persistState() }
             .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
             .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    store.refreshRelativeClock()
+                }
                 if phase == .background || phase == .inactive {
                     if let proj = store.activeProject {
                         let t = store.playheadSec
@@ -132,6 +135,13 @@ struct ClypraMobilePrototypeApp: App {
                         }
                     }
                     persistState()
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    guard !Task.isCancelled else { break }
+                    store.refreshRelativeClock()
                 }
             }
             .task(id: store.isPlaying) {

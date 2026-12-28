@@ -99,7 +99,13 @@ enum ProjectPersistence {
               var decoded = try? JSONDecoder().decode(PersistedAppState.self, from: data) else {
             return nil
         }
-        // Re-anchor sandbox paths, refresh `isMissing` against live disk, & deduplicate legacy IDs
+        let fileModMs: Int64? = {
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let modDate = attrs[.modificationDate] as? Date else { return nil }
+            let ms = Int64(modDate.timeIntervalSince1970 * 1000.0)
+            return ms > 0 ? ms : nil
+        }()
+        // Re-anchor sandbox paths, refresh `isMissing` against live disk, migrate legacy timestamps, & deduplicate legacy IDs
         var seenIds = Set<String>()
         var healedCount = 0
         decoded.projects = decoded.projects.map { proj in
@@ -110,8 +116,16 @@ enum ProjectPersistence {
                     id: newId, name: copy.name, aspectRatio: copy.aspectRatio,
                     width: copy.width, height: copy.height, fps: copy.fps,
                     tracks: copy.tracks, clips: copy.clips,
-                    updatedAtLabel: copy.updatedAtLabel, hasCrashDraft: copy.hasCrashDraft
+                    updatedAtLabel: copy.updatedAtLabel,
+                    updatedAtEpochMs: copy.updatedAtEpochMs,
+                    hasCrashDraft: copy.hasCrashDraft,
+                    mediaAssets: copy.mediaAssets
                 )
+            }
+            if (copy.updatedAtEpochMs ?? 0) <= 0,
+               copy.updatedAtLabel == "Just now",
+               let modMs = fileModMs {
+                copy.updatedAtEpochMs = modMs
             }
             copy.clips = copy.clips.map { clip in
                 var c = clip

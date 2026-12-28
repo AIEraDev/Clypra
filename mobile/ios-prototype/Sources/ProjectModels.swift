@@ -201,6 +201,61 @@ struct Clip: Identifiable, Equatable, Codable {
     }
 }
 
+/// Formats persisted project edit timestamps into concise human-readable relative labels
+/// with clock-skew, invalid-epoch, midnight-boundary, and multi-year validation.
+enum ProjectTimestampFormatter {
+    static let minuteMs: Int64 = 60_000
+    static let hourMs: Int64 = 3_600_000
+    static let sixHoursMs: Int64 = 6 * 3_600_000
+
+    static func nowEpochMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000.0)
+    }
+
+    static func relativeLabel(
+        updatedAtEpochMs: Int64?,
+        nowEpochMs: Int64 = nowEpochMs(),
+        fallbackLabel: String = "Saved",
+        timeZone: TimeZone = .current,
+        locale: Locale = Locale(identifier: "en_US_POSIX")
+    ) -> String {
+        guard let ts = updatedAtEpochMs, ts > 0 else {
+            let trimmed = fallbackLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "Saved" : trimmed
+        }
+        let deltaMs = nowEpochMs - ts
+        if deltaMs < 0 { return "Just now" }
+        if deltaMs < minuteMs { return "Just now" }
+        if deltaMs < hourMs { return "\(deltaMs / minuteMs)m ago" }
+        if deltaMs < sixHoursMs { return "\(deltaMs / hourMs)h ago" }
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let updatedDate = Date(timeIntervalSince1970: Double(ts) / 1000.0)
+        let nowDate = Date(timeIntervalSince1970: Double(nowEpochMs) / 1000.0)
+        let startUpdated = cal.startOfDay(for: updatedDate)
+        let startNow = cal.startOfDay(for: nowDate)
+        let dayDiff = cal.dateComponents([.day], from: startUpdated, to: startNow).day ?? 0
+
+        if dayDiff <= 0 {
+            return "\(max(1, deltaMs / hourMs))h ago"
+        }
+        if dayDiff == 1 {
+            return "Yesterday"
+        }
+        if dayDiff < 7 {
+            return "\(dayDiff)d ago"
+        }
+        let df = DateFormatter()
+        df.calendar = cal
+        df.timeZone = timeZone
+        df.locale = locale
+        let sameYear = cal.component(.year, from: updatedDate) == cal.component(.year, from: nowDate)
+        df.dateFormat = sameYear ? "MMM d" : "MMM d, yyyy"
+        return df.string(from: updatedDate)
+    }
+}
+
 struct Project: Identifiable, Equatable, Codable {
     let id: String
     var name: String
@@ -211,9 +266,19 @@ struct Project: Identifiable, Equatable, Codable {
     var tracks: [Track]
     var clips: [Clip]
     var updatedAtLabel: String
+    /// Real Unix epoch milliseconds of the last user mutation; optional for legacy JSON migration.
+    var updatedAtEpochMs: Int64? = nil
     var hasCrashDraft: Bool = false
     /// Optional so legacy `clypra_state.json` payloads decode cleanly without data loss.
     var mediaAssets: [ProjectMediaAsset]? = nil
+
+    func displayUpdatedAt(nowEpochMs: Int64 = ProjectTimestampFormatter.nowEpochMs()) -> String {
+        ProjectTimestampFormatter.relativeLabel(
+            updatedAtEpochMs: updatedAtEpochMs,
+            nowEpochMs: nowEpochMs,
+            fallbackLabel: updatedAtLabel
+        )
+    }
 
     var totalDurationSec: Double {
         clips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0.0

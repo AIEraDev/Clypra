@@ -55,13 +55,14 @@ object ProjectPersistence {
     fun load(context: Context): PersistedAppState? {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.exists()) return null
+        val fileModMs = file.lastModified().takeIf { it > 0L }
         return runCatching {
             val root = JSONObject(file.readText())
             val projArr = root.optJSONArray("projects") ?: JSONArray()
             val projects = buildList {
                 val seenIds = mutableSetOf<String>()
                 for (i in 0 until projArr.length()) {
-                    val p = decodeProject(projArr.getJSONObject(i))
+                    val p = decodeProject(projArr.getJSONObject(i), legacyFallbackEpochMs = fileModMs)
                     if (seenIds.add(p.id)) {
                         add(p)
                     } else {
@@ -89,6 +90,7 @@ object ProjectPersistence {
         put("height", p.height)
         put("fps", p.fps)
         put("updatedAtLabel", p.updatedAtLabel)
+        p.updatedAtEpochMs?.takeIf { it > 0L }?.let { put("updatedAtEpochMs", it) }
         put("hasCrashDraft", p.hasCrashDraft)
         put("tracks", JSONArray().apply { p.tracks.forEach { put(encodeTrack(it)) } })
         put("clips", JSONArray().apply { p.clips.forEach { put(encodeClip(it)) } })
@@ -107,7 +109,7 @@ object ProjectPersistence {
         })
     }
 
-    private fun decodeProject(o: JSONObject): Project {
+    private fun decodeProject(o: JSONObject, legacyFallbackEpochMs: Long? = null): Project {
         val tracksArr = o.optJSONArray("tracks") ?: JSONArray()
         val clipsArr = o.optJSONArray("clips") ?: JSONArray()
         val assetsArr = o.optJSONArray("mediaAssets") ?: JSONArray()
@@ -126,6 +128,11 @@ object ProjectPersistence {
                 isMissing = missing
             )
         }
+        val rawLabel = o.optString("updatedAtLabel", "Saved")
+        val rawEpoch = if (o.has("updatedAtEpochMs") && !o.isNull("updatedAtEpochMs")) {
+            o.optLong("updatedAtEpochMs", 0L).takeIf { it > 0L }
+        } else null
+        val resolvedEpoch = rawEpoch ?: if (rawLabel == "Just now") legacyFallbackEpochMs else null
         return Project(
             id = o.getString("id"),
             name = o.getString("name"),
@@ -135,7 +142,8 @@ object ProjectPersistence {
             fps = o.optInt("fps", 30),
             tracks = (0 until tracksArr.length()).map { decodeTrack(tracksArr.getJSONObject(it)) },
             clips = (0 until clipsArr.length()).map { decodeClip(clipsArr.getJSONObject(it)) },
-            updatedAtLabel = o.optString("updatedAtLabel", "Saved"),
+            updatedAtLabel = rawLabel,
+            updatedAtEpochMs = resolvedEpoch,
             hasCrashDraft = o.optBoolean("hasCrashDraft", false),
             mediaAssets = assets
         )
