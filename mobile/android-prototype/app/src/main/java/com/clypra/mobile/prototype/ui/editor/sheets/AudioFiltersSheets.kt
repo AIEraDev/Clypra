@@ -540,7 +540,10 @@ private fun AudioMixSliderRow(
             valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = palette.accentPrimary,
-                activeTrackColor = palette.accentPrimary
+                activeTrackColor = palette.accentPrimary,
+                inactiveTrackColor = palette.borderDefault,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
             )
         )
     }
@@ -781,7 +784,7 @@ private fun ColorAdjustSliderRow(
             onValueChangeFinished = onFinished,
             enabled = enabled,
             valueRange = range,
-            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary)
+            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
         )
     }
 }

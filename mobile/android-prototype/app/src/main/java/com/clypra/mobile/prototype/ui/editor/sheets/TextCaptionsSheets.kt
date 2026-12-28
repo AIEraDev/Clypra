@@ -513,7 +513,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             value = fontSize,
                             onValueChange = { fontSize = it },
                             valueRange = 14f..40f,
-                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                             modifier = Modifier.weight(1f).height(26.dp)
                         )
                         Text("${fontSize.toInt()}pt", color = palette.textMuted, fontSize = 11.sp, modifier = Modifier.width(34.dp))
@@ -592,6 +592,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                 rowItems.forEach { (id, _, stylePair) ->
                                     val (fgHex, pillHex) = stylePair
                                     val active = effectStyle == id && selectedTemplateItem == null
+                                    val isDarkSwatch = id != "none" && pillHex == null && id != "outline-light"
                                     val tileShape = RoundedCornerShape(9.dp)
                                     Box(
                                         modifier = Modifier
@@ -600,8 +601,9 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                             .clip(tileShape)
                                             .background(
                                                 when {
+                                                    isDarkSwatch && active -> Color(0xFF162936)
+                                                    isDarkSwatch -> Color(0xFF141B24)
                                                     active -> palette.accentPrimary.copy(alpha = 0.14f)
-                                                    id == "shadow-hard" -> Color(0xFF334155)
                                                     else -> palette.surfaceRaised
                                                 }
                                             )
@@ -1144,7 +1146,7 @@ private fun TextStyleTuningSection(
                         value = letterSpacing,
                         onValueChange = { onChange(state.copy(letterSpacing = it)) },
                         valueRange = -2f..12f,
-                        colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                        colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                         modifier = Modifier.weight(1f).height(24.dp)
                     )
                     Text(String.format(Locale.US, "%.1f", letterSpacing), color = palette.textMuted, fontSize = 10.5.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
@@ -1155,7 +1157,7 @@ private fun TextStyleTuningSection(
                         value = strokeWidth,
                         onValueChange = { onChange(state.copy(strokeWidth = it)) },
                         valueRange = 0f..8f,
-                        colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                        colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                         modifier = Modifier.weight(1f).height(24.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1179,7 +1181,7 @@ private fun TextStyleTuningSection(
                             value = bgOpacity,
                             onValueChange = { onChange(state.copy(bgOpacity = it)) },
                             valueRange = 0.1f..1f,
-                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                             modifier = Modifier.weight(1f).height(24.dp)
                         )
                         Text("${(bgOpacity * 100).toInt()}%", color = palette.textMuted, fontSize = 10.5.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
@@ -1190,7 +1192,7 @@ private fun TextStyleTuningSection(
                             value = bgRadius,
                             onValueChange = { onChange(state.copy(bgRadius = it)) },
                             valueRange = 0f..24f,
-                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                             modifier = Modifier.weight(1f).height(24.dp)
                         )
                         Text("${bgRadius.toInt()}", color = palette.textMuted, fontSize = 10.5.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
@@ -2071,7 +2073,11 @@ private fun DesktopCatalogCard(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (palette.isDark) Color(0xFF0E141C) else Color(0xFF141B24)),
             contentAlignment = Alignment.Center
         ) {
             val loaded = bmp

@@ -366,7 +366,7 @@ fun AnimationModalSheet(store: PrototypeStore) {
                                 },
                                 onValueChangeFinished = { store.commitHistoryGesture("Animation Speed") },
                                 valueRange = 0.4f..2.5f,
-                                colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary)
+                                colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
                             )
                         } else {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -381,7 +381,7 @@ fun AnimationModalSheet(store: PrototypeStore) {
                                 },
                                 onValueChangeFinished = { store.commitHistoryGesture("Animation Duration") },
                                 valueRange = 0.15f..clip.durationSec.toFloat().coerceIn(0.3f, 3.0f),
-                                colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary)
+                                colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary, inactiveTrackColor = palette.borderDefault, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
                             )
                         }
                     }

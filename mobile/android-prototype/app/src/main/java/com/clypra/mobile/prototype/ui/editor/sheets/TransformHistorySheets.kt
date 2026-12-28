@@ -215,7 +215,10 @@ fun TransformBlendSheet(store: PrototypeStore) {
                         },
                         colors = SliderDefaults.colors(
                             thumbColor = palette.accentPrimary,
-                            activeTrackColor = palette.accentPrimary
+                            activeTrackColor = palette.accentPrimary,
+                            inactiveTrackColor = palette.borderDefault,
+                            activeTickColor = Color.Transparent,
+                            inactiveTickColor = Color.Transparent
                         )
                     )
                     Text("BLEND MODE", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)

@@ -131,7 +131,7 @@ struct SettingsView: View {
                                              : store.themeTransitionStyle.description)
                                             .font(ClypraFont.sans(11))
                                             .foregroundColor(p.textMuted)
-                                            .lineLimit(1)
+                                            .lineLimit(2)
                                     }
                                     Spacer()
                                     Button { store.toggleTheme(origin: testBtnCenter) } label: {
@@ -552,7 +552,7 @@ struct SettingsView: View {
                 iconTile(icon, tint: tint)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                    Text(sub).font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
+                    Text(sub).font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(2)
                 }
             }
         }

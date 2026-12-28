@@ -379,7 +379,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     } else {
                                         store.themeTransitionStyle.description
                                     }
-                                    Text(statusLine, color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(statusLine, color = palette.textMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Button(

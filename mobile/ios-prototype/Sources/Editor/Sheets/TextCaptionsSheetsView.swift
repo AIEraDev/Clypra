@@ -644,6 +644,7 @@ struct TextSheetView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
                     ForEach(quickFx) { fx in
                         let active = effectStyle == fx.id && selectedTemplateItem == nil
+                        let isDarkSwatch = !fx.isReset && fx.bgPillHex == nil && fx.id != "outline-light"
                         Button {
                             selectedTemplateItem = nil
                             selectedEffectItem = nil
@@ -669,9 +670,9 @@ struct TextSheetView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                             .background(
-                                active
-                                    ? p.surfaceRaised.blended(with: p.accentPrimary, fraction: 0.14)
-                                    : (fx.id == "shadow-hard" ? Color(hex: 0x334155) : p.surfaceRaised)
+                                isDarkSwatch
+                                    ? (active ? Color(hex: 0x162936) : Color(hex: 0x141B24))
+                                    : (active ? p.surfaceRaised.blended(with: p.accentPrimary, fraction: 0.14) : p.surfaceRaised)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(
@@ -1659,6 +1660,8 @@ private struct DesktopCatalogCard: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(hex: palette.isDark ? 0x0E141C : 0x141B24))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
 
             HStack(spacing: 4) {
                 Text(item.title)

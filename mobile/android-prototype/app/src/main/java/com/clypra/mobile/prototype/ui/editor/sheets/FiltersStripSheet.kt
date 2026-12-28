@@ -259,7 +259,10 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(
                         thumbColor = palette.accentPrimary,
-                        activeTrackColor = palette.accentPrimary
+                        activeTrackColor = palette.accentPrimary,
+                        inactiveTrackColor = palette.borderDefault,
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent
                     ),
                     modifier = Modifier.weight(1f).height(28.dp)
                 )
