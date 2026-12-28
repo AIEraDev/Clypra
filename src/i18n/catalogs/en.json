@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "Update to v{version}",
   "launch.updateInstalling": "Installing update…",
   "launch.updateRetry": "Retry update",
-  "launch.updateInstallTooltip": "Update downloaded — click to save and restart"
+  "launch.updateInstallTooltip": "Update downloaded — click to save and restart",
+  "settings.about.diagnosticsTitle": "Diagnostics",
+  "settings.about.diagnosticsDesc": "Copy a local, privacy-redacted snapshot to attach with bug reports. Zero tracking.",
+  "settings.about.copyDiagnostics": "Copy Diagnostics",
+  "settings.about.diagnosticsCopied": "Copied",
+  "export.recommendation.bestMatch": "Best match",
+  "export.recommendation.upscaleTitle": "Upscale warning ({source} → {target})",
+  "export.recommendation.upscaleBody": "Source footage is {source}. Exporting at {target} creates a larger file without adding real detail."
 }

@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "更新至 v{version}",
   "launch.updateInstalling": "正在安裝更新…",
   "launch.updateRetry": "重試更新",
-  "launch.updateInstallTooltip": "更新已下載 — 點擊儲存並重新啟動"
+  "launch.updateInstallTooltip": "更新已下載 — 點擊儲存並重新啟動",
+  "settings.about.diagnosticsTitle": "診斷資訊",
+  "settings.about.diagnosticsDesc": "複製已去識別化的本機診斷快照以附在錯誤回報中。零追蹤。",
+  "settings.about.copyDiagnostics": "複製診斷資訊",
+  "settings.about.diagnosticsCopied": "已複製",
+  "export.recommendation.bestMatch": "最佳匹配",
+  "export.recommendation.upscaleTitle": "放大匯出提示 ({source} → {target})",
+  "export.recommendation.upscaleBody": "原始素材為 {source}。匯出為 {target} 會增加檔案大小，但不會提升真實細節。"
 }

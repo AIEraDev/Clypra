@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "v{version} に更新",
   "launch.updateInstalling": "更新をインストール中…",
   "launch.updateRetry": "更新を再試行",
-  "launch.updateInstallTooltip": "ダウンロード完了 — クリックして保存して再起動"
+  "launch.updateInstallTooltip": "ダウンロード完了 — クリックして保存して再起動",
+  "settings.about.diagnosticsTitle": "診断情報",
+  "settings.about.diagnosticsDesc": "バグ報告用にプライバシー保護済みのローカル情報をコピーします。追跡はありません。",
+  "settings.about.copyDiagnostics": "診断情報をコピー",
+  "settings.about.diagnosticsCopied": "コピー済み",
+  "export.recommendation.bestMatch": "最適",
+  "export.recommendation.upscaleTitle": "アップスケールの警告 ({source} → {target})",
+  "export.recommendation.upscaleBody": "元素材は {source} です。{target} で書き出すと画質は向上せずファイルサイズが大きくなります。"
 }

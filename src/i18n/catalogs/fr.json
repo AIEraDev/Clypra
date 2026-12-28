@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "Mettre à jour v{version}",
   "launch.updateInstalling": "Installation…",
   "launch.updateRetry": "Réessayer la mise à jour",
-  "launch.updateInstallTooltip": "Mise à jour téléchargée — cliquez pour enregistrer et redémarrer"
+  "launch.updateInstallTooltip": "Mise à jour téléchargée — cliquez pour enregistrer et redémarrer",
+  "settings.about.diagnosticsTitle": "Diagnostic",
+  "settings.about.diagnosticsDesc": "Copiez un instantané local anonymisé pour vos rapports de bug. Aucun suivi.",
+  "settings.about.copyDiagnostics": "Copier le diagnostic",
+  "settings.about.diagnosticsCopied": "Copié",
+  "export.recommendation.bestMatch": "Meilleur choix",
+  "export.recommendation.upscaleTitle": "Avertissement de mise à l'échelle ({source} → {target})",
+  "export.recommendation.upscaleBody": "La source est en {source}. Exporter en {target} alourdit le fichier sans ajouter de vrais détails."
 }

@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { RefreshCw } from "lucide-react";
+import { ClipboardCopy, RefreshCw } from "lucide-react";
 import { CheckIcon } from "@/components/ui/icons";
 import { isTauriDesktop } from "@/services/updaterService";
 import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getAppVersion, getAppVersionSync } from "@/lib/app/appVersion";
+import { buildDesktopDiagnosticsBundle } from "@/services/diagnosticsBundle";
+import { useProjectStore } from "@/store/projectStore";
 
 // ─── Brand Icons ─────────────────────────────────────────────────────────
 const GithubIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -51,6 +53,7 @@ export const AboutTab: React.FC = () => {
   const [appVersion, setAppVersion] = useState<string>(() =>
     getAppVersionSync(),
   );
+  const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
   const { t } = useI18n();
   const {
     status: updateStatus,
@@ -81,6 +84,23 @@ export const AboutTab: React.FC = () => {
 
   const handleCheckUpdate = async () => {
     await recheckUpdate();
+  };
+
+  const handleCopyDiagnostics = async () => {
+    const recentCount = useProjectStore.getState().recentProjects.length;
+    const osLabel =
+      typeof navigator !== "undefined" ? navigator.userAgent : "unknown";
+    const report = buildDesktopDiagnosticsBundle({
+      appVersion: appVersion || "unknown",
+      osLabel,
+      presenterMode: isDesktop ? "tauri-desktop" : "web",
+      projectCount: recentCount,
+    });
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(report);
+      setDiagnosticsCopied(true);
+      setTimeout(() => setDiagnosticsCopied(false), 2500);
+    }
   };
 
   const displayVersion = appVersion
@@ -303,6 +323,35 @@ export const AboutTab: React.FC = () => {
             </>
           )}
         </div>
+      </div>
+
+      {/* Local-Only Diagnostics Card */}
+      <div className="w-full bg-surface-card border border-border-default/80 rounded-2xl p-5 flex items-center justify-between gap-4 shadow-xs text-left">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-text-primary tracking-wide uppercase">
+            {t("settings.about.diagnosticsTitle")}
+          </p>
+          <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
+            {t("settings.about.diagnosticsDesc")}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleCopyDiagnostics()}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 bg-surface-elevated hover:bg-surface-hover border border-border-default text-text-primary rounded-xl text-xs font-semibold cursor-pointer shadow-xs transition-all active:scale-95"
+        >
+          {diagnosticsCopied ? (
+            <>
+              <CheckIcon className="w-3.5 h-3.5 text-emerald-500" />
+              <span>{t("settings.about.diagnosticsCopied")}</span>
+            </>
+          ) : (
+            <>
+              <ClipboardCopy className="w-3.5 h-3.5" />
+              <span>{t("settings.about.copyDiagnostics")}</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Support the Project Card */}

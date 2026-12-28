@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "v{version}(으)로 업데이트",
   "launch.updateInstalling": "업데이트 설치 중…",
   "launch.updateRetry": "업데이트 재시도",
-  "launch.updateInstallTooltip": "다운로드 완료 — 클릭하여 저장하고 다시 시작"
+  "launch.updateInstallTooltip": "다운로드 완료 — 클릭하여 저장하고 다시 시작",
+  "settings.about.diagnosticsTitle": "진단 정보",
+  "settings.about.diagnosticsDesc": "버그 신고용으로 개인정보가 가려진 로컬 스냅샷을 복사합니다. 추적 없음.",
+  "settings.about.copyDiagnostics": "진단 정보 복사",
+  "settings.about.diagnosticsCopied": "복사됨",
+  "export.recommendation.bestMatch": "최적",
+  "export.recommendation.upscaleTitle": "업스케일 경고 ({source} → {target})",
+  "export.recommendation.upscaleBody": "원본 영상은 {source}입니다. {target}로 내보내도 실제 디테일은 늘지 않고 파일만 커집니다."
 }

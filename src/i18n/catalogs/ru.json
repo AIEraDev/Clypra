@@ -1347,5 +1347,12 @@
   "launch.updateInstall": "Обновить до v{version}",
   "launch.updateInstalling": "Установка обновления…",
   "launch.updateRetry": "Повторить обновление",
-  "launch.updateInstallTooltip": "Обновление загружено — нажмите для сохранения и перезапуска"
+  "launch.updateInstallTooltip": "Обновление загружено — нажмите для сохранения и перезапуска",
+  "settings.about.diagnosticsTitle": "Диагностика",
+  "settings.about.diagnosticsDesc": "Скопировать локальный обезличенный снимок для отчётов об ошибках. Без слежки.",
+  "settings.about.copyDiagnostics": "Копировать диагностику",
+  "settings.about.diagnosticsCopied": "Скопировано",
+  "export.recommendation.bestMatch": "Оптимально",
+  "export.recommendation.upscaleTitle": "Предупреждение об апскейле ({source} → {target})",
+  "export.recommendation.upscaleBody": "Исходник имеет качество {source}. Экспорт в {target} увеличит файл без реальной детализации."
 }

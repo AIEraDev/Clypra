@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "Actualizar a v{version}",
   "launch.updateInstalling": "Instalando actualización…",
   "launch.updateRetry": "Reintentar actualización",
-  "launch.updateInstallTooltip": "Actualización descargada — haz clic para guardar y reiniciar"
+  "launch.updateInstallTooltip": "Actualización descargada — haz clic para guardar y reiniciar",
+  "settings.about.diagnosticsTitle": "Diagnóstico",
+  "settings.about.diagnosticsDesc": "Copia una instantánea local y redactada para adjuntar en reportes de error. Sin rastreo.",
+  "settings.about.copyDiagnostics": "Copiar diagnóstico",
+  "settings.about.diagnosticsCopied": "Copiado",
+  "export.recommendation.bestMatch": "Mejor opción",
+  "export.recommendation.upscaleTitle": "Aviso de reescalado ({source} → {target})",
+  "export.recommendation.upscaleBody": "El material original es {source}. Exportar en {target} genera un archivo más grande sin añadir detalle real."
 }

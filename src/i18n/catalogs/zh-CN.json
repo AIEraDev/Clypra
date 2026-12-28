@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "更新至 v{version}",
   "launch.updateInstalling": "正在安装更新…",
   "launch.updateRetry": "重试更新",
-  "launch.updateInstallTooltip": "更新已下载 — 点击保存并重启"
+  "launch.updateInstallTooltip": "更新已下载 — 点击保存并重启",
+  "settings.about.diagnosticsTitle": "诊断信息",
+  "settings.about.diagnosticsDesc": "复制已脱敏的本地诊断快照以附在问题反馈中。零追踪。",
+  "settings.about.copyDiagnostics": "复制诊断信息",
+  "settings.about.diagnosticsCopied": "已复制",
+  "export.recommendation.bestMatch": "最佳匹配",
+  "export.recommendation.upscaleTitle": "放大导出提示 ({source} → {target})",
+  "export.recommendation.upscaleBody": "源素材为 {source}。导出为 {target} 会增大文件体积，但不会增加真实清晰度。"
 }

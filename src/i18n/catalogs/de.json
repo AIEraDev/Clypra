@@ -1343,5 +1343,12 @@
   "launch.updateInstall": "Auf v{version} aktualisieren",
   "launch.updateInstalling": "Update wird installiert…",
   "launch.updateRetry": "Update wiederholen",
-  "launch.updateInstallTooltip": "Update geladen — klicken zum Speichern und Neustarten"
+  "launch.updateInstallTooltip": "Update geladen — klicken zum Speichern und Neustarten",
+  "settings.about.diagnosticsTitle": "Diagnose",
+  "settings.about.diagnosticsDesc": "Lokalen, datenschutzbereinigten Schnappschuss für Fehlerberichte kopieren. Kein Tracking.",
+  "settings.about.copyDiagnostics": "Diagnose kopieren",
+  "settings.about.diagnosticsCopied": "Kopiert",
+  "export.recommendation.bestMatch": "Beste Wahl",
+  "export.recommendation.upscaleTitle": "Upscale-Warnung ({source} → {target})",
+  "export.recommendation.upscaleBody": "Das Quellmaterial ist {source}. Ein Export in {target} vergrößert die Datei ohne echten Detailgewinn."
 }
