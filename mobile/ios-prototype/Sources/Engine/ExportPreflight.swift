@@ -64,6 +64,34 @@ struct ExportPreflightReport: Equatable, Sendable {
     var isClean: Bool { blockers.isEmpty && warnings.isEmpty }
 }
 
+struct ExportSourceProfile: Equatable, Sendable {
+    let maxShortSidePx: Int
+    let maxFps: Int
+    let videoCount: Int
+    let imageCount: Int
+
+    var resolutionTier: String {
+        if maxShortSidePx >= 2000 { return "4K" }
+        if maxShortSidePx >= 950 { return "1080p" }
+        if maxShortSidePx > 0 { return "720p" }
+        return "1080p"
+    }
+
+    var displayLabel: String {
+        if videoCount == 0 && imageCount == 0 { return "Graphics / Text" }
+        if videoCount == 0 { return "Images (\(resolutionTier))" }
+        let fpsText = maxFps > 0 ? " · \(maxFps)fps" : ""
+        return "\(resolutionTier)\(fpsText)"
+    }
+}
+
+struct ExportRecommendation: Equatable, Sendable {
+    let resolution: String
+    let fps: Int
+    let quality: String
+    let reason: String
+}
+
 /// Pure, unit-testable pre-flight checker, bitrate/size estimator, orphan cleaner,
 /// and privacy-scrubbed diagnostics builder (no UIKit/SwiftUI dependency).
 enum ExportPreflight {
@@ -106,6 +134,58 @@ enum ExportPreflight {
         if gb >= 1.0 { return String(format: "%.1f GB", gb) }
         let mb = Double(max(0, bytes)) / 1_048_576.0
         return String(format: "%.1f MB", mb)
+    }
+
+    static func resolutionRank(_ res: String) -> Int {
+        switch res {
+        case "4K": return 3
+        case "1080p": return 2
+        default: return 1
+        }
+    }
+
+    /// Recommends the best honest export settings matched to actual source resolution/fps and device capability.
+    static func recommend(source: ExportSourceProfile?, device: ExportDeviceSnapshot) -> ExportRecommendation {
+        guard let src = source, src.maxShortSidePx > 0 else {
+            return ExportRecommendation(
+                resolution: "1080p",
+                fps: 30,
+                quality: "High",
+                reason: "Best crisp balance for text, captions, and mixed timelines."
+            )
+        }
+        var res = src.resolutionTier
+        var fps = src.maxFps >= 50 ? 60 : (src.maxFps > 0 && src.maxFps <= 25 ? 24 : 30)
+        var quality = res == "4K" ? "Master" : (res == "1080p" ? "High" : "Balanced")
+        var note = "Matches your \(src.displayLabel) source for sharp output without wasted size."
+
+        if res == "4K" && fps >= 50 && !device.supports4k60 {
+            fps = 30
+            quality = "High"
+            note = "Source is 4K 60fps; this device caps hardware encoding at 4K 30fps."
+        }
+        if device.batteryPercent >= 0 && device.batteryPercent <= 20 && !device.isCharging && res == "4K" {
+            res = "1080p"
+            fps = 30
+            quality = "High"
+            note = "Battery low (\(device.batteryPercent)%) — 1080p saves significant power vs 4K."
+        }
+        return ExportRecommendation(resolution: res, fps: fps, quality: quality, reason: note)
+    }
+
+    /// Returns a human-readable upscale warning when the selected output exceeds source resolution or fps.
+    static func upscaleWarning(config: ExportConfig, source: ExportSourceProfile?) -> String? {
+        guard let src = source, src.maxShortSidePx > 0 else { return nil }
+        let resUpscale = resolutionRank(config.resolution) > resolutionRank(src.resolutionTier)
+        let fpsUpscale = src.maxFps > 0 && config.fps >= 50 && src.maxFps <= 35
+        if resUpscale && fpsUpscale {
+            return "Source is \(src.displayLabel) — exporting at \(config.resolution) · \(config.fps)fps won't add real detail or smoothness and creates a much larger file."
+        } else if resUpscale {
+            return "Source is \(src.displayLabel) — exporting in \(config.resolution) won't add true \(config.resolution) detail and creates a much larger file."
+        } else if fpsUpscale {
+            return "Source is \(src.displayLabel) — exporting at \(config.fps)fps duplicates frames without adding real smoothness."
+        }
+        return nil
     }
 
     /// Evaluates every pre-flight gate before export begins.

@@ -371,6 +371,17 @@ struct MobileUnitTests {
         expect(removed == 1 && !FileManager.default.fileExists(atPath: orphanFile.path) && FileManager.default.fileExists(atPath: keepFile.path), "orphan cleanup removes only *.tmp.mp4")
         try? FileManager.default.removeItem(at: tmpDir)
 
+        // 18. ExportPreflight source-aware quality recommendation & upscale warnings
+        let src720 = ExportSourceProfile(maxShortSidePx: 720, maxFps: 30, videoCount: 1, imageCount: 0)
+        let rec720 = ExportPreflight.recommend(source: src720, device: goodDev)
+        expect(rec720.resolution == "720p" && rec720.fps == 30, "recommend 720p 30fps for 720p source")
+        expect(ExportPreflight.upscaleWarning(config: ExportConfig(resolution: "4K", fps: 30, quality: "Master"), source: src720) != nil, "upscale warning flags 4K on 720p")
+        expect(ExportPreflight.upscaleWarning(config: ExportConfig(resolution: "720p", fps: 60, quality: "High"), source: src720) != nil, "upscale warning flags 60fps on 30fps")
+        expect(ExportPreflight.upscaleWarning(config: ExportConfig(resolution: "720p", fps: 30, quality: "Balanced"), source: src720) == nil, "no upscale warning when matched to source")
+        let src4k = ExportSourceProfile(maxShortSidePx: 2160, maxFps: 60, videoCount: 1, imageCount: 0)
+        let rec4kCap = ExportPreflight.recommend(source: src4k, device: warmLowBat)
+        expect(rec4kCap.resolution == "1080p", "recommend caps 4K to 1080p on low battery")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

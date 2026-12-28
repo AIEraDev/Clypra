@@ -694,29 +694,64 @@ class PrototypeStore {
             showToast("Track is locked")
             return
         }
+        var createdDupId: String? = null
+        var seekToDup: Double? = null
         executeCommand(if (toOverlay) "Stack ${clip.name}" else "Duplicate ${clip.name}") { tracks, clips ->
-            if (toOverlay && !TimelineRules.isTrackCompatible(clip.kind, TrackType.OVERLAY)) {
-                return@executeCommand tracks to clips
-            }
             val newTracks = tracks.toMutableList()
-            val targetTrackId = if (toOverlay) {
+            val isTextOrCaption = clip.kind == ClipKind.TEXT || clip.kind == ClipKind.CAPTION
+            val targetTrackId: String
+            val startAt: Double
+            val nextOffX: Float
+            val nextOffY: Float
+            if (toOverlay) {
+                if (!TimelineRules.isTrackCompatible(clip.kind, TrackType.OVERLAY)) {
+                    return@executeCommand tracks to clips
+                }
                 val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
                 val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $idx", idx)
                 newTracks.add(created)
-                created.id
-            } else clip.trackId
-            val startAt = if (toOverlay) clip.startTimeSec else {
-                clips.filter { it.trackId == clip.trackId }.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+                targetTrackId = created.id
+                startAt = clip.startTimeSec
+                nextOffX = clip.offsetX + if (clip.offsetX > 0.25f) -0.05f else 0.05f
+                nextOffY = clip.offsetY + if (clip.offsetY > 0.25f) -0.05f else 0.05f
+            } else if (isTextOrCaption) {
+                // Keep duplicated text/caption at the SAME timestamp on a fresh compatible layer above
+                // and gently offset so both elements stay visible, distinct, and immediately editable.
+                val trackType = if (clip.kind == ClipKind.CAPTION) TrackType.CAPTION else TrackType.TEXT
+                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                val prefix = if (clip.kind == ClipKind.CAPTION) "t-cap" else "t-txt"
+                val namePrefix = if (clip.kind == ClipKind.CAPTION) "Captions" else "Text"
+                val created = Track("$prefix-${++seq}", trackType, "$namePrefix $idx", idx)
+                newTracks.add(created)
+                targetTrackId = created.id
+                startAt = clip.startTimeSec
+                nextOffX = (clip.offsetX + if (clip.offsetX > 0.22f) -0.06f else 0.06f).coerceIn(-0.42f, 0.42f)
+                nextOffY = (clip.offsetY + if (clip.offsetY > 0.22f) -0.06f else 0.06f).coerceIn(-0.42f, 0.42f)
+            } else {
+                targetTrackId = clip.trackId
+                startAt = clips.filter { it.trackId == clip.trackId }.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+                nextOffX = clip.offsetX
+                nextOffY = clip.offsetY
+                seekToDup = startAt
+            }
+            val dupId = "c-${++seq}-${java.util.UUID.randomUUID().toString().take(4)}"
+            val freshKeyframes = clip.keyframes.map { kf ->
+                kf.copy(id = "kf-${java.util.UUID.randomUUID().toString().take(8)}")
             }
             val dup = clip.copy(
-                id = "c-${++seq}",
+                id = dupId,
                 trackId = targetTrackId,
                 startTimeSec = startAt,
-                scale = if (toOverlay) 0.55f else clip.scale
+                offsetX = nextOffX,
+                offsetY = nextOffY,
+                scale = if (toOverlay) 0.55f else clip.scale,
+                keyframes = freshKeyframes
             )
-            selectedClipId = dup.id
+            createdDupId = dup.id
             newTracks to (clips + dup)
         }
+        createdDupId?.let { selectedClipId = it }
+        seekToDup?.let { playheadSec = it }
     }
 
     fun moveClip(clipId: String, newStartSec: Double, targetTrackIndex: Int) {
@@ -1460,7 +1495,7 @@ class PrototypeStore {
                 if (c.id == target.id) {
                     val nx = (offsetX ?: c.offsetX).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetX }
                     val ny = (offsetY ?: c.offsetY).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetY }
-                    val ns = (scale ?: c.scale).coerceIn(0.25f, 2.5f)
+                    val ns = (scale ?: c.scale).coerceIn(0.25f, 3.0f)
                     val nr = rotationDeg ?: c.rotationDeg
                     val no = (opacity ?: c.opacity).coerceIn(0.0f, 1.0f)
                     val updatedKfs = if (c.keyframes.isNotEmpty()) {

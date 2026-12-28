@@ -63,6 +63,35 @@ data class ExportPreflightReport(
     val isClean: Boolean get() = blockers.isEmpty() && warnings.isEmpty()
 }
 
+data class ExportSourceProfile(
+    val maxShortSidePx: Int,
+    val maxFps: Int,
+    val videoCount: Int,
+    val imageCount: Int
+) {
+    val resolutionTier: String
+        get() = when {
+            maxShortSidePx >= 2000 -> "4K"
+            maxShortSidePx >= 950 -> "1080p"
+            maxShortSidePx > 0 -> "720p"
+            else -> "1080p"
+        }
+
+    val displayLabel: String
+        get() = when {
+            videoCount == 0 && imageCount == 0 -> "Graphics / Text"
+            videoCount == 0 -> "Images ($resolutionTier)"
+            else -> if (maxFps > 0) "$resolutionTier · ${maxFps}fps" else resolutionTier
+        }
+}
+
+data class ExportRecommendation(
+    val resolution: String,
+    val fps: Int,
+    val quality: String,
+    val reason: String
+)
+
 /**
  * Pure, unit-testable pre-flight checker, bitrate/size estimator, orphan temp cleaner,
  * and privacy-scrubbed diagnostics builder (zero Android framework dependency).
@@ -107,6 +136,65 @@ object ExportPreflight {
         if (gb >= 1.0) return String.format(Locale.US, "%.1f GB", gb)
         val mb = max(0L, bytes).toDouble() / 1_048_576.0
         return String.format(Locale.US, "%.1f MB", mb)
+    }
+
+    fun resolutionRank(res: String): Int = when (res) {
+        "4K" -> 3
+        "1080p" -> 2
+        else -> 1
+    }
+
+    /** Recommends the best honest export settings matched to actual source resolution/fps and device capability. */
+    fun recommend(source: ExportSourceProfile?, device: ExportDeviceSnapshot): ExportRecommendation {
+        if (source == null || source.maxShortSidePx <= 0) {
+            return ExportRecommendation(
+                resolution = "1080p",
+                fps = 30,
+                quality = "High",
+                reason = "Best crisp balance for text, captions, and mixed timelines."
+            )
+        }
+        var res = source.resolutionTier
+        var fps = when {
+            source.maxFps >= 50 -> 60
+            source.maxFps in 1..25 -> 24
+            else -> 30
+        }
+        var quality = when (res) {
+            "4K" -> "Master"
+            "1080p" -> "High"
+            else -> "Balanced"
+        }
+        var note = "Matches your ${source.displayLabel} source for sharp output without wasted size."
+
+        if (res == "4K" && fps >= 50 && !device.supports4k60) {
+            fps = 30
+            quality = "High"
+            note = "Source is 4K 60fps; this device caps hardware encoding at 4K 30fps."
+        }
+        if (device.batteryPercent in 0..20 && !device.isCharging && res == "4K") {
+            res = "1080p"
+            fps = 30
+            quality = "High"
+            note = "Battery low (${device.batteryPercent}%) — 1080p saves significant power vs 4K."
+        }
+        return ExportRecommendation(resolution = res, fps = fps, quality = quality, reason = note)
+    }
+
+    /** Returns a human-readable upscale warning when selected output exceeds source resolution or fps. */
+    fun upscaleWarning(config: ExportConfig, source: ExportSourceProfile?): String? {
+        if (source == null || source.maxShortSidePx <= 0) return null
+        val resUpscale = resolutionRank(config.resolution) > resolutionRank(source.resolutionTier)
+        val fpsUpscale = source.maxFps > 0 && config.fps >= 50 && source.maxFps <= 35
+        return when {
+            resUpscale && fpsUpscale ->
+                "Source is ${source.displayLabel} — exporting at ${config.resolution} · ${config.fps}fps won't add real detail or smoothness and creates a much larger file."
+            resUpscale ->
+                "Source is ${source.displayLabel} — exporting in ${config.resolution} won't add true ${config.resolution} detail and creates a much larger file."
+            fpsUpscale ->
+                "Source is ${source.displayLabel} — exporting at ${config.fps}fps duplicates frames without adding real smoothness."
+            else -> null
+        }
     }
 
     fun evaluate(

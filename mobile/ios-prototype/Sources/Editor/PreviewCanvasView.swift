@@ -356,6 +356,7 @@ struct PreviewCanvasView: View {
                         pipOverlayContent(ov: ov, ovColor: ovColor)
                     }
                 }
+                .id(ov.id)
             }
 
             ForEach(texts) { t in
@@ -382,6 +383,7 @@ struct PreviewCanvasView: View {
                 ) {
                     styledTextOverlay(t, isSelected: false, accent: p.accentPrimary, playheadSec: store.playheadSec, isPlaying: store.isPlaying)
                 }
+                .id(t.id)
             }
             ForEach(captions) { cap in
                 let isSel = store.selectedClipId == cap.id
@@ -417,6 +419,7 @@ struct PreviewCanvasView: View {
                         maxHeight: max(44, canvasSize.height * 0.28)
                     )
                 }
+                .id(cap.id)
             }
             // Topmost guide-line layer: sits above all overlays, texts, captions, and selection handles.
             CanvasSnapGuideOverlay(guides: snapGuides, accent: p.accentPrimary)

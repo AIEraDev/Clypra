@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
@@ -308,6 +310,14 @@ internal fun BoxScope.CanvasTransformGizmo(
         }
     }
 
+    DisposableEffect(clip.id) {
+        onDispose {
+            isInteracting = false
+            currentOnLive?.invoke(null)
+            currentOnGuides(CanvasSnapGuides())
+        }
+    }
+
     fun emitGuidesIfChanged(next: CanvasSnapGuides) {
         if (next != lastEmittedGuides) {
             lastEmittedGuides = next
@@ -339,7 +349,7 @@ internal fun BoxScope.CanvasTransformGizmo(
             // with zero modifier restarts or pointer starvation.
             .pointerInput(clip.id) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = true)
                     var moved = false
                     var totalMovePx = 0f
                     var rawX = liveX
@@ -349,6 +359,8 @@ internal fun BoxScope.CanvasTransformGizmo(
                     try {
                         do {
                             val event = awaitPointerEvent()
+                            val activeDown = event.changes.firstOrNull { it.id == down.id }
+                            if (activeDown != null && activeDown.isConsumed && !moved) break
                             val zoom = event.calculateZoom()
                             val rot = event.calculateRotation()
                             val pan = event.calculatePan()
@@ -478,8 +490,9 @@ internal fun BoxScope.CanvasTransformGizmo(
                 VertexBadge(iconRes = ClypraIcons.Duplicate, contentDesc = "Duplicate") { onDuplicate() }
             }
 
-            // BR: Intent-locked Resize OR Rotate handle in UNROTATED canvas space
-            // (counter-scaled so badge & 36dp hit target stay constant at ANY scale!)
+            // BR: Intent-locked Resize OR Rotate handle in UNROTATED canvas space.
+            // Uses PointerEventPass.Initial + immediate DOWN consumption so the parent move/tap
+            // loop can NEVER race with or steal the handle across repeated resizes/zooms!
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -489,10 +502,12 @@ internal fun BoxScope.CanvasTransformGizmo(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(44.dp)
                         .pointerInput(clip.id) {
                             awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = true)
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                down.consume()
+                                val pointerId = down.id
                                 val baseX = boxHalfW.coerceAtLeast(24f)
                                 val baseY = boxHalfH.coerceAtLeast(24f)
                                 val startScale = liveScale
@@ -517,9 +532,13 @@ internal fun BoxScope.CanvasTransformGizmo(
                                 isInteracting = true
 
                                 try {
-                                    do {
-                                        val event = awaitPointerEvent()
-                                        val c = event.changes.firstOrNull() ?: continue
+                                    while (true) {
+                                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                        val c = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                        if (!c.pressed) {
+                                            c.consume()
+                                            break
+                                        }
                                         if (c.positionChanged()) {
                                             val dxLocal = with(density) { (c.position.x - c.previousPosition.x).toDp().value }
                                             val dyLocal = with(density) { (c.position.y - c.previousPosition.y).toDp().value }
@@ -570,7 +589,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                                             }
                                             c.consume()
                                         }
-                                    } while (event.changes.any { it.pressed })
+                                    }
                                 } finally {
                                     isInteracting = false
                                     emitGuidesIfChanged(CanvasSnapGuides())

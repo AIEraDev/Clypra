@@ -618,9 +618,16 @@ final class PrototypeStore: ObservableObject {
             haptic(0)
             return
         }
+        var createdDupId: String? = nil
+        var seekToDup: Double? = nil
         executeCommand(toOverlay ? "Stack \(clip.name)" : "Duplicate \(clip.name)") { tracks, clips in
             var newTracks = tracks
+            let isTextOrCaption = (clip.kind == .text || clip.kind == .caption)
             let targetTrackId: String
+            let startAt: Double
+            let nextOffX: Float
+            let nextOffY: Float
+
             if toOverlay {
                 if !TimelineRules.isTrackCompatible(clipKind: clip.kind, trackType: .overlay) {
                     return (tracks, clips)
@@ -630,21 +637,56 @@ final class PrototypeStore: ObservableObject {
                 let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(idx)", index: idx)
                 newTracks.append(created)
                 targetTrackId = created.id
+                startAt = clip.startTimeSec
+                nextOffX = clip.offsetX + (clip.offsetX > 0.25 ? -0.05 : 0.05)
+                nextOffY = clip.offsetY + (clip.offsetY > 0.25 ? -0.05 : 0.05)
+            } else if isTextOrCaption {
+                // Keep duplicated text/caption at the SAME timestamp on a fresh compatible layer above
+                // and gently offset so both elements stay visible, distinct, and immediately editable.
+                let trackType: TrackType = clip.kind == .caption ? .caption : .text
+                seq += 1
+                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
+                let created = Track(
+                    id: "\(clip.kind == .caption ? "t-cap" : "t-txt")-\(seq)",
+                    type: trackType,
+                    name: clip.kind == .caption ? "Captions \(idx)" : "Text \(idx)",
+                    index: idx
+                )
+                newTracks.append(created)
+                targetTrackId = created.id
+                startAt = clip.startTimeSec
+                nextOffX = max(-0.42, min(0.42, clip.offsetX + (clip.offsetX > 0.22 ? -0.06 : 0.06)))
+                nextOffY = max(-0.42, min(0.42, clip.offsetY + (clip.offsetY > 0.22 ? -0.06 : 0.06)))
             } else {
                 targetTrackId = clip.trackId
+                startAt = clips.filter { $0.trackId == clip.trackId }.map { $0.startTimeSec + $0.durationSec }.max() ?? 0
+                nextOffX = clip.offsetX
+                nextOffY = clip.offsetY
+                seekToDup = startAt
             }
-            let startAt = toOverlay
-                ? clip.startTimeSec
-                : (clips.filter { $0.trackId == clip.trackId }.map { $0.startTimeSec + $0.durationSec }.max() ?? 0)
+
             seq += 1
-            let dup = clip.copying(
-                id: "c-\(seq)",
+            let dupId = "c-\(seq)-\(UUID().uuidString.prefix(4).lowercased())"
+            let freshKeyframes = clip.keyframes.map { kf in
+                Keyframe(id: "kf-\(UUID().uuidString.prefix(8).lowercased())", timeOffsetSec: kf.timeOffsetSec, property: kf.property, value: kf.value)
+            }
+            var dup = clip.copying(
+                id: dupId,
                 trackId: targetTrackId,
                 startTimeSec: startAt,
                 scale: toOverlay ? 0.55 : clip.scale
             )
-            selectedClipId = dup.id
+            dup.offsetX = nextOffX
+            dup.offsetY = nextOffY
+            dup.keyframes = freshKeyframes
+            createdDupId = dup.id
             return (newTracks, clips + [dup])
+        }
+        if let id = createdDupId {
+            selectedClipId = id
+        }
+        if let t = seekToDup {
+            playheadSec = t
         }
         haptic(0)
     }
@@ -1449,7 +1491,7 @@ final class PrototypeStore: ObservableObject {
                 var copy = c
                 if let v = offsetX { copy.offsetX = v.isFinite ? max(-4.0, min(4.0, v)) : copy.offsetX }
                 if let v = offsetY { copy.offsetY = v.isFinite ? max(-4.0, min(4.0, v)) : copy.offsetY }
-                if let v = scale { copy.scale = max(0.25, min(2.5, v)) }
+                if let v = scale { copy.scale = max(0.25, min(3.0, v)) }
                 if let v = rotationDeg { copy.rotationDeg = v }
                 if let v = opacity { copy.opacity = max(0.0, min(1.0, v)) }
                 if let v = flipX { copy.flipX = v }

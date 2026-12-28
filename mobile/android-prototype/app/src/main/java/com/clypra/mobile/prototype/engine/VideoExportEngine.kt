@@ -63,6 +63,60 @@ object VideoExportEngine {
     fun cleanupOrphans(context: Context, olderThanMs: Long = 3_600_000L): Int =
         ExportPreflight.cleanupOrphanTempFiles(exportsDir(context), olderThanMs)
 
+    /**
+     * Probes the highest real source resolution & frame rate across local video/image clips
+     * so Export can recommend the best honest output quality and warn on pointless upscaling.
+     */
+    fun inspectSourceProfile(project: Project?): ExportSourceProfile? {
+        if (project == null) return null
+        var maxShort = 0
+        var maxFps = 0
+        var vCount = 0
+        var iCount = 0
+        val hiddenIds = project.tracks.filter { it.hidden }.map { it.id }.toSet()
+
+        for (clip in project.clips) {
+            if (clip.trackId in hiddenIds) continue
+            val path = clip.mediaAssetId ?: continue
+            if (!path.startsWith("/") || !File(path).exists()) continue
+            when (clip.kind) {
+                ClipKind.VIDEO -> {
+                    vCount++
+                    val ex = MediaExtractor()
+                    try {
+                        ex.setDataSource(path)
+                        for (i in 0 until ex.trackCount) {
+                            val fmt = ex.getTrackFormat(i)
+                            if (fmt.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+                                val w = if (fmt.containsKey(MediaFormat.KEY_WIDTH)) fmt.getInteger(MediaFormat.KEY_WIDTH) else 0
+                                val h = if (fmt.containsKey(MediaFormat.KEY_HEIGHT)) fmt.getInteger(MediaFormat.KEY_HEIGHT) else 0
+                                val shortSide = min(w, h)
+                                if (shortSide > maxShort) maxShort = shortSide
+                                val fps = if (fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) fmt.getInteger(MediaFormat.KEY_FRAME_RATE) else 0
+                                if (fps > maxFps) maxFps = fps
+                                break
+                            }
+                        }
+                    } catch (_: Throwable) {
+                    } finally {
+                        runCatching { ex.release() }
+                    }
+                }
+                ClipKind.IMAGE -> {
+                    iCount++
+                    runCatching {
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(path, opts)
+                        val shortSide = min(opts.outWidth, opts.outHeight)
+                        if (shortSide > maxShort) maxShort = shortSide
+                    }
+                }
+                else -> Unit
+            }
+        }
+        return if (vCount > 0 || iCount > 0) ExportSourceProfile(maxShort, maxFps, vCount, iCount) else null
+    }
+
     fun inspectDevice(context: Context, isOnline: Boolean = true): ExportDeviceSnapshot {
         val dir = exportsDir(context)
         val freeBytes = runCatching { StatFs(dir.absolutePath).availableBytes }.getOrDefault(-1L)

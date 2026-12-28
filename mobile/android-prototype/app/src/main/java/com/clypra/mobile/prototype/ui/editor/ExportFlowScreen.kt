@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -102,6 +103,7 @@ import com.clypra.mobile.prototype.engine.ExportIssueSeverity
 import com.clypra.mobile.prototype.engine.ExportPreflight
 import com.clypra.mobile.prototype.engine.ExportPreflightIssue
 import com.clypra.mobile.prototype.engine.ExportPreflightReport
+import com.clypra.mobile.prototype.engine.ExportSourceProfile
 import com.clypra.mobile.prototype.engine.VideoExportEngine
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.ExportConfig
@@ -127,7 +129,7 @@ private enum class ExportFlowPreset(
     val icon: ImageVector
 ) {
     DRAFT("Draft", "720p · 30fps", "720p", 30, "Balanced", Icons.Outlined.Bolt),
-    SOCIAL("Social", "1080p · Best", "1080p", 30, "High", Icons.Outlined.AutoAwesome),
+    SOCIAL("Social", "1080p · 30fps", "1080p", 30, "High", Icons.Outlined.AutoAwesome),
     STUDIO_4K("Studio 4K", "4K · 60fps", "4K", 60, "Master", Icons.Outlined.WorkspacePremium);
 
     fun matches(c: ExportConfig): Boolean =
@@ -180,6 +182,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
     val proj = store.activeProject
 
     var device by remember { mutableStateOf(VideoExportEngine.inspectDevice(context, store.scenario.isOnline)) }
+    var sourceProfile by remember { mutableStateOf<ExportSourceProfile?>(null) }
     var confirmCancel by remember { mutableStateOf(false) }
     var startedAtMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var elapsedSec by remember { mutableDoubleStateOf(0.0) }
@@ -203,6 +206,11 @@ fun ExportFlowScreen(store: PrototypeStore) {
 
     LaunchedEffect(Unit) {
         device = VideoExportEngine.inspectDevice(context, store.scenario.isOnline)
+    }
+    LaunchedEffect(proj?.id, proj?.clips?.size) {
+        sourceProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            VideoExportEngine.inspectSourceProfile(proj)
+        }
     }
 
     // Intercept hardware Back cleanly across all 4 stages
@@ -335,6 +343,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
                     store = store,
                     proj = proj,
                     effectiveDevice = effectiveDevice,
+                    sourceProfile = sourceProfile,
                     preflight = preflight,
                     palette = palette,
                     onClose = { store.isExportPresented = false },
@@ -473,6 +482,7 @@ private fun ExportConfigureStage(
     store: PrototypeStore,
     proj: Project?,
     effectiveDevice: ExportDeviceSnapshot,
+    sourceProfile: ExportSourceProfile?,
     preflight: ExportPreflightReport,
     palette: ClypraPalette,
     onClose: () -> Unit,
@@ -626,44 +636,147 @@ private fun ExportConfigureStage(
             // Live Pre-Flight Readiness Strip
             PreflightReadinessStrip(preflight, palette)
 
+            // Source-Aware Best Quality Recommendation & Upscale Warning
+            val rec = remember(sourceProfile, effectiveDevice) { ExportPreflight.recommend(sourceProfile, effectiveDevice) }
+            val upscaleWarn = remember(store.exportConfig, sourceProfile) { ExportPreflight.upscaleWarning(store.exportConfig, sourceProfile) }
+            if (upscaleWarn != null) {
+                Surface(
+                    color = palette.warning.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.7.dp, palette.warning.copy(alpha = 0.32f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = palette.warning, modifier = Modifier.size(15.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Recommended: ${rec.resolution} · ${rec.fps}fps", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(upscaleWarn, color = palette.textMuted, fontSize = 10.5.sp)
+                        }
+                        Surface(
+                            color = palette.accentPrimary,
+                            shape = CircleShape,
+                            modifier = Modifier.clip(CircleShape).clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                store.exportConfig = store.exportConfig.copy(
+                                    resolution = rec.resolution,
+                                    fps = rec.fps,
+                                    quality = rec.quality
+                                )
+                            }
+                        ) {
+                            Text("Use ${rec.resolution}", color = palette.accentOnPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                    }
+                }
+            } else if (sourceProfile != null && sourceProfile.maxShortSidePx > 0) {
+                val matchesRec = store.exportConfig.resolution == rec.resolution && store.exportConfig.fps == rec.fps
+                Surface(
+                    color = palette.accentPrimary.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(0.7.dp, palette.accentPrimary.copy(alpha = 0.24f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(13.dp))
+                        Text(
+                            if (matchesRec) "Best match for ${sourceProfile.displayLabel} source"
+                            else "Recommended: ${rec.resolution} · ${rec.fps}fps (${sourceProfile.displayLabel})",
+                            color = palette.textPrimary.copy(alpha = 0.9f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!matchesRec) {
+                            Text(
+                                "Use ${rec.resolution}",
+                                color = palette.accentPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    store.exportConfig = store.exportConfig.copy(
+                                        resolution = rec.resolution,
+                                        fps = rec.fps,
+                                        quality = rec.quality
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             // Quick Presets
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Quick Preset", color = palette.textMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 2.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ExportFlowPreset.entries.forEach { preset ->
                         val active = preset.matches(store.exportConfig)
+                        val isBest = preset.resolution == rec.resolution && (preset != ExportFlowPreset.STUDIO_4K || rec.fps >= 50)
                         val disabled4k60 = preset == ExportFlowPreset.STUDIO_4K && !effectiveDevice.supports4k60
-                        Surface(
-                            color = if (active) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceCard,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(if (active) 1.3.dp else 0.7.dp, if (active) palette.accentPrimary else hairline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = !disabled4k60) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    store.exportConfig = store.exportConfig.copy(
-                                        resolution = preset.resolution,
-                                        fps = preset.fps,
-                                        quality = preset.quality
+                        Box(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                color = if (active) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceCard,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(if (active) 1.3.dp else 0.7.dp, if (active) palette.accentPrimary else hairline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !disabled4k60) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        store.exportConfig = store.exportConfig.copy(
+                                            resolution = preset.resolution,
+                                            fps = preset.fps,
+                                            quality = preset.quality
+                                        )
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(preset.icon, contentDescription = null, tint = (if (active) palette.accentPrimary else palette.textPrimary).copy(alpha = if (disabled4k60) 0.45f else 1f), modifier = Modifier.size(11.dp))
+                                        Text(preset.title, color = (if (active) palette.accentPrimary else palette.textPrimary).copy(alpha = if (disabled4k60) 0.45f else 1f), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(
+                                        if (disabled4k60) "1080p Max" else preset.subtitle,
+                                        color = (if (active) palette.accentPrimary.copy(alpha = 0.85f) else palette.textMuted).copy(alpha = if (disabled4k60) 0.55f else 1f),
+                                        fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1
                                     )
                                 }
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                                    .then(if (disabled4k60) Modifier else Modifier),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(preset.icon, contentDescription = null, tint = (if (active) palette.accentPrimary else palette.textPrimary).copy(alpha = if (disabled4k60) 0.45f else 1f), modifier = Modifier.size(12.dp))
-                                    Text(preset.title, color = (if (active) palette.accentPrimary else palette.textPrimary).copy(alpha = if (disabled4k60) 0.45f else 1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            if (isBest && !disabled4k60) {
+                                Surface(
+                                    color = palette.accentPrimary,
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.5.dp, palette.bgCanvas),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = (-6).dp, y = (-8).dp)
+                                ) {
+                                    Text(
+                                        "Best",
+                                        color = palette.accentOnPrimary,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                    )
                                 }
-                                Text(
-                                    if (disabled4k60) "1080p Max" else preset.subtitle,
-                                    color = (if (active) palette.accentPrimary.copy(alpha = 0.85f) else palette.textMuted).copy(alpha = if (disabled4k60) 0.55f else 1f),
-                                    fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1
-                                )
                             }
                         }
                     }
@@ -680,7 +793,11 @@ private fun ExportConfigureStage(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FlowSegmentedRow(
                         title = "Resolution",
-                        options = listOf("720p" to "HD · Small", "1080p" to "FHD · Best", "4K" to "UHD · Crisp"),
+                        options = listOf(
+                            "720p" to if (rec.resolution == "720p") "HD · Best" else "HD · Small",
+                            "1080p" to if (rec.resolution == "1080p") "FHD · Best" else "FHD · Standard",
+                            "4K" to if (rec.resolution == "4K") "UHD · Best" else "UHD · Crisp"
+                        ),
                         selected = store.exportConfig.resolution,
                         palette = palette
                     ) { v ->

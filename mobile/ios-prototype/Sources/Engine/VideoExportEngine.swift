@@ -39,6 +39,42 @@ final class VideoExportEngine: ObservableObject {
         ExportPreflight.cleanupOrphanTempFiles(in: exportsDirectory(), olderThanSec: olderThanSec)
     }
 
+    /// Probes the highest real source resolution & frame rate across local video/image clips
+    /// so Export can recommend the best honest output quality and warn on pointless upscaling.
+    static func inspectSourceProfile(project: Project?) async -> ExportSourceProfile? {
+        guard let proj = project else { return nil }
+        var maxShort = 0
+        var maxFps = 0
+        var vCount = 0
+        var iCount = 0
+        let hiddenIds = Set(proj.tracks.filter { $0.isHidden }.map { $0.id })
+
+        for clip in proj.clips where !hiddenIds.contains(clip.trackId) {
+            guard let path = clip.mediaAssetId, path.hasPrefix("/"),
+                  FileManager.default.fileExists(atPath: path) else { continue }
+            if clip.kind == .video {
+                vCount += 1
+                let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+                if let track = (try? await asset.loadTracks(withMediaType: .video))?.first {
+                    let nat = (try? await track.load(.naturalSize)) ?? .zero
+                    let shortSide = Int(min(abs(nat.width), abs(nat.height)).rounded())
+                    if shortSide > maxShort { maxShort = shortSide }
+                    let fps = (try? await track.load(.nominalFrameRate)) ?? 0
+                    let rFps = Int(fps.rounded())
+                    if rFps > maxFps { maxFps = rFps }
+                }
+            } else if clip.kind == .image {
+                iCount += 1
+                if let img = UIImage(contentsOfFile: path) {
+                    let shortSide = Int(min(img.size.width * img.scale, img.size.height * img.scale).rounded())
+                    if shortSide > maxShort { maxShort = shortSide }
+                }
+            }
+        }
+        guard vCount > 0 || iCount > 0 else { return nil }
+        return ExportSourceProfile(maxShortSidePx: maxShort, maxFps: maxFps, videoCount: vCount, imageCount: iCount)
+    }
+
     static func inspectDevice(isOnline: Bool = true) -> ExportDeviceSnapshot {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let freeBytes: Int64 = {

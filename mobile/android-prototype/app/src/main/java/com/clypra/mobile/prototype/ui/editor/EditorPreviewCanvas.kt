@@ -581,6 +581,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
 
         // Outer unclipped chrome-only gizmos: handles remain visible/grabbable off-edge while painted pixels stay clipped inside!
         overlays.forEach { ov ->
+            androidx.compose.runtime.key(ov.id) {
             val isOvSelected = store.selectedClipId == ov.id
             CanvasTransformGizmo(
                 clip = ov,
@@ -608,9 +609,11 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     PipOverlayVisual(ov = ov, canvasWidthDp = canvasWidthDp.floatValue, canvasHeightDp = canvasHeightDp.floatValue)
                 }
             }
+            }
         }
 
         texts.forEach { t ->
+            androidx.compose.runtime.key(t.id) {
             val isTextSel = store.selectedClipId == t.id
             CanvasTransformGizmo(
                 clip = t,
@@ -641,9 +644,11 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     isPlaying = store.isPlaying
                 )
             }
+            }
         }
 
         captions.forEach { cap ->
+            androidx.compose.runtime.key(cap.id) {
             val isCapSel = store.selectedClipId == cap.id
             val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
             val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
@@ -676,6 +681,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     maxWidthDp = canvasWidthDp.floatValue * 0.88f,
                     maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
                 )
+            }
             }
         }
 

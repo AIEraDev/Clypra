@@ -465,6 +465,7 @@ internal fun MultiTrackTimeline(
                         verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)
                     ) {
                         sortedTracks.forEach { track ->
+                            androidx.compose.runtime.key(track.id) {
                             val headerClips = project.clips.filter { it.trackId == track.id }
                             val spec = TimelineMath.trackSpec(track, project.tracks, headerClips)
                             Column(
@@ -530,6 +531,7 @@ internal fun MultiTrackTimeline(
                                     }
                                 }
                             }
+                            }
                         }
                     }
 
@@ -552,6 +554,7 @@ internal fun MultiTrackTimeline(
                             verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)
                         ) {
                             sortedTracks.forEach { track ->
+                                androidx.compose.runtime.key(track.id) {
                                 val trackClips = project.clips
                                     .filter { it.trackId == track.id }
                                     .sortedBy { it.startTimeSec }
@@ -605,6 +608,7 @@ internal fun MultiTrackTimeline(
                                         if (!keepAlive && clipEnd < cullMinSec) return@forEach
                                         if (!keepAlive && clip.startTimeSec > cullMaxSec) return@forEach
                                         // Vertically centered inside rowHeight to match header badge, gap pills & iOS ZStack.
+                                        androidx.compose.runtime.key(clip.id) {
                                         Box(modifier = Modifier.align(Alignment.CenterStart)) {
                                             TimelineClipPill(
                                                 clip = clip,
@@ -690,6 +694,7 @@ internal fun MultiTrackTimeline(
                                                 onLockedFeedback = { store.showToast("Track is locked") }
                                             )
                                         }
+                                        }
                                     }
 
                                     // Transition cut badges between adjacent video clips (only if visible)
@@ -755,6 +760,7 @@ internal fun MultiTrackTimeline(
                                             }
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -1236,7 +1242,7 @@ private fun TimelineClipPill(
             .pointerInput(clip.id) {
                 val holdSlop = viewConfiguration.touchSlop * 1.35f
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = true)
                     val downPos = down.position
                     val holdTimeoutMs = 220L
                     var cancelledBeforeHold = false
@@ -1526,8 +1532,9 @@ private fun TimelineClipPill(
                     .align(Alignment.CenterStart)
                     .pointerInput(clip.id) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             down.consume()
+                            val pointerId = down.id
                             anchorFingerLaneX = lanePointerRef.x
                             anchorPlayheadSec = latestPlayheadSec
                             anchorClipStartSec = latestClip.startTimeSec
@@ -1545,8 +1552,8 @@ private fun TimelineClipPill(
                             }
                             try {
                                 while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                     if (!change.pressed) {
                                         change.consume()
                                         break
@@ -1612,8 +1619,9 @@ private fun TimelineClipPill(
                     .align(Alignment.CenterEnd)
                     .pointerInput(clip.id) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             down.consume()
+                            val pointerId = down.id
                             anchorFingerLaneX = lanePointerRef.x
                             anchorPlayheadSec = latestPlayheadSec
                             anchorClipStartSec = latestClip.startTimeSec
@@ -1631,8 +1639,8 @@ private fun TimelineClipPill(
                             }
                             try {
                                 while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                     if (!change.pressed) {
                                         change.consume()
                                         break

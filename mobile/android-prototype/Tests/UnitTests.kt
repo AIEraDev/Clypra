@@ -334,6 +334,17 @@ fun main() {
     expect(removed == 1 && !orphan.exists() && keep.exists(), "orphan cleanup removes only *.tmp.mp4")
     tmpDir.deleteRecursively()
 
+    // 17. ExportPreflight source-aware quality recommendation & upscale warnings
+    val src720 = com.clypra.mobile.prototype.engine.ExportSourceProfile(maxShortSidePx = 720, maxFps = 30, videoCount = 1, imageCount = 0)
+    val rec720 = com.clypra.mobile.prototype.engine.ExportPreflight.recommend(src720, goodDev)
+    expect(rec720.resolution == "720p" && rec720.fps == 30, "recommend 720p 30fps for 720p source")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.upscaleWarning(ExportConfig("4K", 30, "Master"), src720) != null, "upscale warning flags 4K on 720p")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.upscaleWarning(ExportConfig("720p", 60, "High"), src720) != null, "upscale warning flags 60fps on 30fps")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.upscaleWarning(ExportConfig("720p", 30, "Balanced"), src720) == null, "no upscale warning when matched to source")
+    val src4k = com.clypra.mobile.prototype.engine.ExportSourceProfile(maxShortSidePx = 2160, maxFps = 60, videoCount = 1, imageCount = 0)
+    val rec4kCap = com.clypra.mobile.prototype.engine.ExportPreflight.recommend(src4k, warmLowBat)
+    expect(rec4kCap.resolution == "1080p", "recommend caps 4K to 1080p on low battery")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

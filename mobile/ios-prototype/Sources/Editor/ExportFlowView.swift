@@ -18,7 +18,7 @@ private enum ExportQuickPreset: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .draft: return "720p · 30fps"
-        case .social: return "1080p · Best"
+        case .social: return "1080p · 30fps"
         case .studio4K: return "4K · 60fps"
         }
     }
@@ -127,6 +127,7 @@ private struct ExportPreviewPlayerView: UIViewRepresentable {
 struct ExportFlowView: View {
     @ObservedObject var store: PrototypeStore
     @State private var device: ExportDeviceSnapshot = VideoExportEngine.inspectDevice(isOnline: true)
+    @State private var sourceProfile: ExportSourceProfile? = nil
     @State private var confirmCancel: Bool = false
     @State private var startedAt: Date = Date()
     @State private var checkPopped: Bool = false
@@ -210,6 +211,9 @@ struct ExportFlowView: View {
         .interactiveDismissDisabled(store.exportStage == .running)
         .onAppear {
             device = VideoExportEngine.inspectDevice(isOnline: store.scenario.isOnline)
+        }
+        .task(id: proj?.id) {
+            sourceProfile = await VideoExportEngine.inspectSourceProfile(project: proj)
         }
         .alert("Cancel export?", isPresented: $confirmCancel) {
             Button("Stop Export", role: .destructive) {
@@ -367,7 +371,11 @@ struct ExportFlowView: View {
                     // Live Pre-Flight Readiness Strip
                     preflightStrip(report: report, p: p, hairline: hairline)
 
+                    // Source-Aware Best Quality Recommendation & Upscale Warning
+                    sourceQualityBanner(p: p)
+
                     // Quick Presets
+                    let rec = ExportPreflight.recommend(source: sourceProfile, device: effectiveDevice)
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Quick Preset")
                             .font(ClypraFont.sans(11.5, weight: .semibold))
@@ -376,6 +384,7 @@ struct ExportFlowView: View {
                         HStack(spacing: 8) {
                             ForEach(ExportQuickPreset.allCases) { preset in
                                 let active = preset.matches(store.exportConfig)
+                                let isBest = (preset.resolution == rec.resolution && (preset != .studio4K || rec.fps >= 50))
                                 let disabled4k60 = preset == .studio4K && !effectiveDevice.supports4k60
                                 Button {
                                     guard !disabled4k60 else { return }
@@ -386,41 +395,61 @@ struct ExportFlowView: View {
                                         store.exportConfig.quality = preset.quality
                                     }
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: preset.icon)
-                                                .font(.system(size: 10, weight: .bold))
-                                            Text(preset.title)
-                                                .font(ClypraFont.sans(12.5, weight: .bold))
+                                    ZStack(alignment: .topTrailing) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: preset.icon)
+                                                    .font(.system(size: 10, weight: .bold))
+                                                Text(preset.title)
+                                                    .font(ClypraFont.sans(12, weight: .bold))
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.88)
+                                            }
+                                            .foregroundColor(active ? p.accentPrimary : p.textPrimary)
+                                            Text(disabled4k60 ? "1080p Max" : preset.subtitle)
+                                                .font(ClypraFont.sans(10, weight: .medium))
+                                                .foregroundColor(active ? p.accentPrimary.opacity(0.85) : p.textMuted)
                                                 .lineLimit(1)
                                         }
-                                        .foregroundColor(active ? p.accentPrimary : p.textPrimary)
-                                        Text(disabled4k60 ? "1080p Max" : preset.subtitle)
-                                            .font(ClypraFont.sans(10, weight: .medium))
-                                            .foregroundColor(active ? p.accentPrimary.opacity(0.85) : p.textMuted)
-                                            .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 10)
+                                        .background(active ? p.accentPrimary.opacity(0.16) : cardBg)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .stroke(active ? p.accentPrimary : hairline, lineWidth: active ? 1.3 : 0.7)
+                                        )
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .opacity(disabled4k60 ? 0.5 : 1.0)
+
+                                        if isBest && !disabled4k60 {
+                                            Text("Best")
+                                                .font(ClypraFont.sans(8.5, weight: .bold))
+                                                .foregroundColor(p.accentOnPrimary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(p.accentPrimary)
+                                                .clipShape(Capsule())
+                                                .overlay(Capsule().stroke(p.bgCanvas, lineWidth: 1.5))
+                                                .offset(x: -6, y: -8)
+                                        }
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 10)
-                                    .background(active ? p.accentPrimary.opacity(0.16) : cardBg)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .stroke(active ? p.accentPrimary : hairline, lineWidth: active ? 1.3 : 0.7)
-                                    )
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                                    .opacity(disabled4k60 ? 0.5 : 1.0)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
+                        .padding(.top, 5)
                     }
 
                     // Detailed Encoding Settings Card
                     VStack(alignment: .leading, spacing: 12) {
                         segmentedRow(
                             title: "Resolution",
-                            options: [("720p", "HD · Small"), ("1080p", "FHD · Best"), ("4K", "UHD · Crisp")],
+                            options: [
+                                ("720p", rec.resolution == "720p" ? "HD · Best" : "HD · Small"),
+                                ("1080p", rec.resolution == "1080p" ? "FHD · Best" : "FHD · Standard"),
+                                ("4K", rec.resolution == "4K" ? "UHD · Best" : "UHD · Crisp")
+                            ],
                             selected: store.exportConfig.resolution,
                             p: p
                         ) { val in
@@ -546,6 +575,79 @@ struct ExportFlowView: View {
                 .padding(.bottom, 16)
             }
             .background(p.bgCanvas)
+        }
+    }
+
+    @ViewBuilder
+    private func sourceQualityBanner(p: ClypraPalette) -> some View {
+        let rec = ExportPreflight.recommend(source: sourceProfile, device: effectiveDevice)
+        if let warn = ExportPreflight.upscaleWarning(config: store.exportConfig, source: sourceProfile) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(p.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Recommended: \(rec.resolution) · \(rec.fps)fps")
+                        .font(ClypraFont.sans(12, weight: .bold))
+                        .foregroundColor(p.textPrimary)
+                    Text(warn)
+                        .font(ClypraFont.sans(10.5))
+                        .foregroundColor(p.textMuted)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    store.haptic(0)
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        store.exportConfig.resolution = rec.resolution
+                        store.exportConfig.fps = rec.fps
+                        store.exportConfig.quality = rec.quality
+                    }
+                } label: {
+                    Text("Use \(rec.resolution)")
+                        .font(ClypraFont.sans(11, weight: .bold))
+                        .foregroundColor(p.accentOnPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(p.accentPrimary)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(11)
+            .background(p.warning.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.warning.opacity(0.32), lineWidth: 0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        } else if let src = sourceProfile, src.maxShortSidePx > 0 {
+            let matchesRec = store.exportConfig.resolution == rec.resolution && store.exportConfig.fps == rec.fps
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(p.accentPrimary)
+                Text(matchesRec ? "Best match for \(src.displayLabel) source" : "Recommended: \(rec.resolution) · \(rec.fps)fps (\(src.displayLabel))")
+                    .font(ClypraFont.sans(11.5, weight: .medium))
+                    .foregroundColor(p.textPrimary.opacity(0.9))
+                Spacer()
+                if !matchesRec {
+                    Button {
+                        store.haptic(0)
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            store.exportConfig.resolution = rec.resolution
+                            store.exportConfig.fps = rec.fps
+                            store.exportConfig.quality = rec.quality
+                        }
+                    } label: {
+                        Text("Use \(rec.resolution)")
+                            .font(ClypraFont.sans(11, weight: .bold))
+                            .foregroundColor(p.accentPrimary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(p.accentPrimary.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(p.accentPrimary.opacity(0.24), lineWidth: 0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 11))
         }
     }
 

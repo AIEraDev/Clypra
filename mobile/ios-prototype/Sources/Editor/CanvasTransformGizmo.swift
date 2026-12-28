@@ -326,7 +326,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                     }
                     .contentShape(Circle())
                     .frame(width: 0, height: 0)
-                    .gesture(
+                    .highPriorityGesture(
                         DragGesture(minimumDistance: 2, coordinateSpace: .global)
                             .onChanged { val in
                                 if handleStartVec == nil {
@@ -472,6 +472,29 @@ struct CanvasTransformGizmo<Content: View>: View {
                     }
             )
             .zIndex(isSelected ? 40 : 10)
+            .onChange(of: clip.id) { _, _ in
+                dragDelta = .zero
+                pinchScale = 1.0
+                twistDeg = 0.0
+                handleScale = 1.0
+                handleRotDeg = 0.0
+                handleStartVec = nil
+                handleLock = .undecided
+                lastSnapGuideX = nil
+                lastSnapGuideY = nil
+                lastSnapAngle = nil
+            }
+            .onDisappear {
+                dragDelta = .zero
+                pinchScale = 1.0
+                twistDeg = 0.0
+                handleScale = 1.0
+                handleRotDeg = 0.0
+                handleStartVec = nil
+                handleLock = .undecided
+                onLiveTransform?(nil)
+                emitGuidesIfChanged(CanvasSnapGuides())
+            }
     }
 
     private func vertexButton(
