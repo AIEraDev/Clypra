@@ -8,6 +8,7 @@ const CATEGORIES = new Set([
   "green-screen", "hair", "motion-blur", "hands", "loose-clothing",
   "glasses", "similar-colour-background", "low-light", "backlight",
   "two-people", "small-subject", "fast-movement", "partial-occlusion",
+  "background", "no-person",
 ]);
 
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -98,6 +99,7 @@ function frame(value, clip, clipIndex, frameIndex, errors) {
   }
   required(value, ["timestampUs"], location, errors);
   integer(value.timestampUs, location + ".timestampUs", errors, 0);
+  if (value.calibrationExcluded !== undefined && typeof value.calibrationExcluded !== "boolean") errors.push(location + ".calibrationExcluded must be boolean");
   if (value.decodedFrame !== undefined) {
     const decoded = value.decodedFrame;
     if (!isRecord(decoded)) {
@@ -151,6 +153,14 @@ function clip(value, index, errors) {
   if (!["provisional", "human-preference", "keyed", "hand-made"].includes(value.referenceTier)) errors.push(location + ".referenceTier is invalid");
   if (value.referenceStatus !== undefined && value.referenceStatus !== "reference-limited") errors.push(location + ".referenceStatus is invalid");
   if (value.referenceStatus === "reference-limited") string(value.referenceLimitReason, location + ".referenceLimitReason", errors);
+  if (value.fixtureRole !== undefined && !["person", "background", "no-person"].includes(value.fixtureRole)) errors.push(location + ".fixtureRole is invalid");
+  if (value.productionArtifacts !== undefined) {
+    if (!isRecord(value.productionArtifacts)) errors.push(location + ".productionArtifacts must be an object keyed by model id");
+    else for (const [modelId, artifactPath] of Object.entries(value.productionArtifacts)) {
+      if (!ID.test(modelId)) errors.push(location + `.productionArtifacts.${modelId} has an invalid model id`);
+      string(artifactPath, location + `.productionArtifacts.${modelId}`, errors);
+    }
+  }
   sha256(value.sourceSha256, location + ".sourceSha256", errors);
   if (!isRecord(value.source)) {
     errors.push(location + ".source must be an object");

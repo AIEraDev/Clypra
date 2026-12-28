@@ -4,7 +4,10 @@ import { isTauriRuntime } from "@/lib/platform/tauri";
 import type { Clip, ClipEffect, SubjectMatteCoverageStats, SubjectMatteModelIdentity } from "@/types";
 import type { SubjectMatteEngine } from "@/store/settingsTypes";
 import { getPersistedMatteArtifact } from "./matteArtifact";
-import { selectSubjectMatteEngine } from "./subjectMatteModels";
+import {
+  selectFlaggedAutoSubjectMatteEngine,
+  selectSubjectMatteEngine,
+} from "./subjectMatteModels";
 import type { SubjectMatteBenchmarkRecord } from "./subjectMatteBenchmark";
 import { findSubjectMatteBenchmarkResults } from "./subjectMatteBenchmark";
 import type { SubjectMatteAccuracyRecommendation } from "./subjectMatteModels";
@@ -13,6 +16,7 @@ import {
   MODNET_MATTE_MODEL_SIGNATURE,
 } from "./matteArtifact";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
+import { isFeatureEnabled } from "@/core/config/featureFlags";
 
 export interface ClymatteStatus {
   exists: boolean;
@@ -306,6 +310,9 @@ export interface ClymatteBakeRequest {
   clipHash?: string;
   modelSignature?: string;
   modelIdentity?: SubjectMatteModelIdentity;
+  /** Consumer union before the bake margin, used for redacted telemetry. */
+  neededStartSecs?: number;
+  neededEndSecs?: number;
   startSecs?: number;
   endSecs?: number;
   fps?: number;
@@ -499,15 +506,35 @@ export async function downloadSubjectMatteModel(
 }
 
 export type ResolvedSubjectMatteEngine = "mediapipe" | "modnet";
+export type AutoSubjectMatteFallbackReason =
+  | "modnet-unavailable"
+  | "estimated-bake-too-long";
+export interface SubjectMatteEngineResolution {
+  engine: ResolvedSubjectMatteEngine;
+  fallbackReason?: AutoSubjectMatteFallbackReason;
+}
 
 export async function resolveSubjectMatteEngine(
   preference: SubjectMatteEngine,
   options: {
     quality?: import("@/store/settingsTypes").SubjectMatteQuality;
     sourceFingerprint?: string;
+    neededDurationSeconds?: number;
     accuracyRecommendation?: SubjectMatteAccuracyRecommendation;
   } = {},
 ): Promise<ResolvedSubjectMatteEngine> {
+  return (await resolveSubjectMatteEngineInfo(preference, options)).engine;
+}
+
+export async function resolveSubjectMatteEngineInfo(
+  preference: SubjectMatteEngine,
+  options: {
+    quality?: import("@/store/settingsTypes").SubjectMatteQuality;
+    sourceFingerprint?: string;
+    neededDurationSeconds?: number;
+    accuracyRecommendation?: SubjectMatteAccuracyRecommendation;
+  } = {},
+): Promise<SubjectMatteEngineResolution> {
   const modnetAvailable = await verifySubjectMatteModel();
   const benchmarks = options.sourceFingerprint
     ? findSubjectMatteBenchmarkResults(options.sourceFingerprint, undefined, {
@@ -515,17 +542,37 @@ export async function resolveSubjectMatteEngine(
         modnet: MODNET_MATTE_MODEL_SIGNATURE,
       })
     : [];
-  return selectSubjectMatteEngine(preference, {
+  const availability = {
     mediapipe: true,
     modnet: modnetAvailable,
     rvm: false,
     sam2: false,
-  }, {
+  } as const;
+  const baseline = selectSubjectMatteEngine(preference, availability, {
     quality: options.quality,
     benchmarks,
     accuracyRecommendation: options.accuracyRecommendation,
     mode: "export",
   });
+  if (
+    preference === "auto" &&
+    isFeatureEnabled("subjectMatteModels") &&
+    options.accuracyRecommendation?.status !== "winner"
+  ) {
+    const engine = selectFlaggedAutoSubjectMatteEngine({
+      modnetAvailable,
+      neededDurationSeconds: options.neededDurationSeconds ?? 0,
+      modnetBenchmark: benchmarks.find((benchmark) => benchmark.model === "modnet"),
+      assumedFps: 30,
+    });
+    return {
+      engine,
+      fallbackReason: engine === "mediapipe"
+        ? (modnetAvailable ? "estimated-bake-too-long" : "modnet-unavailable")
+        : undefined,
+    };
+  }
+  return { engine: baseline };
 }
 
 export async function checkClymatteStatus(
@@ -659,7 +706,7 @@ export async function restorePersistedMattes(
   await Promise.all(
     registrations.map(async ({ clipId, artifact }) => {
       if (!isCurrent()) return;
-      if (artifact.status === "legacy" || artifact.status === "no-person") return;
+      if (artifact.status === "no-person") return;
       try {
         const status = await checkClymatteStatus(
           clipId,

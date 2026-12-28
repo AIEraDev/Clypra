@@ -262,6 +262,90 @@ function decideRecommendation(manifest, frameResults, models, categoryResults, b
   };
 }
 
+function distribution(values) {
+  const sorted = values.filter(Number.isFinite).sort((left, right) => left - right);
+  if (sorted.length === 0) return { count: 0, min: null, p05: null, median: null, p95: null, max: null };
+  const percentile = (fraction) => sorted[Math.min(sorted.length - 1, Math.ceil((sorted.length - 1) * fraction))];
+  return { count: sorted.length, min: sorted[0], p05: percentile(0.05), median: percentile(0.5), p95: percentile(0.95), max: sorted[sorted.length - 1] };
+}
+
+export function calibrateEmptyFrameRule(manifest, report) {
+  const clipById = new Map(manifest.clips.map((clip) => [clip.id, clip]));
+  const personValues = [];
+  const personFreeValues = [];
+  const valuesByModel = new Map();
+  for (const row of report.frameResults ?? []) {
+    if (!Number.isFinite(row.confidentForegroundAreaFraction)) continue;
+    const clip = clipById.get(row.clipId);
+    const frame = clip?.frames?.find((item) => item.timestampUs === row.timestampUs);
+    if (frame?.calibrationExcluded === true) continue;
+    const role = clip?.fixtureRole ?? (clip?.categories?.includes("no-person") || clip?.categories?.includes("background") ? "no-person" : "person");
+    if (!valuesByModel.has(row.model)) valuesByModel.set(row.model, { person: [], personFree: [] });
+    const modelValues = valuesByModel.get(row.model);
+    const target = role === "no-person" || role === "background" ? modelValues.personFree : modelValues.person;
+    target.push(row.confidentForegroundAreaFraction);
+    if (role === "no-person" || role === "background") personFreeValues.push(row.confidentForegroundAreaFraction);
+    else personValues.push(row.confidentForegroundAreaFraction);
+  }
+  const person = distribution(personValues);
+  const personFree = distribution(personFreeValues);
+  const separable = person.count > 0 && personFree.count > 0 && personFree.max < person.min;
+  const threshold = separable ? (personFree.max + person.min) / 2 : null;
+  const byModel = Object.fromEntries([...valuesByModel.entries()].map(([model, values]) => {
+    const modelPerson = distribution(values.person);
+    const modelPersonFree = distribution(values.personFree);
+    const modelSeparable = modelPerson.count > 0 && modelPersonFree.count > 0 && modelPersonFree.max < modelPerson.min;
+    return [model, {
+      person: modelPerson,
+      personFree: modelPersonFree,
+      threshold: modelSeparable ? (modelPersonFree.max + modelPerson.min) / 2 : null,
+      margin: modelSeparable ? modelPerson.min - modelPersonFree.max : null,
+      overlap: !modelSeparable,
+    }];
+  }));
+  return {
+    status: separable ? "calibrated" : "needs-persistence-connected-component-test",
+    confidentAlphaThreshold: 128 / 255,
+    emptyFrameRule: "foreground area fraction <= calibrated threshold",
+    noPersonRule: "at least 95% of frames are empty",
+    threshold,
+    margin: separable ? person.min - personFree.max : null,
+    person,
+    personFree,
+    byModel,
+    overlap: !separable,
+    reason: separable
+      ? "Person and person-free foreground-area distributions are separated."
+      : "Foreground-area distributions overlap or one fixture class is missing; persistence and connected-component checks are required before choosing a threshold.",
+  };
+}
+
+function noPersonFalsePositiveSummary(manifest, frameResults) {
+  const noPersonClipIds = new Set(manifest.clips
+    .filter((clip) => clip.fixtureRole === "no-person" || clip.fixtureRole === "background" || clip.categories?.includes("no-person") || clip.categories?.includes("background"))
+    .map((clip) => clip.id));
+  const byModel = {};
+  for (const row of frameResults) {
+    if (!noPersonClipIds.has(row.clipId) || !Number.isFinite(row.confidentForegroundAreaFraction)) continue;
+    if (!byModel[row.model]) byModel[row.model] = { frameCount: 0, medianFalsePositiveAreaFraction: null, worstFalsePositiveAreaFraction: null, perClip: {} };
+    const summary = byModel[row.model];
+    summary.frameCount += 1;
+    if (!summary.perClip[row.clipId]) summary.perClip[row.clipId] = [];
+    summary.perClip[row.clipId].push(row.confidentForegroundAreaFraction);
+  }
+  for (const summary of Object.values(byModel)) {
+    const values = Object.values(summary.perClip).flat();
+    summary.medianFalsePositiveAreaFraction = median(values);
+    summary.worstFalsePositiveAreaFraction = values.length > 0 ? Math.max(...values) : null;
+    summary.perClip = Object.fromEntries(Object.entries(summary.perClip).map(([clipId, valuesForClip]) => [clipId, {
+      frameCount: valuesForClip.length,
+      medianFalsePositiveAreaFraction: median(valuesForClip),
+      worstFalsePositiveAreaFraction: Math.max(...valuesForClip),
+    }]));
+  }
+  return { fixtureCount: noPersonClipIds.size, byModel };
+}
+
 export function analyzeSubjectMatteReport(manifest, report, options = {}) {
   const models = manifest.models.map((model) => model.id);
   const clips = manifest.clips.map((clip) => clip.id);
@@ -382,6 +466,8 @@ export function analyzeSubjectMatteReport(manifest, report, options = {}) {
     clipReviewReasons: manifestReviews,
     humanPreference: options.humanPreference ?? null,
     humanPreferenceDisagreement,
+    emptyFrameCalibration: calibrateEmptyFrameRule(manifest, report),
+    noPersonFalsePositive: noPersonFalsePositiveSummary(manifest, report.frameResults),
   };
 }
 

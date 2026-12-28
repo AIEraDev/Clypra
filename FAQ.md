@@ -1,37 +1,45 @@
-# Clypra Open Core FAQ
+# Clypra FAQ
 
-This FAQ answers common questions regarding Clypra's Open Core model, licensing structure, usage permissions, and contributions.
+## Is Clypra completely free?
 
----
+Yes. Clypra's desktop editor and the mobile application are intended to remain completely free and open source. There are no subscriptions, mandatory payments, paid export limits, or paid editing tiers.
 
-### Why Open Core and not pure open source?
+## Are there subscriptions or premium editing features?
 
-We believe that professional creative software should be highly accessible, which is why the core editor, graphics runtime, and shader effect packages are open-source and free forever. 
+No. Clypra does not use a freemium, Pro, or subscription model. Editing features are not gated by payment status or an entitlement check.
 
-However, developing and maintaining a state-of-the-art video editor requires full-time engineering and substantial GPU/AI server infrastructure. The proprietary commercial AI layer (like automatic captioning, scene detection, and natural language editing) funds the development of the core open-source engine, ensuring Clypra remains active, modern, and independent of predatory venture capital or advertising.
+## Are exported videos watermarked?
 
----
+No automatic Clypra watermark is added by the desktop export pipeline. User-added image, text, or logo layers remain part of the project like any other edit.
 
-### Can I fork Clypra?
+## Do exports require payment?
 
-**Yes!** Under the MIT License, you are fully permitted to fork the `clypra` desktop editor and the `clypra-studio` packages, modify them, and redistribute them.
+No. Desktop exports use the local native compositor and bundled FFmpeg/FFprobe runtime without a payment or subscription check. Mobile Capacitor builds currently have a separate implementation limitation: local video rendering is not available yet, cloud rendering is disabled, and the mobile export dialog can export a project file for later rendering.
 
-However, please note:
-* **Trademark**: You cannot use the "Clypra" name, branding, or logo for your fork or downstream projects. You must rename your fork (e.g., "MyEditor powered by Clypra core").
-* **Proprietary code**: You cannot fork or copy the `clypra-api` worker backend or any of the commercial AI services, as they are proprietary and unlicensed.
+## Can I use Clypra for commercial projects?
 
----
+Yes. Clypra's own source code is MIT-licensed, and the MIT license permits commercial use, modification, and redistribution subject to its notice and warranty terms. Media, fonts, templates, and other third-party assets may have their own terms; review the applicable notices before redistributing them.
 
-### Can I use Clypra commercially?
+## Is the source code available?
 
-**Yes.** You can use the Clypra desktop editor and Clypra Studio to edit and produce commercial videos (e.g., for YouTube, clients, films, marketing) with absolutely no restrictions or royalty obligations.
+Yes. The desktop/mobile application source and the shared open-source packages are published in the Clypra repositories. The separately deployed API service is infrastructure for public catalogs, optional account-backed sync, and administration; it is not required to open, edit, save, or export a desktop project locally.
 
-Furthermore, because the core editor and packages are under the MIT license, you can integrate Clypra's open-source packages (such as `@clypra-studio/engine`) into your own commercial applications, provided you preserve the original copyright notice and license text.
+## Can I modify and redistribute Clypra?
 
----
+Yes, for the Clypra code covered by the MIT license. Preserve the copyright and license notices, and review third-party notices for bundled dependencies and assets. The Clypra name and logos may have separate trademark considerations.
 
-### What if Clypra shuts down?
+## Does Clypra require an account?
 
-Because the entire core editor and studio effects packages are MIT-licensed and hosted publicly, the project cannot be deleted or paywalled retrospectively. If the founding team ever stops developing Clypra, the community can immediately fork the repository and continue its development under the same terms. Your project files, presets, and customized setups will always remain yours.
+No for core editing, project saving, preview, or desktop export. The desktop editor has an optional account-backed private-library sync feature; device-only storage remains available without an account. Mobile core editing is also not documented as requiring an account.
 
+## Does Clypra require an internet connection?
 
+No for the local desktop editing and export path. Network access may be used for optional catalogs, updates, telemetry where consent/configuration permits, or private-library sync. Mobile Capacitor features that depend on the optional catalog or cloud-render path may require network access and are not a substitute for offline local video export.
+
+## Are desktop and mobile equally free?
+
+Yes in product philosophy: neither platform has a paid tier, subscription, watermark, or payment gate. They are not currently feature-identical. Desktop has verified local video export code; Capacitor mobile video export remains an open release-readiness item and must not be advertised as production-verified until it has a working local or independently justified render path.
+
+## What happens if the original maintainers stop development?
+
+The MIT-licensed application and shared packages can be forked, modified, and redistributed under the license terms. Separately hosted services may require a replacement or self-hosted implementation, but local desktop editing and export do not depend on a paid Clypra account.

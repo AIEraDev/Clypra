@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Sparkles, AlertCircle, Star, AlertTriangle } from "lucide-react";
+import { AlertCircle, Star, AlertTriangle } from "lucide-react";
 import { SearchIcon, DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import type { EffectPreset } from "../types";
 import { VideoEffectsApi } from "../api/videoEffectsApi";
@@ -259,12 +259,6 @@ function EffectCard({
 
       {/* Badges container (top-left) */}
       <div className="absolute top-1 left-1 z-10 flex items-center gap-0.5 pointer-events-none">
-        {/* Premium badge */}
-        {effect.isPremium && (
-          <div className="bg-linear-to-r from-purple-500 to-pink-500 rounded-full p-0.5">
-            <Sparkles className="w-2.5 h-2.5 text-white" />
-          </div>
-        )}
         {/* Skeletal Pose requirement badge */}
         {isSkeletal && (
           <span className="bg-sky-500/80 text-[7px] font-bold text-white px-1 py-0.2 rounded tracking-wide shadow-xs">

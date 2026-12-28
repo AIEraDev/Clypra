@@ -9,6 +9,7 @@ use ort::ep::CPU;
 use ort::session::{builder::SessionBuilder, Session};
 use ort::value::TensorRef;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::Mutex;
 
 const MODEL_INPUT_SIZE: usize = 256;
@@ -50,23 +51,41 @@ impl SelfieSegmenter {
         width: u32,
         height: u32,
     ) -> Result<Vec<u8>, String> {
+        self.segment_rgba_timed(rgba, width, height)
+            .await
+            .map(|(mask, _, _)| mask)
+    }
+
+    pub async fn segment_rgba_timed(
+        &self,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<(Vec<u8>, u64, u64), String> {
         let session = Arc::clone(&self.session);
         let output_name = self.output_name.clone();
 
         tokio::task::spawn_blocking(move || {
+            let scale_started_at = Instant::now();
             let input = rgba_to_nchw(&rgba, width, height)?;
+            let mut scale_convert_ms = scale_started_at.elapsed().as_millis() as u64;
             let mut session = session.blocking_lock();
             let input_tensor = TensorRef::from_array_view(&input)
                 .map_err(|error| format!("Failed to create segmentation input: {error}"))?;
+            let inference_started_at = Instant::now();
             let outputs = session
                 .run(ort::inputs![input_tensor])
                 .map_err(|error| format!("Selfie segmentation inference failed: {error}"))?;
+            let inference_ms = inference_started_at.elapsed().as_millis() as u64;
             let (_, values) = outputs
                 .get(&output_name)
                 .ok_or_else(|| "Selfie segmentation output is missing".to_string())?
                 .try_extract_tensor::<f32>()
                 .map_err(|error| format!("Failed to read segmentation output: {error}"))?;
-            mask_values_to_r8(values, width, height)
+            let output_started_at = Instant::now();
+            let mask = mask_values_to_r8(values, width, height)?;
+            scale_convert_ms = scale_convert_ms.saturating_add(output_started_at.elapsed().as_millis() as u64);
+            Ok((mask, scale_convert_ms, inference_ms))
         })
         .await
         .map_err(|error| format!("Selfie segmentation worker failed: {error}"))?

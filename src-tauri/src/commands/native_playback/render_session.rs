@@ -1669,6 +1669,7 @@ impl NativeRenderSession {
                             }
                         } else if presentation.dropped {
                             dropped_frames += 1;
+                            crate::commands::perf_driver::record_window_drop();
                             if presentation.drop_reason_code
                                 == Some(
                                     crate::native_core::NativePresentationDropReason::LookaheadMiss,

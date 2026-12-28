@@ -163,7 +163,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           on top of editor panels instead of behind them. */}
       <div
         data-testid="editor-topbar"
-        className="shrink-0 flex items-center justify-between gap-2 border-b border-border-default/80 backdrop-blur-md px-2 select-none z-topbar"
+        className="h-9 shrink-0 flex items-center justify-between gap-2 border-b border-border-default/80 backdrop-blur-md px-2 select-none z-topbar"
       >
         <div
           className={`flex items-center gap-2 shrink-0 ${reservesMacTitlebarSpace ? "pl-19" : "pl-0"}`}
@@ -193,7 +193,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
         </div>
 
         <div
-          className="min-w-0"
+          className="min-w-0 flex-1 self-stretch"
           aria-hidden="true"
           data-tauri-drag-region
           style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
@@ -212,7 +212,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                 ? t("topbar.expandMedia")
                 : t("topbar.collapseMedia")
             }
-            className="px-1 py-0.5 text-text-muted"
+            className="size-6 shrink-0 inline-flex items-center justify-center text-text-muted"
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -232,7 +232,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                 ? t("topbar.expandProperties")
                 : t("topbar.collapseProperties")
             }
-            className="px-1 py-0.5 text-text-muted"
+            className="size-6 shrink-0 inline-flex items-center justify-center text-text-muted"
             style={
               {
                 WebkitAppRegion: "no-drag",

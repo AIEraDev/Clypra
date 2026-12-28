@@ -36,6 +36,9 @@ export function canonicalize(value) {
 export function scenarioHash(scenario) {
   const withoutHash = { ...scenario };
   delete withoutHash.scenarioHash;
+  // Rust's PerfScenario uses skip_serializing_if for the default false value.
+  // Keep the launcher and release perf-driver on the same wire canonical form.
+  if (withoutHash.closeAfterRun === false) delete withoutHash.closeAfterRun;
   const canonical = JSON.stringify(canonicalize(withoutHash));
   return createHash("sha256").update(canonical).digest("hex");
 }

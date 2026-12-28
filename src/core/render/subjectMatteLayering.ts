@@ -22,6 +22,10 @@ export type SubjectMattePreviewSource =
   | "awaiting-baked-matte"
   | "live-segmentation-fallback";
 
+export function isUsableSubjectMatteStatus(status: unknown): boolean {
+  return status === "ready" || status === "legacy";
+}
+
 /**
  * Keep the text-behind-subject preview contract explicit at the render
  * boundary. Only non-text body effects may use the live worker fallback.
@@ -107,7 +111,7 @@ export function isBehindSubjectEffectivelyActive(options: {
   matteArtifact?: { status?: unknown } | null;
 }): boolean {
   return Boolean(
-    options.behindSubject && options.matteArtifact?.status === "ready",
+    options.behindSubject && isUsableSubjectMatteStatus(options.matteArtifact?.status),
   );
 }
 

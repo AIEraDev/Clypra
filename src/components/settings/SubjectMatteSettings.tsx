@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { SubjectMatteEngine, SubjectMatteQuality } from "@/store/settingsTypes";
@@ -19,8 +20,13 @@ import {
 import {
   BODY_MATTE_MODEL_SIGNATURE,
   MODNET_MATTE_MODEL_SIGNATURE,
+  matteMaxDimensionForQuality,
 } from "@/features/body-effects/bake/matteArtifact";
-import { selectSubjectMatteEngine } from "@/features/body-effects/bake/subjectMatteModels";
+import {
+  estimateSubjectMatteBakeSeconds,
+  selectSubjectMatteEngine,
+} from "@/features/body-effects/bake/subjectMatteModels";
+import { useFeatureFlag } from "@/core/config/featureFlags";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
@@ -34,9 +40,14 @@ export const SubjectMatteSettings: React.FC = () => {
     setSubjectMatteQuality,
   } = useSettingsStore();
   const { t } = useI18n();
+  const subjectMatteModelsEnabled = useFeatureFlag("subjectMatteModels");
   const [modnetAvailable, setModnetAvailable] = useState(false);
   const [modnetChecking, setModnetChecking] = useState(true);
   const [modnetDownloading, setModnetDownloading] = useState(false);
+  const [modnetDownloadProgress, setModnetDownloadProgress] = useState({
+    downloadedBytes: 0,
+    totalBytes: 0,
+  });
   const [modnetError, setModnetError] = useState(false);
   const [mediaPipeAvailable, setMediaPipeAvailable] = useState(false);
   const [benchmarking, setBenchmarking] = useState(false);
@@ -46,6 +57,29 @@ export const SubjectMatteSettings: React.FC = () => {
   const selectedClipIds = useUIStore((state) => state.selectedClipIds);
   const clips = useTimelineStore((state) => state.clips);
   const mediaAssets = useProjectStore((state) => state.mediaAssets);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return undefined;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void listen<{ model: string; downloadedBytes: number; totalBytes: number }>(
+      "subject_matte_model_progress",
+      (event) => {
+        if (event.payload.model !== "modnet-photographic") return;
+        setModnetDownloadProgress({
+          downloadedBytes: Math.max(0, event.payload.downloadedBytes),
+          totalBytes: Math.max(0, event.payload.totalBytes),
+        });
+      },
+    ).then((dispose) => {
+      if (disposed) dispose();
+      else unlisten = dispose;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   const benchmarkSource = useMemo(() => {
     const selectedVideoClip = selectedClipIds
@@ -95,6 +129,16 @@ export const SubjectMatteSettings: React.FC = () => {
       { quality: subjectMatteQuality, mode: "export", benchmarks: benchmarkResults },
     );
   }, [benchmarkResults, mediaPipeAvailable, modnetAvailable, subjectMatteEngine, subjectMatteQuality]);
+
+  const modnetEta = useMemo(() => {
+    if (!subjectMatteModelsEnabled || !benchmarkSource) return null;
+    const benchmark = benchmarkResults.find((result) => result.model === "modnet");
+    const seconds = estimateSubjectMatteBakeSeconds(
+      Math.max(0.1, benchmarkSource.endSecs - benchmarkSource.startSecs),
+      benchmark,
+    );
+    return seconds === null ? null : Math.max(0, Math.round(seconds));
+  }, [benchmarkResults, benchmarkSource, subjectMatteModelsEnabled]);
 
   const modelLabel = (model: "mediapipe" | "modnet"): string =>
     model === "mediapipe"
@@ -178,6 +222,7 @@ export const SubjectMatteSettings: React.FC = () => {
   const handleDownloadModnet = async () => {
     setModnetDownloading(true);
     setModnetError(false);
+    setModnetDownloadProgress({ downloadedBytes: 0, totalBytes: 0 });
     try {
       await downloadSubjectMatteModel();
       await refreshModnetAvailability();
@@ -186,6 +231,15 @@ export const SubjectMatteSettings: React.FC = () => {
     } finally {
       setModnetDownloading(false);
     }
+  };
+
+  const formatBytes = (bytes: number): string => {
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+  const formatDuration = (seconds: number): string => {
+    if (seconds < 60) return `${seconds}s`;
+    return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
   };
 
   const availability = [
@@ -317,11 +371,47 @@ export const SubjectMatteSettings: React.FC = () => {
             className="shrink-0 self-start rounded-md border border-accent-primary/50 px-2.5 py-1.5 text-xs font-medium text-accent-primary transition-colors hover:bg-accent-primary/10 disabled:cursor-not-allowed disabled:opacity-45 sm:self-auto"
           >
             {modnetDownloading
-              ? t("settings.editor.subjectMatteMODNetDownloading")
+              ? modnetDownloadProgress.totalBytes > 0
+                ? t("settings.editor.subjectMatteDownloadProgress", {
+                    downloaded: formatBytes(modnetDownloadProgress.downloadedBytes),
+                    total: formatBytes(modnetDownloadProgress.totalBytes),
+                    percent: Math.min(
+                      100,
+                      Math.round(
+                        (modnetDownloadProgress.downloadedBytes /
+                          modnetDownloadProgress.totalBytes) *
+                          100,
+                      ),
+                    ),
+                  })
+                : t("settings.editor.subjectMatteMODNetDownloading")
               : t("settings.editor.subjectMatteMODNetDownload")}
           </button>
         )}
       </div>
+
+      {subjectMatteModelsEnabled && (
+        <div className="mt-4 rounded-lg border border-accent-primary/30 bg-accent-primary/5 px-3.5 py-3">
+          <p className="text-xs leading-5 text-text-secondary">
+            {t("settings.editor.subjectMatteTierSummary")}
+          </p>
+          <p className="mt-2 text-[11px] leading-4 text-text-muted">
+            {t("settings.editor.subjectMatteQualityDesc")} MODNet {matteMaxDimensionForQuality(subjectMatteQuality)}px.
+          </p>
+          {modnetEta !== null && (
+            <p className="mt-2 text-xs font-medium text-accent-primary">
+              {t("settings.editor.subjectMatteEta", {
+                duration: formatDuration(modnetEta),
+              })}
+            </p>
+          )}
+          {!modnetChecking && !modnetAvailable && (
+            <p className="mt-2 text-xs text-text-muted">
+              {t("settings.editor.subjectMatteOfflineFallback")}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="mt-4 rounded-lg border border-border-subtle bg-surface-elevated/40 px-3.5 py-3">
         <div className="flex items-start justify-between gap-3">

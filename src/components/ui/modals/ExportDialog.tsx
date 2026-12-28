@@ -1,7 +1,7 @@
 /**
  * Export Dialog
  *
- * Premium export modal with multi-phase UX:
+ * Export dialog with multi-phase UX:
  *   Configure → Exporting → Complete → Error
  *
  * Features:
@@ -50,6 +50,7 @@ import type {
   MissingAudioAsset,
   MissingImageAsset,
   MissingTextEffect,
+  MissingSubjectMatte,
 } from "@/lib/export/exportPreflight";
 
 // Import extracted components
@@ -186,6 +187,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   >([]);
   const [blockedAudioAssets, setBlockedAudioAssets] = useState<
     MissingAudioAsset[]
+  >([]);
+  const [blockedSubjectMattes, setBlockedSubjectMattes] = useState<
+    MissingSubjectMatte[]
   >([]);
   const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean | null>(null);
   const [ffmpegVersion, setFfmpegVersion] = useState<string>("");
@@ -724,6 +728,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           setBlockedEffects(err.missingEffects || []);
           setBlockedImageAssets(err.missingImageAssets || []);
           setBlockedAudioAssets(err.missingAudioAssets || []);
+          setBlockedSubjectMattes(err.missingSubjectMattes || []);
           safeSetPhase("blocked-missing-effects");
           return;
         }
@@ -1580,6 +1585,19 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                       </span>
                       <span className="text-amber-400 font-mono text-[10px]">
                         audio: {item.assetId}
+                      </span>
+                    </div>
+                  ))}
+                  {blockedSubjectMattes.map((item) => (
+                    <div
+                      key={`${item.clipId}-${item.sourceClipId}-${item.reason}`}
+                      className="flex justify-between items-center text-text-primary"
+                    >
+                      <span className="font-medium truncate max-w-[240px]">
+                        "{item.clipName}"
+                      </span>
+                      <span className="text-amber-400 font-mono text-[10px]">
+                        matte: {item.reason === "range-not-covered" ? "not baked for export range" : item.reason}
                       </span>
                     </div>
                   ))}

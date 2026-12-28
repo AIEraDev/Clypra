@@ -1,6 +1,6 @@
 # Gate 1 — Subject Matte Integration Design (Read-Only)
 
-Status: **Read-only integration design with T1–T5 implementation evidence**  
+Status: **Read-only integration design with T1–T4 evidence; T5 remains unaccepted**
 Date: 2026-12-25  
 Branch: `master`  
 Depends on: [`00-ui-inventory-and-gate-1.md`](./00-ui-inventory-and-gate-1.md), [`01-A1-text-behind-subject.md`](./01-A1-text-behind-subject.md), and Gate 0 decision record.
@@ -189,8 +189,9 @@ T3 is implemented without changing the top-level UI architecture:
 - The project-level bake commit applies `ready` only when coverage finds a person; an all-empty bake applies `no-person`. Failed native events apply `failed` only to the still-matching target.
 - Completion commits require the text clip to still have `behindSubject` enabled, the same source clip, and the same artifact hash/model signature. Rebuilds replace the job entry, so an older completion cannot apply.
 - Text-behind evaluation remains in front until the artifact is ready. The preview source contract is explicitly `awaiting-baked-matte`, `baked-clymatte`, or `live-segmentation-fallback`; the last value is unavailable to the text-behind path.
-- `Auto` is currently forced to the approved MediaPipe native draft path in the text Subject inspector. Explicit MODNet selection remains available; quality-tier routing is deferred to T6.
-- Regression coverage: `clymatteStore.test.ts` covers success, no-person, failed bake, rebuild replacement, and disabling behind-subject during a bake; `release8Remaining.test.ts` covers no-person readiness and the preview source contract.
+- `Auto` in the text Subject inspector uses the existing `selectSubjectMatteEngine` routing logic. MediaPipe is not forced by the inspector; it is only used when that selector chooses it or when the user explicitly selects MediaPipe. Explicit MODNet selection remains available; quality-tier routing is deferred to T6.
+- The benchmark calibration contract measures person and person-free foreground-area distributions at confident alpha >=128, excludes marked enter/leave frames, and defines `no-person` as at least 95% empty frames. The current production bake still uses the pre-calibration conservative threshold/coverage implementation until private no-person fixtures produce a recorded threshold; the late-entry regression remains in `bake.rs`.
+- Regression coverage: `clymatteStore.test.ts` covers success, no-person, failed bake, rebuild replacement, and disabling behind-subject during a bake; `release8Remaining.test.ts` covers no-person readiness, the preview source contract, and legacy artifact renderability.
 
 Verification completed for T3:
 
@@ -199,7 +200,7 @@ Verification completed for T3:
 - `npm run i18n:check` — passed with 100% parity across all nine catalogs.
 - `cargo check --manifest-path src-tauri/Cargo.toml` — passed.
 
-## 11. T4 implementation evidence — accepted
+## 10. T4 implementation evidence — accepted
 
 T4 was implemented at the native model-output boundary in
 `src-tauri/src/ai/subject_matte_postprocess.rs` and applied to native bake,
@@ -217,6 +218,99 @@ identity, static-frame identity, same-side noise, transition preservation,
 cache-state restoration, and empty-frame rejection. TypeScript typechecking,
 `cargo check`, the targeted matte/store/render Vitest suite (18 tests), and all
 benchmark tests (41 tests) also passed.
+
+## 11. Bake pipeline architecture
+
+This is the architecture boundary for the next performance work. It extends the
+existing bake coordinator, decoder lease, native adapters, post-process stage,
+writer, and generation swap; it does not introduce a new singleton, artifact
+format, or renderer branch.
+
+### 11.1 Principles
+
+- **Budget-driven:** a bake has a declared source resolution/fps and a target
+  real-time factor. Fixed startup, steady-state stages, and playback wait are
+  reported separately so a short clip cannot hide the real bottleneck.
+- **Bottleneck-driven:** optimize the largest measured stage first. No provider,
+  queue, decoder, or thread change is accepted from a wall-clock impression
+  alone.
+- **Quality-gated:** every speed change is compared through the production
+  writer/reader round trip on the same keyed frames. Keyed IoU may not drop by
+  more than 0.002 and 48-frame flicker may not worsen.
+
+### 11.2 Staged pipeline
+
+```text
+immutable bake request
+  → preflight + model/session metadata
+  → isolated decoder lease
+  → bounded decode/readback/convert queue
+  → playback-aware inference permit
+  → native adapter inference
+  → versioned Rust temporal post-process
+  → atomic .clymatte writer
+  → generation-checked swap and prefetch registration
+```
+
+Queues are bounded at the existing coordinator/permit boundary. Playback can
+pause admission to inference, but it cannot invalidate the immutable request or
+prevent a matching completed artifact from committing. Decode telemetry must
+distinguish sequential decode from per-frame seeking and must identify hardware
+readback and color conversion rather than attributing all of that work to a
+generic “decode” bucket.
+
+### 11.3 Levers and acceptance rules
+
+The levers are intentionally ordered so each measurement narrows the next one:
+
+1. **Decoder path and visibility.** Record demux, decoder core, readback, and
+   conversion sub-stages; remove an obvious per-frame seek or redundant
+   conversion if the evidence proves one. Accept only with the quality gate,
+   unchanged artifact identity semantics, and a release-UI before/after on the
+   same clip.
+2. **ORT session configuration.** Make provider, intra/inter-op threads, graph
+   optimization, execution mode, input shape, and quality explicit; reconcile
+   the native adapter with the harness on the same saved frames. Accept only if
+   the quality gate passes and the measured inference bottleneck improves.
+3. **CoreML provider evaluation.** Evaluate only if MODNet remains above the
+   agreed 60 ms/frame threshold after Lever 2. It requires keyed accuracy parity
+   and a release-UI measurement; no provider is selected from speed alone.
+4. **Bounded scheduling and playback gate.** Tune queue depth, permit
+   admission, and cooperative yielding. Accept only after five consecutive
+   playback-under-bake runs plus the longer run show no unacceptable missed
+   frames/audio drift and the bake still completes.
+5. **Post-process.** Change only the versioned Rust model-output boundary.
+   Accept only when production flicker improves without the keyed IoU limit
+   being exceeded.
+6. **Writer and generation swap.** Optimize compression/commit/prefetch only
+   if writer or promotion is the measured bottleneck. Accept only with atomic
+   artifact validity, stale-generation rejection, and preview/export parity.
+
+### 11.4 Priority change: resumable bake watermark
+
+Resumable bake is implemented ahead of T6. It does not require a new `.clymatte`
+binary format: incomplete work remains an unregistered temporary artifact, and
+the resume state is an atomic sidecar journal next to that temporary file. The
+journal records the source hash, model signature, post-process version, matte
+dimensions, frame rate, next frame index, last committed timestamp, and the
+current project generation. A frame is eligible for the watermark only after
+its compressed payload has been flushed; the journal is then atomically
+replaced. On restart, the coordinator validates the journal against the
+immutable bake request, reopens the temporary payload, resumes from the next
+frame, and discards mismatched or corrupt state. Only `finish()` publishes the
+normal `.clymatte` artifact and triggers the existing generation-checked swap.
+
+Cancel, crash, power loss, and model changes therefore preserve completed work
+without exposing a partial matte to preview or export. The acceptance tests are
+resume-after-cancel, resume-after-process-termination, stale-generation
+rejection, corrupt-journal recovery, and final artifact byte/index validity.
+
+The implementation is covered by native regression tests for resume after
+cancel/process loss, stale-generation rejection, corrupt-journal recovery, and
+final artifact byte/index validity in
+`src-tauri/src/commands/native_clymatte/bake.rs`. Only Lever 1 is being measured
+now. Lever 2 and later levers require the previous lever's release-UI evidence
+and review; T6 remains outside this acceptance sequence.
 
 The required production comparison was run through the existing native
 launcher on the pinned keyed manifest at
@@ -242,16 +336,54 @@ against the same manifest produced 66 cache hits, and
 report is retained at
 `/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/gate1-t4-run-v3-cache-pass/report-cache-hit.json`.
 
-T4 is accepted. T5 is documented below; T6 remains the next gated task.
+T4 is accepted. T5 remains unaccepted pending the required repeated playback-under-bake and full-bake timing evidence. T6 remains blocked.
 
-## 10. Gate 1 review boundary
+### T4 flicker comparison by clip window
 
-This document is now the read-only Gate 1 evidence package plus the T1–T5
+The following values are the 48-frame production artifact windows from the
+T1 run before post-process and the T4 run after post-process. Lower is better.
+The holdout (`provisional-6`) is shown separately rather than combined with
+development clips.
+
+| Clip window | Engine | T1 matte / text-edge | T4 matte / text-edge | Result |
+|---|---|---:|---:|---|
+| provisional-2 | MediaPipe | 0.009731 / 0.152244 | 0.009150 / 0.146540 | improved |
+| provisional-2 | MODNet | 0.008574 / 0.244880 | 0.007867 / 0.230891 | improved |
+| provisional-3 | MediaPipe | 0.005725 / 0.258987 | 0.005326 / 0.254232 | improved |
+| provisional-3 | MODNet | 0.005686 / 0.265970 | 0.005371 / 0.256955 | improved |
+| provisional-4 | MediaPipe | 0.000150 / 0.002822 | 0.000973 / 0.010798 | worse |
+| provisional-4 | MODNet | 0.000013 / 0.000948 | 0.000250 / 0.010355 | worse |
+| provisional-5 | MediaPipe | 0.001536 / 0.020940 | 0.001315 / 0.019128 | improved |
+| provisional-5 | MODNet | 0.000460 / 0.031972 | 0.000429 / 0.025185 | improved |
+
+Holdout `provisional-6`: MediaPipe improved from `0.000059 / 0.000850` to
+`0.000052 / 0.000838`; MODNet improved from `0.000001 / 0.000072` to
+`0.000001 / 0.000080` for matte/text-edge flicker respectively (the rounded
+matte values are effectively unchanged, while text-edge flicker is slightly
+worse). The only worsened development window is `provisional-4`, for both
+engines; it is one of the reference-limited clips and remains excluded from
+absolute metrics.
+
+The post-process constants were not tuned on any keyed clip or holdout. They
+were fixed from the synthetic post-process regression suite; all five keyed
+clips, including the holdout, were evaluation-only evidence.
+
+## 11.1 Gate 1 review boundary
+
+This document is now the read-only Gate 1 evidence package plus the T1–T4
 implementation record. T4 is accepted by the production IoU/flicker and cache
-checks above. T5 is accepted by the playback-under-bake gate below. T6 remains
-the next gated task.
+checks above. T5 is explicitly not accepted: the prior single repeat run does
+not satisfy the requested five consecutive runs per engine, longer run, wait-vs-
+run timing, or completion-under-frequent-playback evidence. T6 remains blocked.
 
-## 12. T5 implementation evidence — accepted
+## 12. T5 implementation evidence — not accepted
+
+The T6 pre-acceptance playback-only rerun was completed with all 12 attempts
+counted (MediaPipe 5 + long, MODNet@320 5 + long) and is retained at
+`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/t6-playback-matrix-modnet320-mediapipe.json`.
+It is invalid rather than silently usable: every attempt reported
+`transport-start-failed`, and the captured conditions were Battery, Low Power
+Mode enabled, and load above the threshold. No T5 conclusion is drawn from it.
 
 T5 adds a bounded native bake scheduler in `src-tauri/src/commands/native_clymatte/bake.rs`:
 
@@ -268,7 +400,7 @@ T5 adds a bounded native bake scheduler in `src-tauri/src/commands/native_clymat
   structured developer log. `perf_driver` records whether each presented frame
   occurred while a bake was active, plus dropped frames and audio/video sync.
 
-The acceptance fixture is
+The current diagnostic fixture is
 `scripts/perf/fixtures/subject-matte-playback-gate.json`. It starts a native
 MediaPipe bake and then plays the same project. The release binary was rebuilt
 with `perf-driver,custom-protocol,devlog`; targeted Rust, TypeScript, and
@@ -276,8 +408,8 @@ scenario-driver tests passed before the gate run.
 
 The first post-change run recorded three missed frames (133/136 presented),
 with 100% bake-active coverage and audio sync status `ok`; it was treated as
-warm-up variance and not as acceptance evidence. The repeat run is the
-acceptance run:
+warm-up variance and not as acceptance evidence. A repeat run recorded zero
+drops, but it is also insufficient for acceptance:
 
 | Evidence | Result |
 |---|---|
@@ -286,10 +418,274 @@ acceptance run:
 | Dropped frames | 0; missed frames `[]` |
 | Longest / p99 presentation gap | 36.114 ms / 35.806 ms |
 | Audio/video delta | −4.672 ms; status `ok`; tolerance 100 ms |
-| Playback gate | Passed with bake active |
+| Playback gate | One repeat passed with bake active; T5 remains unaccepted |
 
 The bake itself intentionally remains active when the short gate closes, so
 this evidence validates playback responsiveness under an active bake, not full
-artifact completion time. Bake-duration-per-video-minute remains a separate
-performance measurement and is not inferred from this gate.
+artifact completion time. The required matrix is still missing: five consecutive
+counted runs for MediaPipe, five for MODNet, one longer run, bake wait time versus
+active run time, and a completion observation while playback is frequent. The
+Subject inspector now exposes `Bake paused while playback is active` while a
+bake is waiting behind active playback. Acceptance runs permit battery power as
+the normal user condition, require Low Power Mode off, and record power source,
+battery level, load, thermal state, and memory pressure per run. Strict AC/idle
+remains an optional reference mode. Bake-duration-per-video-minute remains a
+separate production-bake measurement and is not inferred from this gate.
+
+## 13. Remaining R5–R8 evidence boundary
+
+The following measurements were not present in the inspected evidence at the
+time of this revision and are intentionally not inferred:
+
+- R5: the repeated playback-under-bake matrix and completion timing;
+- R6: complete production-bake time per video minute at 720p and 1440p for both
+  engines under a valid plugged-in, Low Power Mode off, idle preflight;
+- R7: **not run**. Production-adapter composite accuracy over varied real
+  backgrounds cannot be scored from the current manifest because it contains
+  no pinned varied-real-background fixtures. The existing 66 SVG renders and
+  `.clymatte` writer/reader round-trip are not this measurement.
+
+The existing `quality` setting controls the maximum matte bake dimension and
+therefore the model input/output resolution and artifact size: `fast` uses
+384 px, `balanced` uses 512 px, and `high` uses 1024 px (`matteArtifact.ts`,
+`matteMaxDimensionForQuality`). It is included in the model identity/cache
+signature. It does not select a model, change the live worker, control temporal
+post-processing, or change render-time feathering. The benchmark manifest
+pinned 512×288 evaluation frames while model inputs remained MediaPipe 256×256
+and MODNet 512×512. No production-scored IoU or complete-bake timing exists
+for the non-pinned 384px or 1024px profiles.
+
+## 14. Decoder acceptance and current Lever 2 evidence
+
+The sequential decoder acceptance test compares the new reader with the saved
+pinned slap-green frames by timestamp. The clip's stream is 25 fps even though
+the manifest's nominal evaluation rate is 30 fps, so the test derives the
+expected frame index from the saved timestamp and the actual stream rate. It
+does not compare the nominal `5 s × 30` index with a 25-fps decoder. The test
+passes for the pinned 1 s, 3 s, 5 s, 7 s, and 9 s frames with zero seeks after
+cold start. The acceptance threshold is mean absolute RGBA error <= 8/255,
+which accounts for the decoder's YUV-to-RGBA conversion; it is intentionally
+not a pixel-hash claim.
+
+The existing production round-trip run at
+`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/gate1-t1-run/`
+wrote candidate masks with the native adapters, reopened them through the
+shipped `ClymatteReader`, and scored the decoded `.clymatte` frames against the
+pinned keyed references:
+
+| Engine | Production median IoU | Boundary F-score |
+|---|---:|---:|
+| MODNet | 0.9775478708 | 0.9606484298 |
+| MediaPipe | 0.7927541581 | 0.3537364268 |
+
+The 48-frame production matte and text-edge flicker values remain recorded per
+clip/window in Section 11. The T4 post-process comparison remains within the
+acceptance gate: MODNet changed from `0.9775478708` to `0.9776146284` and
+MediaPipe from `0.7927541581` to `0.7928276673`; neither IoU decreased by more
+than 0.002.
+
+### 14.1 Range-scoped baking
+
+Text subject baking now uses the existing artifact `startUs`/`endUs` fields.
+The needed range is the union of all active text-behind-subject consumer spans
+for the selected source clip, converted to source-local time and clamped to
+the source trim. The baked range is that needed range plus the existing
+half-second margin, merged with the prior artifact range so moving or
+lengthening a text clip extends coverage without shrinking already baked
+frames. The bake request and `clymatte:bake-start`/`clymatte:bake-complete`
+events record both `needed_range` and `baked_range`.
+
+When a subject timestamp is outside `baked_range`, the authoritative preview
+and native raster paths log `clymatte:not-baked-here`, do not invoke live
+segmentation for text-behind-subject, and leave the text in front. Existing
+artifacts without a range retain their legacy full-coverage behavior.
+Regression coverage includes source-local union and margin math, moved
+consumer ranges, incremental extension, and the focused matte artifact/render
+suites.
+
+### 14.2 Input-size and thread experiments
+
+The MODNet input-size sweep used three non-reference-limited keyed clips and
+18 pinned frames. It was an uncontrolled local measurement, not a production
+default:
+
+| Input | Median IoU | Boundary F | Edge alpha error | Mean IoU flicker | Median ms/frame |
+|---:|---:|---:|---:|---:|---:|
+| 320 | 0.97956 | 0.98490 | 0.11881 | 0.02392 | 58.36 |
+| 384 | 0.97484 | 0.96918 | 0.14457 | 0.02330 | 112.61 |
+| 448 | 0.97380 | 0.96314 | 0.15256 | 0.02332 | 122.27 |
+| 512 | 0.97465 | 0.96036 | 0.14909 | 0.03021 | 222.62 |
+
+320 px is the knee in this sample: fastest and strongest aggregate quality
+metrics. This does not remap quality tiers; reference-limited clips remain
+excluded from the absolute sweep summary.
+
+The Rust adapter thread sweep used the same saved frames, five interleaved
+repeats per arm, and CPU execution provider. The machine was not an idle
+performance session:
+
+| Intra-op threads | Median ms/frame | P90 ms/frame |
+|---:|---:|---:|
+| 2 | 147.71 | 173.51 |
+| 4 | 143.28 | 161.11 |
+| 6 | 140.93 | 155.85 |
+| 8 | 153.84 | 167.59 |
+
+Six threads had the best median and four the best P90; no production default
+is changed from this uncontrolled result.
+
+The one properly configured CoreML control used static `[1,3,512,512]`
+inputs, `MLProgram`, and all compute units. It produced exact output parity in
+the control, but was slower than CPU (median `178.53` vs `160.90 ms/frame`),
+and ONNX Runtime exposed no non-empty CoreML provider-options snapshot. It is
+closed as not clearly faster; no CoreML production change is made.
+
+## 15. Temporal-stride design — not implemented
+
+Temporal stride is a future optimization, not part of the current bake path.
+The proposed method is keyframe inference plus bounded alpha propagation:
+
+1. Run the selected native model on a full-inference keyframe.
+2. Propagate that alpha to intermediate frames with a motion field from the
+   existing decoder/compositor boundary, preserving the alpha as a soft mask.
+3. Compute confidence from image gradients, motion magnitude,
+   occlusion/disocclusion, and propagated-edge disagreement.
+4. Force an inference keyframe when confidence falls below the threshold,
+   motion exceeds the bound, a subject enters/leaves, or a seek/resume occurs.
+5. Apply the existing versioned Rust temporal post-process at the model-output
+   boundary; feathering remains render-time. The writer, artifact format,
+   generation swap, and preview consumers do not change.
+
+The keyed validation plan is a contiguous 48-frame window for each existing
+keyed clip, including hair, hands, blur, and the holdout. Compare stride output
+with the full-inference production baseline at every frame using IoU,
+thresholded IoU, boundary F-score, edge-band alpha error, false foreground and
+background, matte flicker, and text-edge flicker. The acceptance rule is IoU
+drop <= 0.002, no worse 48-frame matte or text-edge flicker, and no unflagged
+confidence-triggered frame. A stride candidate remains provisional until the
+full keyed window table and production writer/reader round trip pass. No
+temporal-stride code has been added.
+
+## 16. Accepted follow-up evidence and proposals
+
+### 16.1 Decoder equivalence
+
+The sequential decoder was compared with the pinned decoded-frame fixtures for
+the saved `provisional-5` frames at source-frame indices 13, 125, 175, and 225.
+Each comparison produced mean absolute RGBA error `0.000` (8-bit scale) and
+PSNR `inf`; the decoded bytes were an exact match for all four frames. The
+acceptance threshold remains mean absolute RGBA error <= `8/255` and PSNR >=
+`30 dB` when byte equality is not available. Frame indices are derived from the
+saved timestamp and the stream's actual frame rate, so the 25-to-30 fps
+tolerance does not shift the selected frame.
+
+### 16.2 Size, edge, and temporal evidence
+
+IoU alone cannot judge the edge quality required by text-behind-subject. The
+boundary F-score and edge-band alpha error above are reported only for the
+three keyed clips whose references pass edge validation. They are `N/A` for
+silhouette-only or reference-limited clips, rather than being imputed.
+
+The contiguous 48-frame matte flicker measurement is mean frame-to-frame alpha
+delta for the existing keyed windows:
+
+| MODNet input | provisional-2 | provisional-3 | provisional-4 | provisional-5 | provisional-6 | Median |
+|---:|---:|---:|---:|---:|---:|---:|
+| 320 | 0.00753254 | 0.00577675 | 0.00237522 | 0.00038991 | 0.00000262 | 0.00237522 |
+| 384 | 0.00765647 | 0.00576913 | 0.00238606 | 0.00040051 | 0.00000238 | 0.00238606 |
+| 448 | 0.00771869 | 0.00578216 | 0.00238688 | 0.00040156 | 0.00000208 | 0.00238688 |
+| 512 | 0.00785884 | 0.00582138 | 0.00239390 | 0.00041480 | 0.00000205 | 0.00239390 |
+
+### 16.3 Blind text-behind review
+
+A private three-way blind review was prepared at
+`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/blind-ab-3way/`.
+It contains 54 rendered text-behind comparisons over 18 pinned frames, with
+the arms MediaPipe, MODNet@320, and MODNet@512. The reviewer seed is
+`1425704724`; left/right placement is randomized and the answer key is separate
+from the review page. Model names are absent from the page, and the reviewer
+allows left, right, tie, and neither-is-good.
+
+The completed export contains 54/54 choices: 25 right, 20 left, and 9 ties;
+there were no `neither` choices. After mapping choices through the separate
+answer key, the pairwise results are:
+
+| Comparison | Result |
+|---|---|
+| MediaPipe vs MODNet@320 | MODNet@320 18, MediaPipe 0 |
+| MediaPipe vs MODNet@512 | MODNet@512 18, MediaPipe 0 |
+| MODNet@320 vs MODNet@512 | MODNet@512 6, MODNet@320 3, tie 9 |
+
+The six MODNet@512 wins in that head-to-head were:
+
+| Clip | Timestamp | Review item |
+|---|---:|---|
+| provisional-6 | 0.5 s | ab-15 |
+| provisional-6 | 1.0 s | ab-2 |
+| provisional-6 | 4.0 s | ab-7 |
+| provisional-6 | 4.5 s | ab-6 |
+| provisional-3 | 1.0 s | ab-11 |
+| provisional-5 | 7.0 s | ab-21 |
+
+This is human-preference evidence only. It can block a keyed recommendation if
+it disagrees, but it cannot select or change Auto, so the T6 implementation
+remains behind its flag and the acceptance conditions remain open.
+
+The `provisional-4` post-process regression is shared by both engines: matte
+flicker increased from `0.000150` to `0.000973` for MediaPipe and from
+`0.000013` to `0.000250` for MODNet, while text-edge flicker increased in both
+cases. Because the direction is the same across engines and the post-process
+constants were tuned only on synthetic fixtures, the evidence points to the
+shared temporal stage adding small changes in this unusually stable,
+reference-limited window; it does not prove a model-specific failure. The
+window remains excluded from absolute metrics, but the regression stays
+recorded.
+
+### 16.4 Export coverage gate
+
+Before export, every text-behind-subject layer is grouped by its matte source
+clip and its needed source-local range is compared with the artifact's baked
+range. Missing artifacts and uncovered ranges block export with a clear
+per-layer reason; the exporter does not silently substitute the live worker or
+heuristic mask. Preview uses the same artifact/range contract and leaves text
+in front outside the baked range with `not baked here` status. The regression
+test `blocks a partially baked text-behind-subject range before export` covers
+the partially baked project case.
+
+### 16.5 Quality mapping proposal
+
+This is a proposal, not an implemented tier-to-engine mapping:
+
+| Existing quality intent | Proposed MediaPipe input | Proposed MODNet input |
+|---|---:|---:|
+| Fast | 256 | 320 |
+| Balanced | 256 | 320 (current knee candidate) |
+| Best | 256 | 512 |
+
+MODNet 1024 is not proposed because the measured sweep does not justify its
+cost. Existing projects retain their readable `quality` value. A legacy
+artifact remains renderable and is offered for rebuild; an artifact whose
+identity no longer matches the selected input/profile is stale and must be
+rebuilt before it can cover a new range. No old project is silently rewritten
+or forced to a new engine.
+If an older project stores a numeric `1024` quality value, the compatibility
+mapping is `Best` (`high`) and the next bake uses MODNet@512; the old artifact
+is not deleted and is rebuilt only after the identity/range check marks it
+stale.
+
+### 16.6 T6 defaults — implemented behind `subjectMatteModels`, default off
+
+| Tier | Maintainer-confirmed default | Evidence | Open conditions |
+|---|---|---|---|
+| Fast | MediaPipe Draft / MODNet@320 Auto | [size sweep](#142-input-size-and-thread-experiments), production bake evidence | T5 matrix, full UI bake timing, real-clip check, three clean runs |
+| Balanced | MediaPipe Draft / MODNet@320 Auto | [size sweep](#142-input-size-and-thread-experiments), [round-trip evidence](#14-decoder-acceptance-and-current-lever-2-evidence) | T5 matrix, full UI bake timing, real-clip check, three clean runs |
+| Best | MediaPipe Draft / MODNet@512 Auto | [blind review](#163-blind-text-behind-review), [keyed edge metrics](#162-size-edge-and-temporal-evidence) | T5 matrix, full UI bake timing, real-clip check, three clean runs |
+
+When the flag is enabled, Auto chooses MODNet when installed and falls back to
+MediaPipe Draft when MODNet is unavailable or the estimated needed-range bake
+exceeds **5x the needed range duration**. Explicit MediaPipe remains Draft;
+explicit MODNet remains MODNet. The analyzer winner override and
+`selectSubjectMatteEngine` structure are unchanged. The real-background
+composite gap remains untested. The flag is not enabled by default and no
+release routing is flipped until the open conditions are recorded.
 

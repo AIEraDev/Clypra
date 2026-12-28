@@ -21,7 +21,7 @@ const MODEL_CHECKPOINTS = {
 
 const MODEL_PREPROCESSING = {
   mediapipe: "rgb-0-1-nearest-v1-256",
-  modnet: "rgb-minus1-1-nearest-v1-512",
+  modnet: "rgb-minus1-1-nearest-v2-quality-sized",
 } as const;
 
 export function matteMaxDimensionForQuality(
@@ -29,12 +29,12 @@ export function matteMaxDimensionForQuality(
 ): number {
   switch (quality) {
     case "fast":
-      return 384;
+      return 320;
     case "high":
-      return 1024;
+      return 512;
     case "balanced":
     default:
-      return 512;
+      return 320;
   }
 }
 
@@ -77,6 +77,61 @@ export type PersistedMatteArtifact = PersistedSubjectMatteArtifact & {
   version: typeof BODY_MATTE_ARTIFACT_VERSION;
 };
 
+export interface SubjectMatteConsumerSpan {
+  startTime: number;
+  duration: number;
+}
+
+export interface SubjectMatteSourceRange {
+  startUs: number;
+  endUs: number;
+}
+
+/**
+ * Convert timeline consumer spans into source-local coverage for one media
+ * clip. The returned range is intentionally conservative: it includes a
+ * small margin so a text move does not immediately expose an uncovered edge.
+ */
+export function subjectMatteNeededRange(
+  sourceClip: Pick<Clip, "startTime" | "duration" | "trimIn" | "trimOut">,
+  consumers: SubjectMatteConsumerSpan[],
+  marginSeconds = 0.5,
+): SubjectMatteSourceRange {
+  const sourceStart = Math.max(0, Number(sourceClip.trimIn ?? 0));
+  const sourceEnd = Math.max(
+    sourceStart + 0.000001,
+    Math.min(
+      Number.isFinite(Number(sourceClip.trimOut)) ? Number(sourceClip.trimOut) : Number.POSITIVE_INFINITY,
+      sourceStart + Math.max(0.000001, Number(sourceClip.duration ?? 0)),
+    ),
+  );
+  const safeMargin = Math.max(0, Number.isFinite(marginSeconds) ? marginSeconds : 0);
+  const validConsumers = consumers.filter(
+    (consumer) => Number.isFinite(consumer.startTime) && Number.isFinite(consumer.duration) && consumer.duration > 0,
+  );
+  if (validConsumers.length === 0) {
+    return { startUs: Math.round(sourceStart * 1_000_000), endUs: Math.round(sourceEnd * 1_000_000) };
+  }
+  const neededStart = Math.min(...validConsumers.map((consumer) =>
+    sourceStart + consumer.startTime - sourceClip.startTime,
+  ));
+  const neededEnd = Math.max(...validConsumers.map((consumer) =>
+    sourceStart + consumer.startTime + consumer.duration - sourceClip.startTime,
+  ));
+  return {
+    startUs: Math.round(Math.max(sourceStart, neededStart - safeMargin) * 1_000_000),
+    endUs: Math.round(Math.min(sourceEnd, neededEnd + safeMargin) * 1_000_000),
+  };
+}
+
+export function isSubjectMatteTimeCovered(
+  artifact: Pick<PersistedSubjectMatteArtifact, "startUs" | "endUs">,
+  sourceTimeSeconds: number,
+): boolean {
+  const timestampUs = Math.round(Math.max(0, sourceTimeSeconds) * 1_000_000);
+  return timestampUs >= artifact.startUs && timestampUs <= artifact.endUs;
+}
+
 function stableDigest(input: string): string {
   let hash = 2166136261;
   for (let index = 0; index < input.length; index += 1) {
@@ -104,13 +159,16 @@ export function createPersistedMatteArtifact(
   asset: MediaAsset | undefined,
   modelSignature: string = BODY_MATTE_MODEL_SIGNATURE,
   quality: SubjectMatteQuality = "balanced",
+  rangeOverride?: SubjectMatteSourceRange,
 ): PersistedMatteArtifact {
   const dimensions = matteDimensions(asset, matteMaxDimensionForQuality(quality));
-  const startUs = Math.max(0, Math.round((clip.trimIn || 0) * 1_000_000));
-  const endUs = Math.max(
-    startUs + 1,
+  const defaultStartUs = Math.max(0, Math.round((clip.trimIn || 0) * 1_000_000));
+  const defaultEndUs = Math.max(
+    defaultStartUs + 1,
     Math.round(((clip.trimIn || 0) + Math.max(0, clip.duration)) * 1_000_000),
   );
+  const startUs = Math.max(0, Math.round(rangeOverride?.startUs ?? defaultStartUs));
+  const endUs = Math.max(startUs + 1, Math.round(rangeOverride?.endUs ?? defaultEndUs));
   const sourceSignature = [
     asset?.id ?? clip.mediaId,
     asset?.size ?? 0,

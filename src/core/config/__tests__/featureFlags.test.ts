@@ -15,6 +15,11 @@ describe("featureFlags (Release 7)", () => {
     expect(isFeatureEnabled("reversePlayback")).toBe(true);
   });
 
+  it("keeps subject matte model routing disabled by default", () => {
+    expect(isFeatureEnabled("subjectMatteModels")).toBe(false);
+    expect(resolveFeatureFlag("subjectMatteModels", { subjectMatteModels: true })).toBe(true);
+  });
+
   it("respects user overrides from settingsStore", () => {
     useSettingsStore.getState().setExperimentalFlag("speedRamping", false);
     expect(isFeatureEnabled("speedRamping")).toBe(false);

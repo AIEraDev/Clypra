@@ -205,10 +205,16 @@ export async function exportVideo(
         preflight.missingEffects,
         preflight.missingImageAssets,
         preflight.missingAudioAssets,
+        preflight.missingSubjectMattes,
       );
     }
-    if (!config.forceExportWithBaseTypography) {
-      throw new ExportBlockedError(preflight.missingEffects);
+    if (preflight.missingSubjectMattes.length > 0 || !config.forceExportWithBaseTypography) {
+      throw new ExportBlockedError(
+        preflight.missingEffects,
+        [],
+        [],
+        preflight.missingSubjectMattes,
+      );
     }
     console.warn(
       "[videoExport] ⚠️ FORCE EXPORT OPT-IN: Uncached offline text effects will degrade to base typography:",

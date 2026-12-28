@@ -1,12 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Instant;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dashmap::DashMap;
 use once_cell::sync::Lazy;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
@@ -46,11 +47,48 @@ static ACTIVE_BAKE_TASKS: Lazy<DashMap<String, (String, CancellationToken)>> =
 /// throughput predictable and gives the cooperative playback check below a
 /// real scheduling boundary.
 const SUBJECT_MATTE_BAKE_INFERENCE_PERMITS: usize = 1;
+pub(crate) const SUBJECT_MATTE_EMPTY_FRAME_NO_PERSON_THRESHOLD: f64 = 1.0;
+/// Alpha values at or above this level count as confident foreground for
+/// coverage/no-person classification. This is deliberately separate from
+/// render-time feathering and from the model's soft alpha output.
+pub(crate) const SUBJECT_MATTE_CONFIDENT_ALPHA_THRESHOLD: u8 = 128;
+/// A frame is empty when confident foreground occupies no more than 0.1% of
+/// its pixels. A clip is `no-person` only when every frame is empty.
+pub(crate) const SUBJECT_MATTE_EMPTY_FRAME_FOREGROUND_RATIO_THRESHOLD: f64 = 0.001;
 static SUBJECT_MATTE_BAKE_INFERENCE: Lazy<Arc<Semaphore>> =
     Lazy::new(|| Arc::new(Semaphore::new(SUBJECT_MATTE_BAKE_INFERENCE_PERMITS)));
 
 pub(crate) fn active_bake_count() -> usize {
     ACTIVE_BAKE_TASKS.len()
+}
+
+/// Return the current lifecycle state for a clip bake without waiting on the
+/// background task. The performance driver uses this to poll a release build
+/// instead of holding an HTTP request open for the whole bake.
+pub(crate) fn active_bake_status(clip_id: &str) -> serde_json::Value {
+    match ACTIVE_BAKE_TASKS.get(clip_id) {
+        Some(entry) => serde_json::json!({
+            "active": true,
+            "clipId": clip_id,
+            "jobId": entry.value().0,
+        }),
+        None => serde_json::json!({
+            "active": false,
+            "clipId": clip_id,
+        }),
+    }
+}
+
+fn coverage_reports_no_person(non_empty_frames: u32, total_frames: u32) -> bool {
+    if total_frames == 0 {
+        return true;
+    }
+    let empty_fraction = 1.0 - (non_empty_frames as f64 / total_frames as f64);
+    empty_fraction >= SUBJECT_MATTE_EMPTY_FRAME_NO_PERSON_THRESHOLD
+}
+
+fn foreground_ratio_is_non_empty(foreground_ratio: f64) -> bool {
+    foreground_ratio > SUBJECT_MATTE_EMPTY_FRAME_FOREGROUND_RATIO_THRESHOLD
 }
 
 fn native_playback_is_active(app: &AppHandle) -> bool {
@@ -89,8 +127,8 @@ async fn acquire_bake_inference_permit(
                 _ = cancel_token.cancelled() => return Err("Subject matte bake cancelled".to_string()),
                 _ = tokio::time::sleep(std::time::Duration::from_millis(16)) => {}
             }
-            *playback_wait_ms = playback_wait_ms
-                .saturating_add(started.elapsed().as_millis() as u64);
+            let waited_ms = started.elapsed().as_millis() as u64;
+            *playback_wait_ms = playback_wait_ms.saturating_add(waited_ms);
             continue;
         }
 
@@ -111,13 +149,220 @@ async fn acquire_bake_inference_permit(
                 _ = cancel_token.cancelled() => return Err("Subject matte bake cancelled".to_string()),
                 _ = tokio::time::sleep(std::time::Duration::from_millis(16)) => {}
             }
-            *playback_wait_ms = playback_wait_ms
-                .saturating_add(started.elapsed().as_millis() as u64);
+            let waited_ms = started.elapsed().as_millis() as u64;
+            *playback_wait_ms = playback_wait_ms.saturating_add(waited_ms);
             continue;
         }
 
         return Ok(permit);
     }
+}
+
+#[derive(Default)]
+struct BakeStageSamples {
+    decode_ms: Vec<u64>,
+    decode_demux_ms: Vec<u64>,
+    decode_core_ms: Vec<u64>,
+    decode_readback_ms: Vec<u64>,
+    decode_convert_ms: Vec<u64>,
+    scale_convert_ms: Vec<u64>,
+    inference_ms: Vec<u64>,
+    post_process_ms: Vec<u64>,
+    write_ms: Vec<u64>,
+    scheduler_wait_ms: Vec<u64>,
+    orchestration_ms: Vec<u64>,
+}
+
+fn stage_summary(
+    samples: &[u64],
+    fallback_total_ms: u64,
+    frame_count: u64,
+    total_elapsed_ms: u64,
+    stall_stage: bool,
+) -> serde_json::Value {
+    let mut sorted = samples.to_vec();
+    sorted.sort_unstable();
+    let total_ms = if samples.is_empty() {
+        fallback_total_ms
+    } else {
+        samples.iter().copied().sum()
+    };
+    let p95_ms = sorted
+        .get(((sorted.len().saturating_sub(1) as f64) * 0.95).ceil() as usize)
+        .copied()
+        .unwrap_or(0);
+    serde_json::json!({
+        "sum_ms": total_ms,
+        "per_frame_mean_ms": if frame_count == 0 { 0.0 } else { total_ms as f64 / frame_count as f64 },
+        "per_frame_p95_ms": p95_ms,
+        "sample_count": samples.len(),
+        "busy_percent": if total_elapsed_ms == 0 { 0.0 } else { (total_ms as f64 / total_elapsed_ms as f64 * 100.0).min(100.0) },
+        "stall_percent": if stall_stage && total_elapsed_ms > 0 { (total_ms as f64 / total_elapsed_ms as f64 * 100.0).min(100.0) } else { 0.0 },
+    })
+}
+
+fn bottleneck_verdict(samples: &BakeStageSamples, playback_wait_ms: u64) -> &'static str {
+    let candidates = [
+        ("decode", samples.decode_ms.iter().copied().sum::<u64>()),
+        ("scale_convert", samples.scale_convert_ms.iter().copied().sum::<u64>()),
+        ("inference", samples.inference_ms.iter().copied().sum::<u64>()),
+        ("post_process", samples.post_process_ms.iter().copied().sum::<u64>()),
+        ("write_encode", samples.write_ms.iter().copied().sum::<u64>()),
+        ("scheduler_playback_wait", playback_wait_ms),
+        ("orchestration", samples.orchestration_ms.iter().copied().sum::<u64>()),
+    ];
+    candidates
+        .into_iter()
+        .max_by_key(|(_, duration)| *duration)
+        .map(|(name, _)| name)
+        .unwrap_or("unknown")
+}
+
+fn stage_accounting(
+    samples: &BakeStageSamples,
+    playback_wait_ms: u64,
+    startup_ms: u64,
+    wall_ms: u64,
+) -> serde_json::Value {
+    let accounted_ms = samples.decode_ms.iter().copied().sum::<u64>()
+        + samples.scale_convert_ms.iter().copied().sum::<u64>()
+        + samples.inference_ms.iter().copied().sum::<u64>()
+        + samples.post_process_ms.iter().copied().sum::<u64>()
+        + samples.write_ms.iter().copied().sum::<u64>()
+        + playback_wait_ms
+        + samples.orchestration_ms.iter().copied().sum::<u64>()
+        + startup_ms;
+    let unaccounted_ms = wall_ms as i128 - accounted_ms as i128;
+    let coverage_percent = if wall_ms == 0 {
+        100.0
+    } else {
+        (accounted_ms as f64 / wall_ms as f64 * 100.0).min(100.0)
+    };
+    serde_json::json!({
+        "accounted_ms": accounted_ms,
+        "unaccounted_ms": unaccounted_ms,
+        "coverage_percent": coverage_percent,
+        "coverage_warning": coverage_percent < 95.0,
+    })
+}
+
+fn build_profile_snapshot() -> serde_json::Value {
+    let debug = cfg!(debug_assertions);
+    let mut enabled_features = Vec::new();
+    if cfg!(feature = "custom-protocol") {
+        enabled_features.push("custom-protocol");
+    }
+    if cfg!(feature = "perf-driver") {
+        enabled_features.push("perf-driver");
+    }
+    if cfg!(feature = "devlog") {
+        enabled_features.push("devlog");
+    }
+    serde_json::json!({
+        "name": if debug { "debug" } else { "release" },
+        "opt_level": if debug { "0" } else { "3 (release default)" },
+        "performance_valid": !debug,
+        "enabled_features": enabled_features,
+    })
+}
+
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    Command::new(program)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+fn runtime_environment_snapshot() -> serde_json::Value {
+    #[cfg(target_os = "macos")]
+    {
+        let battery = command_output("pmset", &["-g", "batt"]).unwrap_or_default();
+        let power_source = if battery.contains("AC Power") {
+            "ac"
+        } else if battery.contains("Battery Power") {
+            "battery"
+        } else {
+            "unknown"
+        };
+        let battery_level_percent = battery
+            .split('%')
+            .next()
+            .and_then(|value| value.rsplit(|character: char| !character.is_ascii_digit() && character != '.').next())
+            .and_then(|value| value.parse::<f64>().ok());
+        let custom = command_output("pmset", &["-g", "custom"]).unwrap_or_default();
+        let low_power_mode = custom
+            .lines()
+            .find_map(|line| {
+                let lower = line.to_ascii_lowercase();
+                lower
+                    .find("lowpowermode")
+                    .and_then(|index| lower[index..].split_whitespace().nth(1))
+                    .and_then(|value| match value.trim_matches(':') {
+                        "1" => Some(true),
+                        "0" => Some(false),
+                        _ => None,
+                    })
+            });
+        let thermal_output = command_output("pmset", &["-g", "therm"]).unwrap_or_default();
+        let thermal_state = if thermal_output.to_ascii_lowercase().contains("no thermal warning") {
+            "nominal"
+        } else if thermal_output.is_empty() {
+            "unknown"
+        } else {
+            "warning"
+        };
+        let load_1m = command_output("sysctl", &["-n", "vm.loadavg"])
+            .and_then(|value| value.split_whitespace().find_map(|part| part.parse::<f64>().ok()));
+        let memory_pressure_free_percent = command_output("memory_pressure", &["-Q"])
+            .and_then(|value| value.lines().find_map(|line| {
+                let lower = line.to_ascii_lowercase();
+                if !lower.contains("free percentage") {
+                    return None;
+                }
+                line.split_whitespace().find_map(|part| {
+                    part.trim_end_matches('%').parse::<f64>().ok()
+                })
+            }));
+        return serde_json::json!({
+            "power_source": power_source,
+            "battery_level_percent": battery_level_percent,
+            "low_power_mode": low_power_mode,
+            "thermal_state": thermal_state,
+            "load_1m": load_1m,
+            "memory_pressure_free_percent": memory_pressure_free_percent,
+        });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    serde_json::json!({
+        "power_source": "unknown",
+        "battery_level_percent": serde_json::Value::Null,
+        "low_power_mode": serde_json::Value::Null,
+        "thermal_state": "unknown",
+        "load_1m": serde_json::Value::Null,
+        "memory_pressure_free_percent": serde_json::Value::Null,
+    })
+}
+
+fn ort_session_snapshot(engine: &str) -> serde_json::Value {
+    serde_json::json!({
+        "provider": "CPU",
+        "intra_op_threads": "default",
+        "inter_op_threads": "default",
+        "graph_optimization": "all (ort default)",
+        "execution_mode": "sequential (ort default)",
+        "input_shape": if engine == "modnet" { [1, 3, 512, 512] } else { [1, 3, 256, 256] },
+    })
+}
+
+fn sanitize_bake_reason(stage: &str, _error: &str) -> serde_json::Value {
+    serde_json::json!({
+        "stage": stage,
+        "reason": format!("{stage}_failed"),
+        "detail": "redacted; see local application log for the non-structured diagnostic",
+    })
 }
 
 struct DecoderStreamReleaseGuard {
@@ -131,34 +376,187 @@ impl Drop for DecoderStreamReleaseGuard {
     }
 }
 
-struct TempMatteGuard {
-    path: PathBuf,
-    committed: bool,
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct MatteResumeJournal {
+    schema_version: u16,
+    clip_id: String,
+    clip_hash: String,
+    model_signature: String,
+    post_process_version: String,
+    engine: String,
+    width: u16,
+    height: u16,
+    fps_num: u32,
+    fps_den: u32,
+    start_secs_bits: u64,
+    end_secs_bits: u64,
+    project_generation: u64,
+    next_frame_index: usize,
+    last_committed_timestamp_us: u64,
+    checkpoint_path: String,
 }
 
-impl TempMatteGuard {
-    fn new(path: PathBuf) -> Self {
-        Self {
-            path,
-            committed: false,
-        }
-    }
-
-    fn commit(&mut self) {
-        self.committed = true;
-    }
+fn resume_journal_path(partial_path: &std::path::Path) -> PathBuf {
+    partial_path.with_file_name(format!(
+        "{}.journal",
+        partial_path.file_name().and_then(|name| name.to_str()).unwrap_or("clymatte.partial")
+    ))
 }
 
-impl Drop for TempMatteGuard {
-    fn drop(&mut self) {
-        if !self.committed {
-            let _ = std::fs::remove_file(&self.path);
-        }
+fn signature_hex(signature: &[u8; 32]) -> String {
+    signature.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn write_resume_journal(path: &std::path::Path, journal: &MatteResumeJournal) -> Result<(), String> {
+    let temporary = path.with_extension("journal.tmp");
+    let payload = serde_json::to_vec_pretty(journal).map_err(|error| error.to_string())?;
+    std::fs::write(&temporary, payload).map_err(|error| error.to_string())?;
+    std::fs::rename(&temporary, path).map_err(|error| error.to_string())
+}
+
+fn load_resume_journal(path: &std::path::Path) -> Result<MatteResumeJournal, String> {
+    let payload = std::fs::read(path).map_err(|error| error.to_string())?;
+    serde_json::from_slice(&payload).map_err(|error| error.to_string())
+}
+
+fn create_or_resume_writer(
+    partial_path: &std::path::Path,
+    journal_path: &std::path::Path,
+    clip_id: &str,
+    clip_hash: &str,
+    model_signature: [u8; 32],
+    engine: &str,
+    width: u16,
+    height: u16,
+    fps_num: u32,
+    fps_den: u32,
+    start_secs: f64,
+    end_secs: f64,
+    project_generation: u64,
+) -> Result<(ClymatteWriter, usize), String> {
+    let fresh = || ClymatteWriter::create(partial_path, width, height, fps_num, fps_den, model_signature, parse_hash_32(Some(clip_hash)), CODEC_LZ4)
+        .map(|writer| (writer, 0))
+        .map_err(|error| error.to_string());
+    if !journal_path.exists() {
+        return fresh();
     }
+    let journal = match load_resume_journal(journal_path) {
+        Ok(journal) => journal,
+        Err(_) => {
+            let _ = std::fs::remove_file(journal_path);
+            let _ = std::fs::remove_file(partial_path);
+            return fresh();
+        }
+    };
+    let valid_identity = journal.schema_version == 1
+        && journal.clip_id == clip_id
+        && journal.clip_hash == clip_hash
+        && journal.model_signature == signature_hex(&model_signature)
+        && journal.post_process_version == SUBJECT_MATTE_POST_PROCESS_VERSION
+        && journal.engine == engine
+        && journal.width == width
+        && journal.height == height
+        && journal.fps_num == fps_num
+        && journal.fps_den == fps_den
+        && journal.start_secs_bits == start_secs.to_bits()
+        && journal.end_secs_bits == end_secs.to_bits()
+        && journal.project_generation == project_generation;
+    let checkpoint_path = PathBuf::from(&journal.checkpoint_path);
+    if !valid_identity || !checkpoint_path.exists() {
+        let _ = std::fs::remove_file(journal_path);
+        let _ = std::fs::remove_file(&checkpoint_path);
+        let _ = std::fs::remove_file(partial_path);
+        return fresh();
+    }
+    let reader = match ClymatteReader::open(&checkpoint_path) {
+        Ok(reader) => reader,
+        Err(_) => {
+            let _ = std::fs::remove_file(journal_path);
+            let _ = std::fs::remove_file(&checkpoint_path);
+            let _ = std::fs::remove_file(partial_path);
+            return fresh();
+        }
+    };
+    if reader.header.model_signature != model_signature
+        || reader.header.source_clip_hash != parse_hash_32(Some(clip_hash))
+        || reader.header.frame_count as usize != journal.next_frame_index
+    {
+        let _ = std::fs::remove_file(journal_path);
+        let _ = std::fs::remove_file(&checkpoint_path);
+        let _ = std::fs::remove_file(partial_path);
+        return fresh();
+    }
+    let mut writer = ClymatteWriter::create(partial_path, width, height, fps_num, fps_den, model_signature, parse_hash_32(Some(clip_hash)), CODEC_LZ4)
+        .map_err(|error| error.to_string())?;
+    for entry in &reader.index {
+        let frame = reader.decode_entry(entry).map_err(|error| error.to_string())?;
+        writer.append_frame(entry.timestamp_us, &frame).map_err(|error| error.to_string())?;
+    }
+    let _ = std::fs::remove_file(&checkpoint_path);
+    Ok((writer, journal.next_frame_index))
+}
+
+fn persist_resume_checkpoint(
+    writer: &mut ClymatteWriter,
+    journal_path: &std::path::Path,
+    request: &ClymatteBakeRequest,
+    model_signature: [u8; 32],
+    engine: &str,
+    width: u16,
+    height: u16,
+    fps_num: u32,
+    fps_den: u32,
+    start_secs: f64,
+    end_secs: f64,
+    project_generation: u64,
+) -> Result<(), String> {
+    writer.checkpoint().map_err(|error| error.to_string())?;
+    write_resume_journal(journal_path, &MatteResumeJournal {
+        schema_version: 1,
+        clip_id: request.clip_id.clone(),
+        clip_hash: request.clip_hash.clone().unwrap_or_default(),
+        model_signature: signature_hex(&model_signature),
+        post_process_version: SUBJECT_MATTE_POST_PROCESS_VERSION.to_string(),
+        engine: engine.to_string(),
+        width,
+        height,
+        fps_num,
+        fps_den,
+        start_secs_bits: start_secs.to_bits(),
+        end_secs_bits: end_secs.to_bits(),
+        project_generation,
+        next_frame_index: writer.frame_count(),
+        last_committed_timestamp_us: writer.last_timestamp_us().unwrap_or(0),
+        checkpoint_path: writer.temp_path().to_string_lossy().into_owned(),
+    })
 }
 
 fn remove_active_bake(clip_id: &str, job_id: &str) {
     let _ = ACTIVE_BAKE_TASKS.remove_if(clip_id, |_key, value| value.0 == job_id);
+}
+
+/// Owns the registry entry for one detached bake task.  The bake has many
+/// early-return error paths and is intentionally detached from the command
+/// invocation, so cleanup must also happen if the task unwinds after a panic
+/// in completion/telemetry code.
+struct ActiveBakeCleanup {
+    clip_id: String,
+    job_id: String,
+}
+
+impl ActiveBakeCleanup {
+    fn new(clip_id: impl Into<String>, job_id: impl Into<String>) -> Self {
+        Self {
+            clip_id: clip_id.into(),
+            job_id: job_id.into(),
+        }
+    }
+}
+
+impl Drop for ActiveBakeCleanup {
+    fn drop(&mut self) {
+        remove_active_bake(&self.clip_id, &self.job_id);
+    }
 }
 
 enum NativeSegmenter {
@@ -180,6 +578,26 @@ impl NativeSegmenter {
             Self::Modnet(segmenter) => segmenter.segment_rgba(rgba, width, height).await,
             Self::Birefnet(segmenter) => segmenter.segment_rgba(rgba, width, height).await,
             Self::U2net(segmenter) => segmenter.segment_rgba(rgba, width, height).await,
+        }
+    }
+
+    async fn segment_rgba_timed(
+        &self,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<(Vec<u8>, u64, u64), String> {
+        match self {
+            Self::MediaPipe(segmenter) => segmenter.segment_rgba_timed(rgba, width, height).await,
+            Self::Modnet(segmenter) => segmenter.segment_rgba_timed(rgba, width, height).await,
+            Self::Birefnet(segmenter) => {
+                let started_at = Instant::now();
+                segmenter.segment_rgba(rgba, width, height).await.map(|mask| (mask, 0, started_at.elapsed().as_millis() as u64))
+            }
+            Self::U2net(segmenter) => {
+                let started_at = Instant::now();
+                segmenter.segment_rgba(rgba, width, height).await.map(|mask| (mask, 0, started_at.elapsed().as_millis() as u64))
+            }
         }
     }
 }
@@ -329,6 +747,11 @@ struct AccuracyClip {
     categories: Vec<String>,
     #[serde(default)]
     reference_status: Option<String>,
+    /// Optional private paths to artifacts produced by the real Subject bake,
+    /// keyed by model id. When present, production scoring reads these files
+    /// instead of writing a candidate mask round-trip artifact.
+    #[serde(default)]
+    production_artifacts: HashMap<String, String>,
     frames: Vec<AccuracyReferenceFrame>,
 }
 
@@ -782,7 +1205,10 @@ fn subject_matte_sanity_flags(
     if mask.len() != pixel_count || rgba.len() != pixel_count.saturating_mul(4) || pixel_count == 0 {
         return (0.0, vec!["invalid-buffer".to_string()]);
     }
-    let foreground = mask.iter().filter(|alpha| **alpha >= 16).count();
+    let foreground = mask
+        .iter()
+        .filter(|alpha| **alpha >= SUBJECT_MATTE_CONFIDENT_ALPHA_THRESHOLD)
+        .count();
     let area_ratio = foreground as f64 / pixel_count as f64;
     let mut flags = Vec::new();
     if !(0.01..=0.99).contains(&area_ratio) {
@@ -1082,7 +1508,8 @@ fn production_round_trip_masks(
         if reader.header.width as u32 != width
             || reader.header.height as u32 != height
             || reader.header.model_signature != model_signature
-            || reader.index.len() != timestamps.len()
+            || reader.header.source_clip_hash != source_clip_hash
+            || reader.index.len() < timestamps.len()
         {
             return Ok(None);
         }
@@ -1124,6 +1551,25 @@ fn production_round_trip_masks(
     let decoded = read_existing()?
         .ok_or_else(|| "Production matte artifact was not readable after writing".to_string())?;
     Ok((decoded, false))
+}
+
+fn configured_production_artifact(
+    manifest_path: &std::path::Path,
+    clip: &AccuracyClip,
+    model_id: &str,
+) -> Result<Option<PathBuf>, String> {
+    let Some(configured) = clip.production_artifacts.get(model_id) else {
+        return Ok(None);
+    };
+    let resolved = resolve_manifest_resource(manifest_path, configured);
+    let validated = crate::commands::security::sanitize_and_validate_path(&resolved.to_string_lossy())?;
+    if !validated.exists() {
+        return Err(format!(
+            "Configured production artifact for clip '{}' and model '{}' does not exist",
+            clip.id, model_id
+        ));
+    }
+    Ok(Some(validated))
 }
 
 fn subject_matte_benchmark_cache_root(
@@ -1351,14 +1797,20 @@ pub async fn clymatte_benchmark_engine(
         "modnet" => "modnet",
         _ => "unknown",
     };
-    crate::dlog!(
+    crate::diagnostics::dev_log::push_json(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
         crate::diagnostics::dev_log_categories::DevLogLevel::Info,
         "clymatte:benchmark-complete",
-        model = model_for_log,
-        latency_p95_ms = result.latency_p95_ms,
-        temporal_stability_score = result.temporal_stability_score,
-        edge_quality_score = result.edge_quality_score,
+        serde_json::json!({
+            "model": model_for_log,
+            "sample_count": result.sample_count,
+            "timing_scope": "native_adapter_inference_and_post_process",
+            "ort_session": ort_session_snapshot(&result.model),
+            "build_profile": build_profile_snapshot(),
+            "latency_p95_ms": result.latency_p95_ms,
+            "temporal_stability_score": result.temporal_stability_score,
+            "edge_quality_score": result.edge_quality_score,
+        }),
     );
     Ok(result)
 }
@@ -1798,6 +2250,7 @@ pub async fn clymatte_run_accuracy_benchmark(
                     edge_band_alpha_error: metrics.as_ref().map(|value| value.3),
                     false_foreground_fraction: metrics.as_ref().map(|value| value.4),
                     false_background_fraction: metrics.as_ref().map(|value| value.5),
+                    confident_foreground_area_fraction: area_ratio,
                     latency_ms: None,
                     sanity_flags,
                 };
@@ -1855,7 +2308,8 @@ pub async fn clymatte_run_accuracy_benchmark(
                         evaluation_width,
                         evaluation_height,
                     );
-                    let artifact_path = production_artifact_root.join(format!("{artifact_key}.clymatte"));
+                    let artifact_path = configured_production_artifact(&manifest_path, clip, &model.id)?
+                        .unwrap_or_else(|| production_artifact_root.join(format!("{artifact_key}.clymatte")));
                     let timestamps = contiguous_frames.iter().map(|frame| frame.0).collect::<Vec<_>>();
                     let masks = contiguous_candidate_frames;
                     let (decoded_masks, cache_hit) = production_round_trip_masks(
@@ -1968,7 +2422,8 @@ pub async fn clymatte_run_accuracy_benchmark(
                     evaluation_width,
                     evaluation_height,
                 );
-                let artifact_path = production_artifact_root.join(format!("{artifact_key}.clymatte"));
+                let artifact_path = configured_production_artifact(&manifest_path, clip, &model.id)?
+                    .unwrap_or_else(|| production_artifact_root.join(format!("{artifact_key}.clymatte")));
                 let timestamps = reference_frames.iter().map(|frame| frame.0).collect::<Vec<_>>();
                 let (decoded_masks, cache_hit) = production_round_trip_masks(
                     &artifact_path,
@@ -2125,6 +2580,8 @@ fn emit_bake_progress(
     elapsed_ms: u64,
     stage: impl Into<String>,
 ) {
+    let stage = stage.into();
+    let elapsed_ms = elapsed_ms;
     let _ = app.emit(
         "clymatte-progress",
         ClymatteProgressPayload {
@@ -2132,12 +2589,37 @@ fn emit_bake_progress(
             clip_id: clip_id.to_string(),
             progress,
             elapsed_ms,
-            stage: stage.into(),
+            stage: stage.clone(),
             clip_hash: None,
             artifact_path: None,
             coverage: None,
         },
     );
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "clymatte:bake-progress",
+        serde_json::json!({
+            "job_id": job_id,
+            "clip_id": clip_id,
+            "progress": progress,
+            "elapsed_ms": elapsed_ms,
+            "stage": stage,
+        }),
+    );
+    if stage == "cancelled" {
+        crate::diagnostics::dev_log::push_json(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+            "clymatte:bake-cancel",
+            serde_json::json!({
+                "job_id": job_id,
+                "clip_id": clip_id,
+                "elapsed_ms": elapsed_ms,
+                "reason": "cancelled",
+            }),
+        );
+    }
 }
 
 fn emit_bake_failure(
@@ -2149,6 +2631,17 @@ fn emit_bake_failure(
     error: &str,
 ) {
     log::error!("[ClymatteBake] {stage}: {error}");
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Error,
+        "clymatte:bake-fail",
+        serde_json::json!({
+            "job_id": job_id,
+            "clip_id": clip_id,
+            "elapsed_ms": started_at.elapsed().as_millis() as u64,
+            "failure": sanitize_bake_reason(stage, error),
+        }),
+    );
     emit_bake_progress(
         app,
         job_id,
@@ -2156,6 +2649,41 @@ fn emit_bake_failure(
         0.0,
         started_at.elapsed().as_millis() as u64,
         format!("error:{stage}"),
+    );
+}
+
+fn emit_structured_decoder_failure(
+    job_id: &str,
+    clip_id: &str,
+    started_at: Instant,
+    frame_index: usize,
+    requested_pts: i64,
+    failure: Option<crate::filmstrip_engine::decoder::SequentialDecodeFailure>,
+) {
+    let mut payload = failure
+        .and_then(|failure| serde_json::to_value(failure).ok())
+        .unwrap_or_else(|| serde_json::json!({
+            "kind": "decoder",
+            "subkind": "unknown",
+            "status_code": serde_json::Value::Null,
+            "stage": "decode",
+            "pts": requested_pts,
+            "decoder": "unknown",
+        }));
+    if let Some(object) = payload.as_object_mut() {
+        object.insert("frame_index".to_string(), serde_json::json!(frame_index));
+        object.insert("requested_pts".to_string(), serde_json::json!(requested_pts));
+    }
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Error,
+        "clymatte:bake-decoder-failure",
+        serde_json::json!({
+            "job_id": job_id,
+            "clip_id": clip_id,
+            "elapsed_ms": started_at.elapsed().as_millis() as u64,
+            "failure": payload,
+        }),
     );
 }
 
@@ -2181,6 +2709,17 @@ fn emit_bake_complete(
             coverage: Some(coverage),
         },
     );
+}
+
+/// Deliberately conservative cold-start estimate used only for user-facing
+/// expectations. It is not a performance measurement and is replaced by the
+/// actual bake duration in the completion event.
+fn conservative_bake_estimate_ms(duration_secs: f64, engine: &str, width: u16, height: u16) -> u64 {
+    let pixels_scale = (f64::from(width) * f64::from(height) / (512.0 * 288.0)).max(1.0);
+    let realtime_factor = if engine == "modnet" { 12.0 } else { 4.0 } * pixels_scale.sqrt();
+    (duration_secs.max(0.1) * 1_000.0 * realtime_factor)
+        .max(5_000.0)
+        .round() as u64
 }
 
 /// Write a batch of R8 frames directly into a single `.clymatte` binary container.
@@ -2283,6 +2822,7 @@ pub async fn clymatte_bake_clip(
 
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let _active_bake_cleanup = ActiveBakeCleanup::new(&request.clip_id, &request.job_id);
         let started_at = Instant::now();
         emit_bake_progress(
             &app_handle,
@@ -2309,8 +2849,8 @@ pub async fn clymatte_bake_clip(
                 return;
             }
         };
-        let temp_path = path.with_extension(format!("clymatte.tmp.{}", request.job_id));
-        let mut temp_guard = TempMatteGuard::new(temp_path.clone());
+        let partial_path = path.with_extension("clymatte.partial");
+        let journal_path = resume_journal_path(&partial_path);
 
         let width = request.width.unwrap_or(512);
         let height = request.height.unwrap_or(288);
@@ -2373,8 +2913,6 @@ pub async fn clymatte_bake_clip(
             },
             None => parse_hash_32(request.model_signature.as_deref()),
         };
-        let clip_hash_bytes = parse_hash_32(request.clip_hash.as_deref());
-
         let app_data_dir = match app_handle.path().app_data_dir() {
             Ok(path) => path,
             Err(error) => {
@@ -2521,15 +3059,21 @@ pub async fn clymatte_bake_clip(
         };
         let mut post_processor = TemporalMattePostProcessor::new();
 
-        let mut writer = match ClymatteWriter::create(
-            &temp_path,
+        let project_generation = request.project_generation.unwrap_or(0);
+        let (mut writer, resume_frame_count) = match create_or_resume_writer(
+            &partial_path,
+            &journal_path,
+            &request.clip_id,
+            request.clip_hash.as_deref().unwrap_or_default(),
+            model_sig,
+            &engine,
             width,
             height,
             fps_num,
             fps_den,
-            model_sig,
-            clip_hash_bytes,
-            CODEC_LZ4,
+            start_secs,
+            end_secs,
+            project_generation,
         ) {
             Ok(w) => w,
             Err(e) => {
@@ -2558,6 +3102,17 @@ pub async fn clymatte_bake_clip(
         };
         let mut playback_wait_count = 0_u64;
         let mut playback_wait_ms = 0_u64;
+        let mut stage_samples = BakeStageSamples::default();
+        let mut decoder_seek_count = 0_u64;
+        let mut decoder_frames_decoded = 0_u64;
+        let mut decoder_hardware_downloads = 0_u64;
+        let mut decoder_served_from: HashMap<String, u64> = HashMap::new();
+        let mut decoder_seek_reasons: HashMap<String, u64> = HashMap::new();
+        let sequential_reader_enabled = std::env::var("CLYPRA_SUBJECT_MATTE_SEQUENTIAL_READER")
+            .map(|value| value != "0")
+            .unwrap_or(true);
+        let mut legacy_fallback_active = !sequential_reader_enabled;
+        let mut sequential_fallback_used = false;
         crate::dlog!(
             crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
             crate::diagnostics::dev_log_categories::DevLogLevel::Info,
@@ -2568,6 +3123,7 @@ pub async fn clymatte_bake_clip(
         );
 
         // Try to obtain a decoder lease for reading the clip frames
+        let decoder_lease_started_at = Instant::now();
         let decoder_lease = match tokio::time::timeout(
             std::time::Duration::from_secs(30),
             get_preview_decoder_for_stream(&request.video_path, &decoder_stream_id),
@@ -2577,6 +3133,7 @@ pub async fn clymatte_bake_clip(
             Ok(result) => result,
             Err(_) => Err("Timed out while acquiring the preview decoder".to_string()),
         };
+        let decoder_lease_wait_ms = decoder_lease_started_at.elapsed().as_millis() as u64;
         if let Err(error) = &decoder_lease {
             emit_bake_failure(
                 &app_handle,
@@ -2589,6 +3146,98 @@ pub async fn clymatte_bake_clip(
             remove_active_bake(&request.clip_id, &request.job_id);
             return;
         }
+
+        // Matte baking is a forward scan, not preview timestamp lookup. Keep
+        // the sequential reader behind a runtime switch; a single reader
+        // failure may fall back to the legacy random-access path.
+        if sequential_reader_enabled {
+            if let Ok(decoder) = &decoder_lease {
+                let mut guard = decoder.lock().await;
+                if let Err(error) = guard.begin_sequential_reader(start_secs) {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.job_id,
+                        &request.clip_id,
+                        started_at,
+                        "decoder",
+                        &error,
+                    );
+                    remove_active_bake(&request.clip_id, &request.job_id);
+                    return;
+                }
+            }
+        }
+
+        let source_metadata = match &decoder_lease {
+            Ok(decoder) => {
+                let guard = decoder.lock().await;
+                guard.metadata()
+            }
+            Err(_) => crate::filmstrip_engine::decoder::VideoStreamMetadata::default(),
+        };
+        let decoder_backend = match &decoder_lease {
+            Ok(decoder) => {
+                let guard = decoder.lock().await;
+                if guard.is_hardware_accelerated() {
+                    guard.hw_device_type().unwrap_or("hardware")
+                } else {
+                    "software"
+                }
+            }
+            Err(_) => "unknown",
+        };
+        let source_fps = if source_metadata.nominal_frame_rate_den != 0 {
+            source_metadata.nominal_frame_rate_num as f64
+                / source_metadata.nominal_frame_rate_den as f64
+        } else if source_metadata.average_frame_rate_den != 0 {
+            source_metadata.average_frame_rate_num as f64
+                / source_metadata.average_frame_rate_den as f64
+        } else {
+            fps
+        };
+        let source_info = serde_json::json!({
+            "width": source_metadata.width.max(width.into()),
+            "height": source_metadata.height.max(height.into()),
+            "fps": source_fps,
+            "codec": source_metadata.codec_name,
+            "container": source_metadata.container_format,
+            "pixel_format": source_metadata.pixel_format_code,
+            "decoder": decoder_backend,
+            "hardware_accelerated": source_metadata.is_hardware_accelerated,
+            "output_format": "RGBA8",
+            "color_conversion": "FFmpeg decoder scale_colorspace stage",
+            "decode_access": "sequential-forward when within decoder window; seek otherwise",
+            "decoder_lease_wait_ms": decoder_lease_wait_ms,
+        });
+        let quality = request
+            .model_identity
+            .as_ref()
+            .map(|identity| identity.quality_profile.clone())
+            .unwrap_or_else(|| "unspecified".to_string());
+        crate::diagnostics::dev_log::push_json(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "clymatte:bake-start",
+            serde_json::json!({
+                "job_id": request.job_id.clone(),
+                "clip_id": request.clip_id.clone(),
+                "engine": engine.clone(),
+                "checkpoint_sha256": request.model_identity.as_ref().map(|identity| identity.checkpoint_sha256.clone()),
+                "runtime": request.model_identity.as_ref().map(|identity| identity.runtime.clone()),
+                "preprocessing": request.model_identity.as_ref().map(|identity| identity.preprocessing.clone()),
+                "post_process_version": request.model_identity.as_ref().map(|identity| identity.post_process_version.clone()),
+                "quality": quality,
+                "baked_range": { "start_secs": start_secs, "end_secs": end_secs },
+                "needed_range": {
+                    "start_secs": request.needed_start_secs.unwrap_or(start_secs),
+                    "end_secs": request.needed_end_secs.unwrap_or(end_secs),
+                },
+                "ort_session": ort_session_snapshot(&engine),
+                "source": source_info,
+                "environment": runtime_environment_snapshot(),
+                "build_profile": build_profile_snapshot(),
+            }),
+        );
         emit_bake_progress(
             &app_handle,
             &request.job_id,
@@ -2598,8 +3247,13 @@ pub async fn clymatte_bake_clip(
             "preparing:decoder",
         );
 
+        // The time before this point is fixed startup (model resolution,
+        // segmenter construction, and decoder acquisition). Keep it separate
+        // from steady-state processing for short benchmark clips.
+        let inference_started_at = Instant::now();
         let frame_step_secs = 1.0 / fps;
-        for frame_idx in 0..total_frames {
+        for frame_idx in resume_frame_count..total_frames {
+            let frame_started_at = Instant::now();
             if cancel_token.is_cancelled() {
                 log::info!(
                     "[ClymatteBake] Bake cancelled for clip '{}'",
@@ -2613,8 +3267,10 @@ pub async fn clymatte_bake_clip(
                     started_at.elapsed().as_millis() as u64,
                     "cancelled",
                 );
-                drop(writer);
-                let _ = std::fs::remove_file(&temp_path);
+                let _ = persist_resume_checkpoint(
+                    &mut writer, &journal_path, &request, model_sig, &engine, width, height,
+                    fps_num, fps_den, start_secs, end_secs, project_generation,
+                );
                 remove_active_bake(&request.clip_id, &request.job_id);
                 return;
             }
@@ -2625,6 +3281,7 @@ pub async fn clymatte_bake_clip(
             // Hold the single bake permit across decode and inference. Waiting
             // only before inference still lets a bake decoder compete with the
             // interactive preview while playback is active.
+            let scheduler_wait_before_ms = playback_wait_ms;
             let inference_permit = match acquire_bake_inference_permit(
                 &app_handle,
                 &cancel_token,
@@ -2643,8 +3300,10 @@ pub async fn clymatte_bake_clip(
                         started_at.elapsed().as_millis() as u64,
                         "cancelled",
                     );
-                    drop(writer);
-                    let _ = std::fs::remove_file(&temp_path);
+                    let _ = persist_resume_checkpoint(
+                        &mut writer, &journal_path, &request, model_sig, &engine, width, height,
+                        fps_num, fps_den, start_secs, end_secs, project_generation,
+                    );
                     remove_active_bake(&request.clip_id, &request.job_id);
                     return;
                 }
@@ -2662,13 +3321,122 @@ pub async fn clymatte_bake_clip(
                     return;
                 }
             };
+            stage_samples
+                .scheduler_wait_ms
+                .push(playback_wait_ms.saturating_sub(scheduler_wait_before_ms));
 
-            let decoded_rgba = match &decoder_lease {
+            let decode_started_at = Instant::now();
+            let (decoded_rgba, decoder_substages) = match &decoder_lease {
                 Ok(decoder) => {
                     let mut guard = decoder.lock().await;
-                    match guard.decode_frame(current_time_secs, width as u32, height as u32) {
-                        Ok(decoded) => decoded,
+                    let decode_result = if legacy_fallback_active {
+                        guard
+                            .decode_frame(current_time_secs, width as u32, height as u32)
+                            .map(|rgba| Some((rgba, width as u32, height as u32)))
+                    } else {
+                        let mut result = guard.next_frame_at_or_after(
+                            current_time_secs,
+                            width as u32,
+                            height as u32,
+                        );
+                        let should_fallback = !sequential_fallback_used
+                            && (result.is_err()
+                                || result
+                                    .as_ref()
+                                    .ok()
+                                    .is_some_and(|frame| frame.is_none()));
+                        if should_fallback {
+                            let failure = guard.take_sequential_failure();
+                            emit_structured_decoder_failure(
+                                &request.job_id,
+                                &request.clip_id,
+                                started_at,
+                                frame_idx,
+                                (current_time_secs * fps as f64) as i64,
+                                failure,
+                            );
+                            crate::diagnostics::dev_log::push_json(
+                                crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                                crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                                "clymatte:bake-sequential-fallback",
+                                serde_json::json!({
+                                    "job_id": request.job_id,
+                                    "clip_id": request.clip_id,
+                                    "frame_index": frame_idx,
+                                    "reason": "sequential_decode_failed",
+                                }),
+                            );
+                            guard.reset_sequential_reader_for_legacy_fallback();
+                            legacy_fallback_active = true;
+                            sequential_fallback_used = true;
+                            result = guard
+                                .decode_frame(current_time_secs, width as u32, height as u32)
+                                .map(|rgba| Some((rgba, width as u32, height as u32)));
+                        }
+                        result
+                    };
+                    match decode_result {
+                        Ok(Some(decoded)) => {
+                            let decode_elapsed_ms = decode_started_at.elapsed().as_millis() as u64;
+                            let demux_ms = u64::from(guard.last_demux_us()) / 1_000;
+                            let (
+                                seek_count,
+                                _seek_time_us,
+                                frames_decoded,
+                                hardware_download_us,
+                                scale_colorspace_us,
+                                hardware_frames_downloaded,
+                                served_from,
+                                _hw_device,
+                            ) = guard.last_decode_activity();
+                            let readback_ms = hardware_download_us.unwrap_or(0) / 1_000;
+                            let convert_ms = scale_colorspace_us / 1_000;
+                            let decoder_core_ms = decode_elapsed_ms
+                                .saturating_sub(demux_ms.saturating_add(readback_ms).saturating_add(convert_ms));
+                            decoder_seek_count = decoder_seek_count.saturating_add(seek_count as u64);
+                            if seek_count > 0 {
+                                *decoder_seek_reasons
+                                    .entry(guard.last_scaled_seek_reason().to_string())
+                                    .or_default() += u64::from(seek_count);
+                            }
+                            decoder_frames_decoded = decoder_frames_decoded.saturating_add(frames_decoded as u64);
+                            decoder_hardware_downloads = decoder_hardware_downloads
+                                .saturating_add(hardware_frames_downloaded as u64);
+                            *decoder_served_from
+                                .entry(format!("{served_from:?}"))
+                                .or_default() += 1;
+                            (decoded.0, (demux_ms, decoder_core_ms, readback_ms, convert_ms))
+                        }
+                        Ok(None) => {
+                            emit_structured_decoder_failure(
+                                &request.job_id,
+                                &request.clip_id,
+                                started_at,
+                                frame_idx,
+                                (current_time_secs * fps as f64) as i64,
+                                guard.take_sequential_failure(),
+                            );
+                            emit_bake_failure(
+                                &app_handle,
+                                &request.job_id,
+                                &request.clip_id,
+                                started_at,
+                                "decode",
+                                &format!("frame {frame_idx}: sequential reader reached EOF"),
+                            );
+                            drop(writer);
+                            remove_active_bake(&request.clip_id, &request.job_id);
+                            return;
+                        }
                         Err(error) => {
+                            emit_structured_decoder_failure(
+                                &request.job_id,
+                                &request.clip_id,
+                                started_at,
+                                frame_idx,
+                                (current_time_secs * fps as f64) as i64,
+                                guard.take_sequential_failure(),
+                            );
                             emit_bake_failure(
                                 &app_handle,
                                 &request.job_id,
@@ -2697,14 +3465,19 @@ pub async fn clymatte_bake_clip(
                     return;
                 }
             };
+            stage_samples.decode_ms.push(decode_started_at.elapsed().as_millis() as u64);
+            stage_samples.decode_demux_ms.push(decoder_substages.0);
+            stage_samples.decode_core_ms.push(decoder_substages.1);
+            stage_samples.decode_readback_ms.push(decoder_substages.2);
+            stage_samples.decode_convert_ms.push(decoder_substages.3);
 
-            let raw_r8_mask = match tokio::time::timeout(
+            let (raw_r8_mask, scale_convert_ms, inference_ms) = match tokio::time::timeout(
                 std::time::Duration::from_secs(10),
-                segmenter.segment_rgba(decoded_rgba, width as u32, height as u32),
+                segmenter.segment_rgba_timed(decoded_rgba, width as u32, height as u32),
             )
             .await
             {
-                Ok(Ok(mask)) => mask,
+                Ok(Ok(result)) => result,
                 Ok(Err(error)) => {
                     emit_bake_failure(
                         &app_handle,
@@ -2732,7 +3505,10 @@ pub async fn clymatte_bake_clip(
                     return;
                 }
             };
+            stage_samples.scale_convert_ms.push(scale_convert_ms);
+            stage_samples.inference_ms.push(inference_ms);
             drop(inference_permit);
+            let post_started_at = Instant::now();
             let r8_mask = match post_processor.process(&raw_r8_mask) {
                 Ok(mask) => mask,
                 Err(error) => {
@@ -2749,11 +3525,15 @@ pub async fn clymatte_bake_clip(
                     return;
                 }
             };
+            stage_samples.post_process_ms.push(post_started_at.elapsed().as_millis() as u64);
 
-            let foreground_pixels = r8_mask.iter().filter(|alpha| **alpha >= 16).count();
+            let foreground_pixels = r8_mask
+                .iter()
+                .filter(|alpha| **alpha >= SUBJECT_MATTE_CONFIDENT_ALPHA_THRESHOLD)
+                .count();
             let pixel_count = (width as usize).saturating_mul(height as usize).max(1);
             let foreground_ratio = foreground_pixels as f64 / pixel_count as f64;
-            if foreground_pixels > 0 {
+            if foreground_ratio_is_non_empty(foreground_ratio) {
                 coverage_non_empty_frames = coverage_non_empty_frames.saturating_add(1);
             } else {
                 coverage_empty_frames = coverage_empty_frames.saturating_add(1);
@@ -2762,6 +3542,7 @@ pub async fn clymatte_bake_clip(
             coverage_min = coverage_min.min(foreground_ratio);
             coverage_max = coverage_max.max(foreground_ratio);
 
+            let write_started_at = Instant::now();
             if let Err(e) = writer.append_frame(timestamp_us, &r8_mask) {
                 emit_bake_failure(
                     &app_handle,
@@ -2775,6 +3556,33 @@ pub async fn clymatte_bake_clip(
                 remove_active_bake(&request.clip_id, &request.job_id);
                 return;
             }
+            if let Err(error) = persist_resume_checkpoint(
+                &mut writer, &journal_path, &request, model_sig, &engine, width, height,
+                fps_num, fps_den, start_secs, end_secs, project_generation,
+            ) {
+                emit_bake_failure(
+                    &app_handle,
+                    &request.job_id,
+                    &request.clip_id,
+                    started_at,
+                    "checkpoint",
+                    &error,
+                );
+                remove_active_bake(&request.clip_id, &request.job_id);
+                return;
+            }
+            stage_samples.write_ms.push(write_started_at.elapsed().as_millis() as u64);
+
+            let frame_wall_ms = frame_started_at.elapsed().as_millis() as u64;
+            let known_frame_ms = stage_samples.scheduler_wait_ms.last().copied().unwrap_or(0)
+                + stage_samples.decode_ms.last().copied().unwrap_or(0)
+                + stage_samples.scale_convert_ms.last().copied().unwrap_or(0)
+                + stage_samples.inference_ms.last().copied().unwrap_or(0)
+                + stage_samples.post_process_ms.last().copied().unwrap_or(0)
+                + stage_samples.write_ms.last().copied().unwrap_or(0);
+            stage_samples
+                .orchestration_ms
+                .push(frame_wall_ms.saturating_sub(known_frame_ms));
 
             let progress = (frame_idx + 1) as f32 / total_frames as f32;
             let elapsed_ms = started_at.elapsed().as_millis() as u64;
@@ -2800,6 +3608,7 @@ pub async fn clymatte_bake_clip(
             started_at.elapsed().as_millis() as u64,
             "finalizing",
         );
+        let finish_started_at = Instant::now();
         if let Err(e) = writer.finish() {
             emit_bake_failure(
                 &app_handle,
@@ -2812,13 +3621,14 @@ pub async fn clymatte_bake_clip(
             remove_active_bake(&request.clip_id, &request.job_id);
             return;
         }
+        stage_samples.write_ms.push(finish_started_at.elapsed().as_millis() as u64);
 
-        if let Err(first_error) = std::fs::rename(&temp_path, &path) {
+        if let Err(first_error) = std::fs::rename(&partial_path, &path) {
             // Windows does not replace an existing destination with rename.
             // The artifact is a rebuildable cache, so retry after removing only
             // the old validated matte rather than failing the bake silently.
             let promoted = if path.exists() {
-                std::fs::remove_file(&path).and_then(|_| std::fs::rename(&temp_path, &path))
+                std::fs::remove_file(&path).and_then(|_| std::fs::rename(&partial_path, &path))
             } else {
                 Err(first_error)
             };
@@ -2835,7 +3645,7 @@ pub async fn clymatte_bake_clip(
                 return;
             }
         }
-        temp_guard.commit();
+        let _ = std::fs::remove_file(&journal_path);
 
         let coverage = ClymatteCoverageStats {
             frame_count: total_frames as u32,
@@ -2844,7 +3654,10 @@ pub async fn clymatte_bake_clip(
             min_foreground_ratio: coverage_min,
             max_foreground_ratio: coverage_max,
             mean_foreground_ratio: coverage_sum / (total_frames.max(1) as f64),
-            no_person_found: coverage_non_empty_frames == 0,
+            no_person_found: coverage_reports_no_person(
+                coverage_non_empty_frames,
+                total_frames as u32,
+            ),
         };
 
         // Auto-register newly baked file
@@ -2857,6 +3670,9 @@ pub async fn clymatte_bake_clip(
             }
         }
 
+        let artifact_validated = ClymatteReader::open(&path)
+            .map(|reader| reader.header.frame_count as usize == total_frames)
+            .unwrap_or(false);
         let elapsed_ms = started_at.elapsed().as_millis() as u64;
         emit_bake_complete(
             &app_handle,
@@ -2874,14 +3690,94 @@ pub async fn clymatte_bake_clip(
             started_at.elapsed().as_secs_f32(),
             path
         );
-        crate::dlog!(
+        let elapsed_ms = started_at.elapsed().as_millis() as u64;
+        let fixed_startup_ms = inference_started_at
+            .duration_since(started_at)
+            .as_millis() as u64;
+        let processing_fps = if elapsed_ms > 0 {
+            total_frames as f64 / (elapsed_ms as f64 / 1_000.0)
+        } else {
+            0.0
+        };
+        let estimated_ms = conservative_bake_estimate_ms(duration, &engine, width, height);
+        crate::diagnostics::dev_log::push_json(
             crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
             crate::diagnostics::dev_log_categories::DevLogLevel::Info,
             "clymatte:bake-complete",
-            engine_modnet = engine == "modnet",
-            frame_count = total_frames as u64,
-            duration_ms = started_at.elapsed().as_millis() as u64,
-            no_person_found = coverage.no_person_found,
+            serde_json::json!({
+                "engine": engine.clone(),
+                "engine_modnet": engine == "modnet",
+                "resolution_width": width,
+                "resolution_height": height,
+                "video_duration_secs": duration,
+                "baked_range": { "start_secs": start_secs, "end_secs": end_secs },
+                "needed_range": {
+                    "start_secs": request.needed_start_secs.unwrap_or(start_secs),
+                    "end_secs": request.needed_end_secs.unwrap_or(end_secs),
+                },
+                "frame_count": total_frames,
+                "resume_from_frame": resume_frame_count,
+                "artifact_validated": artifact_validated,
+                "actual_ms": elapsed_ms,
+                "estimated_ms": estimated_ms,
+                "estimate_kind": "conservative_cold_start",
+                "duration_ms": elapsed_ms,
+                "fixed_startup_ms": fixed_startup_ms,
+                "processing_fps": processing_fps,
+                "real_time_factor": if elapsed_ms == 0 { 0.0 } else { duration / (elapsed_ms as f64 / 1_000.0) },
+                "performance_validity": if cfg!(debug_assertions) { "not valid for performance" } else { "release-build" },
+                "build_profile": build_profile_snapshot(),
+                "source": source_info.clone(),
+                "decoder_telemetry": {
+                    "backend": decoder_backend,
+                    "seek_count": decoder_seek_count,
+                    "seek_reasons": decoder_seek_reasons,
+                    "frames_decoded": decoder_frames_decoded,
+                    "hardware_frame_downloads": decoder_hardware_downloads,
+                    "served_from": decoder_served_from,
+                    "sequential_or_seek": if decoder_seek_count == 0 { "sequential" } else { "mixed_or_seek" },
+                    "reader_mode": if sequential_reader_enabled { "sequential" } else { "legacy_random_access" },
+                    "sequential_reader_enabled": sequential_reader_enabled,
+                    "legacy_fallback_used": sequential_fallback_used,
+                    "fallback_reason": if sequential_fallback_used { Some("sequential_decode_failed") } else { None::<&str> },
+                    "backward_seek_samples": match &decoder_lease {
+                        Ok(decoder) => decoder.lock().await.backward_seek_samples().into_iter().map(|(requested_pts, cursor_pts, delta_pts)| {
+                            serde_json::json!({ "requested_pts": requested_pts, "cursor_pts": cursor_pts, "delta_pts": delta_pts })
+                        }).collect::<Vec<_>>(),
+                        Err(_) => Vec::new(),
+                    },
+                },
+                "qos": {
+                    "bake_task": "tokio async task default QoS",
+                    "decoder": "tokio async task default QoS",
+                    "inference": "tokio spawn_blocking default QoS",
+                    "scheduler_priority_lowered": false,
+                    "inference_permits": SUBJECT_MATTE_BAKE_INFERENCE_PERMITS,
+                    "decode_inference_overlap": false,
+                    "contention_model": "decoder and inference are serialized by the bake permit; playback may delay admission",
+                },
+                "bottleneck_verdict": bottleneck_verdict(&stage_samples, playback_wait_ms),
+                "stage_accounting": stage_accounting(&stage_samples, playback_wait_ms, fixed_startup_ms, elapsed_ms),
+                "stage_timings": {
+                    "startup": stage_summary(&[fixed_startup_ms], fixed_startup_ms, 1, elapsed_ms, false),
+                    "decode": stage_summary(&stage_samples.decode_ms, 0, total_frames as u64, elapsed_ms, false),
+                    "decode_substages": {
+                        "demux": stage_summary(&stage_samples.decode_demux_ms, 0, total_frames as u64, elapsed_ms, false),
+                        "decoder_core": stage_summary(&stage_samples.decode_core_ms, 0, total_frames as u64, elapsed_ms, false),
+                        "readback": stage_summary(&stage_samples.decode_readback_ms, 0, total_frames as u64, elapsed_ms, false),
+                        "convert": stage_summary(&stage_samples.decode_convert_ms, 0, total_frames as u64, elapsed_ms, false),
+                    },
+                    "scale_convert": stage_summary(&stage_samples.scale_convert_ms, 0, total_frames as u64, elapsed_ms, false),
+                    "inference": stage_summary(&stage_samples.inference_ms, 0, total_frames as u64, elapsed_ms, false),
+                    "post_process": stage_summary(&stage_samples.post_process_ms, 0, total_frames as u64, elapsed_ms, false),
+                    "write_encode": stage_summary(&stage_samples.write_ms, 0, total_frames as u64, elapsed_ms, false),
+                    "scheduler_playback_wait": stage_summary(&stage_samples.scheduler_wait_ms, playback_wait_ms, total_frames as u64, elapsed_ms, true),
+                    "orchestration": stage_summary(&stage_samples.orchestration_ms, 0, total_frames as u64, elapsed_ms, false),
+                },
+                "job_id": request.job_id.clone(),
+                "clip_id": request.clip_id.clone(),
+                "no_person_found": coverage.no_person_found,
+            }),
         );
         crate::dlog!(
             crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
@@ -2899,10 +3795,43 @@ pub async fn clymatte_bake_clip(
     Ok(job_id)
 }
 
+/// Debug/performance-only wrapper that waits for the production bake task to
+/// commit its artifact. The editor command intentionally remains fire-and-
+/// forget; this wrapper exists so a timing harness cannot confuse scheduling
+/// latency with complete production-bake time.
+#[cfg(any(debug_assertions, feature = "perf-driver"))]
+pub async fn clymatte_bake_clip_and_wait(
+    app: AppHandle,
+    request: ClymatteBakeRequest,
+) -> Result<serde_json::Value, String> {
+    let clip_id = request.clip_id.clone();
+    let job_id = clymatte_bake_clip(app.clone(), request.clone()).await?;
+    let started = Instant::now();
+    let timeout = std::time::Duration::from_secs(30 * 60);
+    while ACTIVE_BAKE_TASKS.contains_key(&clip_id) {
+        if started.elapsed() >= timeout {
+            return Err(format!("Timed out waiting for production bake '{job_id}'"));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let path = resolve_matte_path(&app, &clip_id, request.clip_hash.as_deref())
+        .map_err(|error| error.to_string())?;
+    if !path.exists() {
+        return Err(format!("Production bake '{job_id}' completed without an artifact"));
+    }
+    Ok(serde_json::json!({
+        "jobId": job_id,
+        "durationMs": started.elapsed().as_millis() as u64,
+        "artifactPath": path.to_string_lossy(),
+        "completed": true,
+    }))
+}
+
 /// Cancel an ongoing background clip bake.
 #[tauri::command]
 pub async fn clymatte_cancel_bake(clip_id: String) -> Result<bool, String> {
-    if let Some((_, (_, token))) = ACTIVE_BAKE_TASKS.remove(&clip_id) {
+    if let Some(entry) = ACTIVE_BAKE_TASKS.get(&clip_id) {
+        let token = entry.value().1.clone();
         token.cancel();
         Ok(true)
     } else {
@@ -2912,13 +3841,86 @@ pub async fn clymatte_cancel_bake(clip_id: String) -> Result<bool, String> {
 
 #[cfg(test)]
 mod benchmark_tests {
+    use tokio_util::sync::CancellationToken;
+    use crate::ai::modnet_segmenter::ModnetSegmenter;
+    use crate::ai::selfie_segmenter::SelfieSegmenter;
     use super::{
         accuracy_boundary_f_score, accuracy_false_area, accuracy_soft_iou,
         accuracy_temporal_flicker, accuracy_thresholded_iou, benchmark_percentile,
         mask_difference_score, mask_edge_consistency_score,
         subject_matte_sanity_flags, alpha_from_png, production_round_trip_masks,
-        validate_non_constant_reference,
+        stage_accounting, BakeStageSamples,
+        validate_non_constant_reference, NativeSegmenter,
+        coverage_reports_no_person, foreground_ratio_is_non_empty,
+        SUBJECT_MATTE_CONFIDENT_ALPHA_THRESHOLD,
+        ACTIVE_BAKE_TASKS, ActiveBakeCleanup,
+        SUBJECT_MATTE_EMPTY_FRAME_FOREGROUND_RATIO_THRESHOLD,
+        SUBJECT_MATTE_EMPTY_FRAME_NO_PERSON_THRESHOLD,
+        create_or_resume_writer, persist_resume_checkpoint, resume_journal_path,
     };
+    use crate::commands::native_clymatte::types::ClymatteBakeRequest;
+    use crate::clymatte::ClymatteReader;
+
+    fn resume_fixture() -> (std::path::PathBuf, ClymatteBakeRequest, [u8; 32], String) {
+        let directory = std::env::temp_dir().join(format!("clypra-resume-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let clip_hash = "22".repeat(32);
+        let request = ClymatteBakeRequest {
+            job_id: "resume-test".into(),
+            clip_id: "resume-clip".into(),
+            video_path: "private-test-fixture".into(),
+            engine: Some("modnet".into()),
+            clip_hash: Some(clip_hash.clone()),
+            model_signature: None,
+            model_identity: None,
+            needed_start_secs: Some(0.0),
+            needed_end_secs: Some(2.0),
+            start_secs: Some(0.0),
+            end_secs: Some(2.0),
+            fps: Some(30.0),
+            width: Some(4),
+            height: Some(4),
+            project_generation: Some(7),
+        };
+        (directory, request, [0x11; 32], clip_hash)
+    }
+
+    #[test]
+    fn resumable_checkpoint_survives_cancel_and_process_termination() {
+        let (directory, request, signature, clip_hash) = resume_fixture();
+        let partial = directory.join("matte.clymatte.partial");
+        let journal = resume_journal_path(&partial);
+        let (mut writer, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        assert_eq!(count, 0);
+        writer.append_frame(0, &[255; 16]).unwrap();
+        persist_resume_checkpoint(&mut writer, &journal, &request, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        drop(writer);
+        let (mut resumed, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        assert_eq!(count, 1);
+        resumed.append_frame(33_333, &[128; 16]).unwrap();
+        resumed.finish().unwrap();
+        let reader = ClymatteReader::open(&partial).unwrap();
+        assert_eq!(reader.header.frame_count, 2);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn resumable_checkpoint_rejects_stale_generation_and_recovers_corrupt_journal() {
+        let (directory, request, signature, clip_hash) = resume_fixture();
+        let partial = directory.join("matte.clymatte.partial");
+        let journal = resume_journal_path(&partial);
+        let (mut writer, _) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        writer.append_frame(0, &[255; 16]).unwrap();
+        persist_resume_checkpoint(&mut writer, &journal, &request, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        drop(writer);
+        let (_, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 8).unwrap();
+        assert_eq!(count, 0);
+        std::fs::write(&journal, b"not-json").unwrap();
+        let (_, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        assert_eq!(count, 0);
+        assert!(!journal.exists());
+        let _ = std::fs::remove_dir_all(directory);
+    }
 
     #[test]
     fn grayscale_reference_png_is_read_as_alpha_luma() {
@@ -2949,6 +3951,23 @@ mod benchmark_tests {
         assert!(validate_non_constant_reference(&[0, 0, 0, 0], "clip", 1000).is_err());
         assert!(validate_non_constant_reference(&[255, 255, 255, 255], "clip", 1000).is_err());
         assert!(validate_non_constant_reference(&[0, 255, 0, 255], "clip", 1000).is_ok());
+    }
+
+    #[test]
+    fn stage_accounting_flags_wall_time_not_explained_by_stages() {
+        let samples = BakeStageSamples {
+            decode_ms: vec![20, 20],
+            inference_ms: vec![20, 20],
+            ..BakeStageSamples::default()
+        };
+        let accounting = stage_accounting(&samples, 0, 0, 100);
+        assert_eq!(accounting["accounted_ms"], 80);
+        assert_eq!(accounting["unaccounted_ms"], 20);
+        assert_eq!(accounting["coverage_warning"], true);
+
+        let accounting = stage_accounting(&samples, 0, 0, 200);
+        assert_eq!(accounting["unaccounted_ms"], 120);
+        assert_eq!(accounting["coverage_warning"], true);
     }
 
     #[test]
@@ -2983,6 +4002,88 @@ mod benchmark_tests {
         assert!(second_cached);
         assert_eq!(first, masks);
         assert_eq!(second, masks);
+    }
+
+    #[test]
+    fn late_entry_person_is_not_classified_as_no_person() {
+        assert_eq!(SUBJECT_MATTE_EMPTY_FRAME_NO_PERSON_THRESHOLD, 1.0);
+        assert_eq!(SUBJECT_MATTE_CONFIDENT_ALPHA_THRESHOLD, 128);
+        assert_eq!(SUBJECT_MATTE_EMPTY_FRAME_FOREGROUND_RATIO_THRESHOLD, 0.001);
+        assert!(!foreground_ratio_is_non_empty(0.001));
+        assert!(foreground_ratio_is_non_empty(0.0011));
+        assert!(coverage_reports_no_person(0, 30));
+        assert!(!coverage_reports_no_person(1, 30));
+        assert!(!coverage_reports_no_person(30, 30));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn active_bake_cleanup_runs_when_completion_returns_under_tokio() {
+        let clip_id = "cleanup-tokio-clip";
+        let job_id = "cleanup-tokio-job";
+        ACTIVE_BAKE_TASKS.insert(
+            clip_id.to_string(),
+            (job_id.to_string(), CancellationToken::new()),
+        );
+
+        let task_clip_id = clip_id.to_string();
+        let task_job_id = job_id.to_string();
+        let task = tokio::spawn(async move {
+            let _cleanup = ActiveBakeCleanup::new(task_clip_id, task_job_id);
+            tokio::task::yield_now().await;
+        });
+        task.await.expect("cleanup task must complete");
+        assert!(!ACTIVE_BAKE_TASKS.contains_key(clip_id));
+    }
+
+    #[test]
+    fn active_bake_cleanup_runs_when_completion_callback_panics() {
+        let clip_id = "cleanup-panic-clip";
+        let job_id = "cleanup-panic-job";
+        ACTIVE_BAKE_TASKS.insert(
+            clip_id.to_string(),
+            (job_id.to_string(), CancellationToken::new()),
+        );
+
+        let result = std::panic::catch_unwind(|| {
+            let _cleanup = ActiveBakeCleanup::new(clip_id, job_id);
+            panic!("simulated completion callback panic");
+        });
+        assert!(result.is_err());
+        assert!(!ACTIVE_BAKE_TASKS.contains_key(clip_id));
+    }
+
+    /// Run with a real empty/no-person clip and installed native checkpoints:
+    /// `CLYPRA_NO_PERSON_CLIP=/private/path/empty.mp4`
+    /// `CLYPRA_MEDIAPIPE_MODEL=/private/path/selfie-segmenter.onnx`
+    /// `CLYPRA_MODNET_MODEL=/private/path/modnet.onnx`
+    #[test]
+    #[ignore = "requires a user-provided real no-person clip and installed native checkpoints"]
+    fn real_no_person_clip_is_empty_through_both_native_adapters() {
+        let clip = std::env::var("CLYPRA_NO_PERSON_CLIP").expect("CLYPRA_NO_PERSON_CLIP");
+        let mediapipe = std::env::var("CLYPRA_MEDIAPIPE_MODEL").expect("CLYPRA_MEDIAPIPE_MODEL");
+        let modnet = std::env::var("CLYPRA_MODNET_MODEL").expect("CLYPRA_MODNET_MODEL");
+        let frame_path = std::env::temp_dir().join(format!("clypra-no-person-{}.png", uuid::Uuid::new_v4()));
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-y", "-v", "error", "-i", &clip, "-frames:v", "1"])
+            .arg(&frame_path)
+            .status()
+            .expect("ffmpeg must be installed");
+        assert!(status.success());
+        let frame = image::open(&frame_path).unwrap().to_rgba8();
+        let (width, height) = frame.dimensions();
+        let rgba = frame.into_raw();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        for (name, model_path) in [("mediapipe", mediapipe), ("modnet", modnet)] {
+            let segmenter = match name {
+                "mediapipe" => NativeSegmenter::MediaPipe(SelfieSegmenter::new(&model_path).unwrap()),
+                _ => NativeSegmenter::Modnet(ModnetSegmenter::new(&model_path).unwrap()),
+            };
+            let mask = runtime.block_on(segmenter.segment_rgba(rgba.clone(), width, height)).unwrap();
+            let confident_pixels = mask.iter().filter(|alpha| **alpha >= SUBJECT_MATTE_CONFIDENT_ALPHA_THRESHOLD).count();
+            let ratio = confident_pixels as f64 / (width as usize * height as usize) as f64;
+            assert!(!foreground_ratio_is_non_empty(ratio), "{name} classified no-person frame as foreground: {ratio}");
+        }
+        let _ = std::fs::remove_file(frame_path);
     }
 
     #[test]

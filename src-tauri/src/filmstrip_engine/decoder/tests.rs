@@ -177,6 +177,238 @@ mod decode_frame_options_tests {
 }
 
 #[cfg(test)]
+mod sequential_reader_contract_tests {
+    use super::VideoDecoder;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    fn make_synthetic_clip() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "clypra-sequential-reader-{}.mp4",
+            std::process::id()
+        ));
+        let status = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=160x90:rate=30",
+                "-t",
+                "5",
+                "-c:v",
+                "libx264",
+                "-g",
+                "30",
+                "-frames:v",
+                "150",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&path)
+            .status()
+            .expect("ffmpeg must be installed for the sequential reader contract");
+        assert!(
+            status.success(),
+            "ffmpeg failed to create the synthetic clip"
+        );
+        path
+    }
+
+    fn assert_sequential_contract(path: &Path, frame_count: usize, fps: f64) {
+        let mut decoder = VideoDecoder::open(path.to_str().expect("UTF-8 fixture path"))
+            .expect("decoder should open the contract fixture");
+        decoder
+            .begin_sequential_reader(0.0)
+            .expect("zero-time sequential start must not seek");
+
+        let mut previous_pts = None;
+        let mut total_decoded = 0_u32;
+        let mut total_seeks = 0_u32;
+        for index in 0..frame_count {
+            let frame = decoder
+                .next_frame_at_or_after(index as f64 / fps, 160, 90)
+                .unwrap_or_else(|error| panic!("frame {index} failed: {error}"))
+                .unwrap_or_else(|| panic!("frame {index} unexpectedly reached EOF"));
+            assert_eq!(frame.1, 160);
+            assert_eq!(frame.2, 90);
+            let pts = decoder.sequential_position();
+            if let Some(previous) = previous_pts {
+                assert!(pts >= previous, "PTS regressed: {pts} < {previous}");
+            }
+            previous_pts = Some(pts);
+            let (seeks, _, decoded, _, _, _, _, _) = decoder.last_decode_activity();
+            total_seeks += seeks;
+            total_decoded += decoded;
+        }
+
+        assert_eq!(total_seeks, 0, "zero-time sequential reader must not seek");
+        assert!(
+            total_decoded as f64 <= frame_count as f64 * 1.05,
+            "decoded {total_decoded} frames for {frame_count} requested frames"
+        );
+        assert!(
+            decoder.next_frame(160, 90).unwrap().is_none(),
+            "reader must reach clean EOF after the last frame"
+        );
+
+        decoder.reset_sequential_reader_for_legacy_fallback();
+        decoder
+            .begin_sequential_reader(0.0)
+            .expect("reader must restart after cancel/failure recovery");
+        assert!(
+            decoder
+                .next_frame_at_or_after(0.0, 160, 90)
+                .unwrap()
+                .is_some(),
+            "second reader must decode after recovery"
+        );
+    }
+
+    #[test]
+    fn synthetic_forward_reader_preserves_all_frames_and_reopens() {
+        let path = make_synthetic_clip();
+        assert_sequential_contract(&path, 150, 30.0);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn supplied_pinned_clip_preserves_forward_reader_contract() {
+        let Some(path) = std::env::var_os("CLYPRA_PINNED_CLIP") else {
+            return;
+        };
+        let path = PathBuf::from(path);
+        assert!(
+            path.exists(),
+            "CLYPRA_PINNED_CLIP must point to an existing clip"
+        );
+        let decoder = VideoDecoder::open(path.to_str().expect("UTF-8 pinned clip path"))
+            .expect("decoder should open the pinned clip");
+        let fps = if decoder.stream_metadata.nominal_frame_rate_den > 0 {
+            decoder.stream_metadata.nominal_frame_rate_num as f64
+                / decoder.stream_metadata.nominal_frame_rate_den as f64
+        } else {
+            30.0
+        };
+        // Use the complete supplied clip rather than truncating the contract
+        // to a prefix; clean EOF is part of the regression this test protects.
+        let frame_count = ((decoder.duration * fps).round() as usize).max(1);
+        drop(decoder);
+        assert_sequential_contract(&path, frame_count, fps);
+    }
+
+    #[test]
+    fn sequential_reader_matches_saved_pinned_frames_when_fixtures_are_provided() {
+        let (Some(clip), Some(frames_dir)) = (
+            std::env::var_os("CLYPRA_PINNED_CLIP"),
+            std::env::var_os("CLYPRA_PINNED_FRAMES_DIR"),
+        ) else {
+            return;
+        };
+        let prefix = std::env::var("CLYPRA_PINNED_FRAME_PREFIX")
+            .unwrap_or_else(|_| "provisional-5-".to_string());
+        let mut expected = std::fs::read_dir(frames_dir)
+            .expect("pinned frame directory should be readable")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".png"))
+            })
+            .collect::<Vec<_>>();
+        expected.sort();
+        assert!(
+            !expected.is_empty(),
+            "pinned frame fixture set must not be empty"
+        );
+
+        let mut decoder = VideoDecoder::open(
+            std::path::Path::new(&clip)
+                .to_str()
+                .expect("pinned clip path must be UTF-8"),
+        )
+        .expect("decoder should open the pinned clip");
+        decoder
+            .begin_sequential_reader(0.0)
+            .expect("sequential reader should start without an initial seek");
+        let fps = decoder.stream_metadata.nominal_frame_rate_num as f64
+            / decoder.stream_metadata.nominal_frame_rate_den.max(1) as f64;
+
+        // These fixtures are the decoded 512x288 frames used by the manifest.
+        // A mean absolute RGBA error <= 8/255 accepts the decoder's documented
+        // YUV-to-RGBA rounding and color-range conversion, while rejecting
+        // frame-index or presentation-order mismatches. The observed pinned
+        // slap-green frames are below this bound; this is not a pixel-identical
+        // hash claim because the saved fixtures were produced by a different
+        // FFmpeg color-conversion path.
+        let mut decoded_index = 0usize;
+        for expected_path in expected {
+            let expected_image = image::open(&expected_path)
+                .expect("saved pinned frame should decode")
+                .to_rgba8();
+            let (expected_width, expected_height) = expected_image.dimensions();
+            let timestamp_us = expected_path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| stem.split('-').next_back())
+                .and_then(|value| value.parse::<u64>().ok())
+                .expect("saved pinned frame name must contain a timestamp");
+            let target_index = ((timestamp_us as f64 / 1_000_000.0) * fps).round() as usize;
+            while decoded_index <= target_index {
+                let (actual, width, height) = decoder
+                    .next_frame(expected_width, expected_height)
+                    .expect("sequential reader should decode the pinned frame set")
+                    .expect("sequential reader ended before the pinned frame");
+                if decoded_index == target_index {
+                    assert_eq!((width, height), (expected_width, expected_height));
+                    let error = actual
+                        .iter()
+                        .zip(expected_image.as_raw())
+                        .map(|(actual, expected)| actual.abs_diff(*expected) as f64)
+                        .sum::<f64>()
+                        / actual.len() as f64;
+                    let mse = actual
+                        .iter()
+                        .zip(expected_image.as_raw())
+                        .map(|(actual, expected)| {
+                            let delta = f64::from(actual.abs_diff(*expected));
+                            delta * delta
+                        })
+                        .sum::<f64>()
+                        / actual.len() as f64;
+                    let psnr = if mse == 0.0 {
+                        f64::INFINITY
+                    } else {
+                        10.0 * ((255.0 * 255.0) / mse).log10()
+                    };
+                    println!(
+                        "PINNED_FRAME_EQUIVALENCE frame={} mean_abs_rgba={:.3} psnr_db={:.3}",
+                        target_index, error, psnr
+                    );
+                    assert!(
+                        error <= 8.0,
+                        "frame {target_index} differs from pinned decode: mean abs RGBA error {error:.3}"
+                    );
+                    assert!(
+                        psnr >= 30.0,
+                        "frame {target_index} has insufficient decode PSNR: {psnr:.3} dB"
+                    );
+                }
+                decoded_index += 1;
+            }
+        }
+        assert_eq!(
+            decoder.last_decode_activity().0,
+            0,
+            "sequential pinned-frame verification must not seek after cold start"
+        );
+    }
+}
+
+#[cfg(test)]
 mod display_dimensions_tests {
     use super::ffmpeg;
 
@@ -389,9 +621,28 @@ mod display_dimensions_tests {
 #[cfg(test)]
 mod still_image_tests {
     use super::{
-        decide_decoder_action, normalize_converted_nv12_color, DecoderSeekAction,
-        VideoColorMetadata, VideoDecoder,
+        decide_decoder_action, normalize_converted_nv12_color, should_seek_scaled_frame,
+        DecoderSeekAction, VideoColorMetadata, VideoDecoder,
     };
+
+    #[test]
+    fn scaled_rgba_bake_does_not_seek_for_bounded_backward_frame_jitter() {
+        assert!(!should_seek_scaled_frame(100, 95, 10, 100));
+        assert!(should_seek_scaled_frame(100, 80, 10, 100));
+        assert!(!should_seek_scaled_frame(100, 140, 10, 100));
+        assert!(should_seek_scaled_frame(100, 250, 10, 100));
+        assert!(should_seek_scaled_frame(-1, 0, 10, 100));
+    }
+
+    #[test]
+    fn scaled_rgba_bake_reuses_a_source_frame_on_25_to_30_fps_resampling() {
+        // A 25 fps source advances in 40 PTS units while a 30 fps output
+        // request advances in ~33 PTS units. The current source frame can
+        // therefore be 27 PTS ahead of the next output request without any
+        // discontinuity or need to seek.
+        assert!(!should_seek_scaled_frame(100, 73, 40, 100));
+        assert!(should_seek_scaled_frame(100, 59, 40, 100));
+    }
 
     #[test]
     fn hardware_format_negotiation_falls_back_to_an_offered_software_format() {

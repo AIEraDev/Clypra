@@ -208,6 +208,7 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
         let app_handle_unreg = app.clone();
         let app_handle_subject_matte = app.clone();
         let app_handle_subject_matte_performance = app.clone();
+        let app_handle_subject_matte_production = app.clone();
         #[cfg(feature = "perf-driver")]
         let app_handle_perf_driver = app.clone();
         #[cfg(feature = "perf-driver")]
@@ -375,6 +376,21 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                     }
                 }),
             )
+            .route(
+                "/debug/run_subject_matte_production_bake",
+                axum::routing::post({
+                    let app = app_handle_subject_matte_production;
+                    move |axum::Json(request): axum::Json<crate::commands::native_clymatte::ClymatteBakeRequest>| {
+                        let app = app.clone();
+                        async move {
+                            match crate::commands::native_clymatte::clymatte_bake_clip_and_wait(app, request).await {
+                                Ok(result) => (axum::http::StatusCode::OK, axum::Json(result)).into_response(),
+                                Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
+                            }
+                        }
+                    }
+                }),
+            )
             .layer(cors);
 
         #[cfg(feature = "perf-driver")]
@@ -445,16 +461,14 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
             return;
         }
         let app_handle = app.clone();
-        let app_handle_ping = app.clone();
         let ping_token = expected_token.clone();
+        let scenario_token = expected_token.clone();
         let router = axum::Router::new()
             .route(
                 "/debug/ping",
                 axum::routing::get({
-                    let app = app_handle_ping;
                     let expected_token = ping_token;
                     move |headers: axum::http::HeaderMap| {
-                        let app = app.clone();
                         let expected_token = expected_token.clone();
                         async move {
                             if !perf_driver_request_authorized(&headers, expected_token.as_deref())
@@ -471,12 +485,12 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                 "/debug/run_perf_scenario",
                 axum::routing::post({
                     let app = app_handle;
+                    let expected_token = scenario_token;
                     move |headers: axum::http::HeaderMap,
                           axum::Json(payload): axum::Json<
                         crate::commands::perf_driver::PerfScenario,
                     >| {
                         let app = app.clone();
-                        let expected_token = expected_token.clone();
                         async move {
                             if !perf_driver_request_authorized(&headers, expected_token.as_deref())
                             {
@@ -492,6 +506,121 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                                 Err(error) => {
                                     (axum::http::StatusCode::BAD_REQUEST, error).into_response()
                                 }
+                            }
+                        }
+                    }
+                }),
+            );
+        let app_handle_bake_start = app.clone();
+        let bake_start_token = expected_token.clone();
+        let app_handle_bake_status = app.clone();
+        let app_handle_bake_count = app.clone();
+        let app_handle_clear_matte_artifact = app.clone();
+        let bake_status_token = expected_token.clone();
+        let bake_count_token = bake_status_token.clone();
+        let bake_cancel_token = expected_token.clone();
+        let router = router
+            .route(
+                "/debug/run_subject_matte_production_bake",
+                axum::routing::post({
+                    let app = app_handle_bake_start;
+                    move |headers: axum::http::HeaderMap,
+                          axum::Json(request): axum::Json<crate::commands::native_clymatte::ClymatteBakeRequest>| {
+                        let app = app.clone();
+                        let expected_token = bake_start_token.clone();
+                        async move {
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            }
+                            match crate::commands::native_clymatte::clymatte_bake_clip(app, request).await {
+                                Ok(job_id) => (axum::http::StatusCode::ACCEPTED, axum::Json(serde_json::json!({ "jobId": job_id }))).into_response(),
+                                Err(error) => (axum::http::StatusCode::CONFLICT, error).into_response(),
+                            }
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/debug/subject_matte_bake_status",
+                axum::routing::post({
+                    let app = app_handle_bake_status;
+                    move |headers: axum::http::HeaderMap,
+                          axum::Json(payload): axum::Json<serde_json::Value>| {
+                        let _app = app.clone();
+                        let expected_token = bake_status_token.clone();
+                        async move {
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            }
+                            let Some(clip_id) = payload.get("clipId").and_then(serde_json::Value::as_str) else {
+                                return (axum::http::StatusCode::BAD_REQUEST, "clipId is required").into_response();
+                            };
+                            (axum::http::StatusCode::OK, axum::Json(crate::commands::native_clymatte::active_bake_status(clip_id))).into_response()
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/debug/subject_matte_bake_count",
+                axum::routing::post({
+                    let app = app_handle_bake_count;
+                    let expected_token = bake_count_token.clone();
+                    move |headers: axum::http::HeaderMap| {
+                        let _app = app.clone();
+                        let expected_token = expected_token.clone();
+                        async move {
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            }
+                            let count = crate::commands::native_clymatte::active_bake_count();
+                            (axum::http::StatusCode::OK, axum::Json(serde_json::json!({
+                                "active": count > 0,
+                                "count": count,
+                            }))).into_response()
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/debug/clear_subject_matte_artifact",
+                axum::routing::post({
+                    let app = app_handle_clear_matte_artifact;
+                    let expected_token = bake_count_token.clone();
+                    move |headers: axum::http::HeaderMap,
+                          axum::Json(payload): axum::Json<serde_json::Value>| {
+                        let app = app.clone();
+                        let expected_token = expected_token.clone();
+                        async move {
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            }
+                            let Some(clip_id) = payload.get("clipId").and_then(serde_json::Value::as_str) else {
+                                return (axum::http::StatusCode::BAD_REQUEST, "clipId is required").into_response();
+                            };
+                            match crate::commands::native_clymatte::clymatte_clear_artifact_for_perf(app, clip_id.to_string()).await {
+                                Ok(result) => (axum::http::StatusCode::OK, axum::Json(result)).into_response(),
+                                Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
+                            }
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/debug/cancel_subject_matte_bake",
+                axum::routing::post({
+                    move |headers: axum::http::HeaderMap,
+                          axum::Json(payload): axum::Json<serde_json::Value>| {
+                        let expected_token = bake_cancel_token.clone();
+                        async move {
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            }
+                            let Some(clip_id) = payload.get("clipId").and_then(serde_json::Value::as_str) else {
+                                return (axum::http::StatusCode::BAD_REQUEST, "clipId is required").into_response();
+                            };
+                            match crate::commands::native_clymatte::clymatte_cancel_bake(clip_id.to_string()).await {
+                                Ok(cancelled) => (axum::http::StatusCode::OK, axum::Json(serde_json::json!({ "cancelled": cancelled }))).into_response(),
+                                Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
                             }
                         }
                     }

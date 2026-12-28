@@ -25,17 +25,20 @@ import {
   checkClymatteStatus,
   createPersistedMatteArtifact,
   matteModelSignatureForEngine,
-  resolveSubjectMatteEngine,
+  resolveSubjectMatteEngineInfo,
   useClymatteStore,
   onClymatteBakeCompletion,
   invalidateClymatteFrames,
+  subjectMatteNeededRange,
 } from "@/features/body-effects";
 import { findSubjectMatteBenchmarkResults } from "@/features/body-effects/bake/subjectMatteBenchmark";
 import { invalidateProgramBodyMaskPipelines } from "@/components/editor/preview/programBodyMaskPipeline";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
+import { usePlaybackStatus } from "@/hooks/usePlaybackClock";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
+import { useFeatureFlag } from "@/core/config/featureFlags";
 
 interface SubjectMatteSectionProps {
   textClip: TextClip;
@@ -47,6 +50,7 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   handleUpdate,
 }) => {
   const { t } = useI18n();
+  const { isPlaying } = usePlaybackStatus();
   const [isExpanded, setIsExpanded] = useState(true);
   const behindSubject = Boolean((textClip as any).behindSubject);
   const subjectFeather = Math.max(0, Math.min(20, Number((textClip as any).subjectFeather ?? 4)));
@@ -55,12 +59,15 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   const mediaAssets = useProjectStore((state) => state.mediaAssets);
   const subjectMatteEngine = useSettingsStore((state) => state.subjectMatteEngine);
   const subjectMatteQuality = useSettingsStore((state) => state.subjectMatteQuality);
+  const subjectMatteModelsEnabled = useFeatureFlag("subjectMatteModels");
   const [resolvedMatteEngine, setResolvedMatteEngine] = useState<"mediapipe" | "modnet">(
     subjectMatteEngine === "modnet" ? "modnet" : "mediapipe",
   );
   const [matteEngineStatus, setMatteEngineStatus] = useState<"resolving" | "ready" | "failed">(
     "resolving",
   );
+  const [autoFallbackReason, setAutoFallbackReason] = useState<"modnet-unavailable" | "estimated-bake-too-long" | undefined>();
+  const [manualBakeEngine, setManualBakeEngine] = useState<"mediapipe" | "modnet" | undefined>();
 
   const matteSourceCandidates = timelineClips.filter(
     (clip) => clip.id !== textClip.id && (clip.kind === "video" || clip.kind === "image"),
@@ -93,6 +100,28 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   const selectedMatteAsset = effectiveMatteSource
     ? mediaAssets.find((asset) => asset.id === effectiveMatteSource.mediaId)
     : undefined;
+  const matteRanges = useMemo(() => {
+    if (!effectiveMatteSource) return undefined;
+    const consumers = timelineClips
+      .filter((clip) =>
+        clip.kind === "text" &&
+        Boolean((clip as TextClip).behindSubject) &&
+        (clip.id === textClip.id || (clip as TextClip).subjectMatteSourceClipId === effectiveMatteSource.id),
+      )
+      .map((clip) => ({ startTime: clip.startTime, duration: clip.duration }));
+    const needed = subjectMatteNeededRange(effectiveMatteSource, consumers, 0);
+    const baked = subjectMatteNeededRange(effectiveMatteSource, consumers, 0.5);
+    const previous = textClip.subjectMatteArtifact;
+    return {
+      needed,
+      baked: previous && previous.clipHash
+        ? {
+            startUs: Math.min(previous.startUs, baked.startUs),
+            endUs: Math.max(previous.endUs, baked.endUs),
+          }
+        : baked,
+    };
+  }, [effectiveMatteSource, textClip.id, textClip.subjectMatteArtifact, timelineClips]);
   const matteBenchmarkSourceFingerprint = useMemo(() => {
     if (!effectiveMatteSource || !selectedMatteAsset) return undefined;
     return [
@@ -109,31 +138,37 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   useEffect(() => {
     let current = true;
     setMatteEngineStatus("resolving");
-    // Auto remains the approved fast draft path until Gate 1 T6 introduces
-    // quality-tier routing. Explicit MODNet selection remains available.
-    const draftEngine = subjectMatteEngine === "auto" ? "mediapipe" : subjectMatteEngine;
-    void resolveSubjectMatteEngine(draftEngine, {
+    void resolveSubjectMatteEngineInfo(subjectMatteEngine, {
       quality: subjectMatteQuality,
       sourceFingerprint: matteBenchmarkSourceFingerprint,
-    }).then((engine) => {
+      neededDurationSeconds: matteRanges
+        ? Math.max(0, (matteRanges.needed.endUs - matteRanges.needed.startUs) / 1_000_000)
+        : undefined,
+    }).then((resolution) => {
       if (!current) return;
-      setResolvedMatteEngine(engine);
+      setResolvedMatteEngine(resolution.engine);
+      setAutoFallbackReason(resolution.fallbackReason);
       setMatteEngineStatus("ready");
     }).catch(() => {
       if (current) setMatteEngineStatus("failed");
     });
     return () => { current = false; };
+  }, [matteBenchmarkSourceFingerprint, matteRanges, subjectMatteEngine, subjectMatteQuality]);
+  useEffect(() => {
+    setManualBakeEngine(undefined);
   }, [matteBenchmarkSourceFingerprint, subjectMatteEngine, subjectMatteQuality]);
+  const artifactEngine = manualBakeEngine ?? resolvedMatteEngine;
   const expectedMatteArtifact = useMemo(
     () => effectiveMatteSource
       ? createPersistedMatteArtifact(
           effectiveMatteSource,
           selectedMatteAsset,
-          matteModelSignatureForEngine(resolvedMatteEngine, subjectMatteQuality),
+          matteModelSignatureForEngine(artifactEngine, subjectMatteQuality),
           subjectMatteQuality,
+          matteRanges?.baked,
         )
       : undefined,
-    [effectiveMatteSource, selectedMatteAsset, resolvedMatteEngine, subjectMatteQuality],
+    [effectiveMatteSource, selectedMatteAsset, artifactEngine, subjectMatteQuality, matteRanges],
   );
   const bakeState = useClymatteStore((state) =>
     effectiveMatteSource ? state.bakingClips[effectiveMatteSource.id] : undefined,
@@ -189,8 +224,19 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
     return () => { current = false; };
   }, [effectiveMatteSource, expectedMatteArtifact, textClip.subjectMatteArtifact]);
 
-  const handleBakeMatte = useCallback((rebuild = false) => {
-    if (!effectiveMatteSource || !expectedMatteArtifact || !selectedMatteAsset) return;
+  const handleBakeMatte = useCallback((rebuild = false, engineOverride?: "mediapipe" | "modnet") => {
+    const bakeEngine = engineOverride ?? resolvedMatteEngine;
+    if (engineOverride) setManualBakeEngine(engineOverride);
+    const bakeArtifact = effectiveMatteSource && selectedMatteAsset
+      ? createPersistedMatteArtifact(
+          effectiveMatteSource,
+          selectedMatteAsset,
+          matteModelSignatureForEngine(bakeEngine, subjectMatteQuality),
+          subjectMatteQuality,
+          matteRanges?.baked,
+        )
+      : undefined;
+    if (!effectiveMatteSource || !bakeArtifact || !selectedMatteAsset) return;
     if (!isTauriRuntime() || !selectedMatteAsset.path) {
       setMatteStatus("unavailable");
       return;
@@ -204,7 +250,7 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
     }
     invalidateClymatteFrames(effectiveMatteSource.id);
     invalidateProgramBodyMaskPipelines();
-    const artifact = { ...expectedMatteArtifact, status: "missing" as const };
+    const artifact = { ...bakeArtifact, status: "missing" as const };
     const jobId = createClymatteJobId();
     handleUpdate("subjectMatteSourceClipId", effectiveMatteSource.id);
     handleUpdate("subjectMatteArtifact", artifact);
@@ -218,10 +264,12 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
       jobId,
       clipId: effectiveMatteSource.id,
       videoPath: selectedMatteAsset.path,
-      engine: resolvedMatteEngine,
+      engine: bakeEngine,
       clipHash: artifact.clipHash,
       modelSignature: artifact.modelSignature,
       modelIdentity: artifact.modelIdentity,
+      neededStartSecs: (matteRanges?.needed.startUs ?? artifact.startUs) / 1_000_000,
+      neededEndSecs: (matteRanges?.needed.endUs ?? artifact.endUs) / 1_000_000,
       startSecs: artifact.startUs / 1_000_000,
       endSecs: artifact.endUs / 1_000_000,
       fps: artifact.fpsNum / artifact.fpsDen,
@@ -232,7 +280,7 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
       handleUpdate("subjectMatteArtifact", { ...artifact, status: "failed" });
       setMatteStatus("failed");
     });
-  }, [effectiveMatteSource, expectedMatteArtifact, handleUpdate, selectedMatteAsset, resolvedMatteEngine]);
+  }, [effectiveMatteSource, handleUpdate, matteRanges?.baked, resolvedMatteEngine, selectedMatteAsset, subjectMatteQuality]);
 
   const handleCancelMatteBake = useCallback(() => {
     if (!effectiveMatteSource) return;
@@ -255,6 +303,7 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
     : matteEngineStatus === "failed"
       ? t("properties.text.behindSubject.status.failed")
       : t(`properties.text.behindSubject.status.${bakeState ? "baking" : matteStatus}`);
+  const isBakePausedWhilePlaying = Boolean(bakeState && isPlaying);
   const matteProgress = bakeState ? Math.min(1, Math.max(0, bakeState.progress)) : matteStatus === "ready" ? 1 : 0;
   const handleToggleBehindSubject = useCallback(() => {
     const next = !behindSubject;
@@ -295,11 +344,22 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
                 <SliderTrack value={subjectFeather} min={0} max={20} step={1} onChange={(value) => handleUpdate("subjectFeather", value)} ariaLabel={t("properties.text.behindSubject.edgeSoftness")} className="mt-2" />
               </div>
               <div role="status" aria-live="polite" className="rounded border border-border-default/80 bg-surface-input/60 p-2">
-                <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-medium text-text-secondary">{t("properties.text.behindSubject.preview")}</span><span className={`text-[10px] font-medium ${matteStatus === "ready" ? "text-emerald-300" : matteStatus === "failed" || matteStatus === "stale" ? "text-amber-300" : "text-text-muted"}`}>{matteStatusLabel}</span></div>
+                <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-medium text-text-secondary">{t("properties.text.behindSubject.preview")}</span><span className={`text-[10px] font-medium ${matteStatus === "ready" ? "text-emerald-300" : matteStatus === "failed" || matteStatus === "stale" ? "text-amber-300" : "text-text-muted"}`}>{isBakePausedWhilePlaying ? t("properties.text.behindSubject.status.pausedWhilePlaying") : matteStatusLabel}</span></div>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-app"><div className={`h-full rounded-full transition-all duration-200 ${matteStatus === "failed" ? "bg-red-400" : "bg-accent-primary"}`} style={{ width: `${matteProgress * 100}%` }} /></div>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-text-muted">{matteStatus === "ready" ? t("properties.text.behindSubject.previewReady") : t("properties.text.behindSubject.previewPending")}</p>
               </div>
-              <div className="flex items-center justify-between gap-2 pt-1"><span className="text-[10px] text-text-secondary">{matteStatusLabel}{bakeState ? ` · ${Math.round(bakeState.progress * 100)}%` : ""}</span>{bakeState ? <button type="button" onClick={handleCancelMatteBake} className="text-[10px] text-text-muted hover:text-text-primary">{t("properties.text.behindSubject.cancel")}</button> : <button type="button" onClick={handleBakeButtonClick} disabled={!effectiveMatteSource || !isTauriRuntime() || matteStatus === "checking" || matteEngineStatus !== "ready"} className="rounded border border-cyan-400/50 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-500/10 disabled:cursor-not-allowed disabled:opacity-50">{t(matteStatus === "ready" || matteStatus === "stale" ? "properties.text.behindSubject.rebuild" : "properties.text.behindSubject.bake")}</button>}</div>
+              <div className="flex items-center justify-between gap-2 pt-1"><span className="text-[10px] text-text-secondary">{isBakePausedWhilePlaying ? t("properties.text.behindSubject.status.pausedWhilePlaying") : matteStatusLabel}{bakeState ? ` · ${Math.round(bakeState.progress * 100)}%` : ""}</span>{bakeState ? <button type="button" onClick={handleCancelMatteBake} className="text-[10px] text-text-muted hover:text-text-primary">{t("properties.text.behindSubject.cancel")}</button> : <button type="button" onClick={handleBakeButtonClick} disabled={!effectiveMatteSource || !isTauriRuntime() || matteStatus === "checking" || matteEngineStatus !== "ready"} className="rounded border border-cyan-400/50 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-500/10 disabled:cursor-not-allowed disabled:opacity-50">{t(matteStatus === "ready" || matteStatus === "stale" ? "properties.text.behindSubject.rebuild" : "properties.text.behindSubject.bake")}</button>}</div>
+              {subjectMatteModelsEnabled && subjectMatteEngine === "auto" && resolvedMatteEngine === "mediapipe" && autoFallbackReason && !bakeState && (
+                <div className="mt-2 rounded border border-amber-400/40 bg-amber-400/5 p-2" role="status">
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="font-medium text-amber-200">{t("properties.text.behindSubject.draftQuality")}</span>
+                    <span className="text-text-muted">{t(`properties.text.behindSubject.${autoFallbackReason}`)}</span>
+                  </div>
+                  <button type="button" onClick={() => void handleBakeMatte(false, "modnet")} disabled={!effectiveMatteSource || !selectedMatteAsset || !isTauriRuntime()} className="mt-2 w-full rounded border border-cyan-400/50 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-500/10 disabled:cursor-not-allowed disabled:opacity-50">
+                    {t("properties.text.behindSubject.bakeWithMODNet")}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

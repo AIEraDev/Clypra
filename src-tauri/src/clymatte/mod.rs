@@ -131,6 +131,7 @@ pub struct ClymatteWriter {
     header: ClymatteHeader,
     entries: Vec<ClymatteIndexEntry>,
     current_offset: u64,
+    preserve_temp_on_drop: bool,
 }
 
 impl ClymatteWriter {
@@ -184,7 +185,44 @@ impl ClymatteWriter {
             header,
             entries: Vec::new(),
             current_offset: HEADER_SIZE as u64,
+            preserve_temp_on_drop: false,
         })
+    }
+
+    /// Persist a valid, private checkpoint without publishing it as the final
+    /// artifact. The checkpoint can be reopened by the bake coordinator after
+    /// cancellation or process termination.
+    pub fn checkpoint(&mut self) -> io::Result<()> {
+        if self.entries.is_empty() {
+            return Ok(());
+        }
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("Matte writer is already finalized"))?;
+        file.set_len(self.current_offset)?;
+        for entry in &self.entries {
+            file.write_all(&entry.to_bytes())?;
+        }
+        file.seek(SeekFrom::Start(0))?;
+        file.write_all(&self.header.to_bytes())?;
+        file.flush()?;
+        file.sync_all()?;
+        file.seek(SeekFrom::Start(self.current_offset))?;
+        self.preserve_temp_on_drop = true;
+        Ok(())
+    }
+
+    pub fn temp_path(&self) -> &Path {
+        &self.temp_path
+    }
+
+    pub fn frame_count(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn last_timestamp_us(&self) -> Option<u64> {
+        self.entries.last().map(|entry| entry.timestamp_us)
     }
 
     pub fn append_frame(&mut self, timestamp_us: u64, raw_r8: &[u8]) -> io::Result<()> {
@@ -272,6 +310,7 @@ impl ClymatteWriter {
         file.flush()?;
         file.sync_all()?;
         self.file.take();
+        self.preserve_temp_on_drop = true;
 
         // Publish only after the complete container is durable. Existing cache
         // entries are disposable, so replacing one is safe even on platforms
@@ -287,7 +326,9 @@ impl ClymatteWriter {
 
 impl Drop for ClymatteWriter {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.temp_path);
+        if !self.preserve_temp_on_drop {
+            let _ = std::fs::remove_file(&self.temp_path);
+        }
     }
 }
 

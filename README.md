@@ -4,157 +4,110 @@
 
 ![Clypra Showcase Banner](public/clypra.jpg)
 
-**Professional video editing—free and open source forever.**
+**Professional video editing—completely free and open source.**
 
-A hardware-accelerated video editor built on Rust, Tauri v2, and React 19. Sub-10ms frame decoding, GPU-native rendering, and a frame-accurate timeline — all free and open source under MIT.
+Clypra is a professional video editor for desktop and mobile. The application code is MIT-licensed: no subscriptions, no mandatory payments, no watermarks, no export paywalls, and no account requirement for core editing.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md) [![GitHub issues](https://img.shields.io/github/issues/AIEraDev/clypra)](https://github.com/AIEraDev/clypra/issues) [![GitHub stars](https://img.shields.io/github/stars/AIEraDev/clypra)](https://github.com/AIEraDev/clypra/stargazers) [![GitHub Sponsors](https://img.shields.io/github/sponsors/AIEraDev?label=Sponsors&logo=githubsponsors&color=EA4AAA)](SPONSORS.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md) [![GitHub issues](https://img.shields.io/github/issues/AIEraDev/clypra)](https://github.com/AIEraDev/clypra/issues) [![GitHub Sponsors](https://img.shields.io/github/sponsors/AIEraDev?label=Sponsors&logo=githubsponsors&color=EA4AAA)](SPONSORS.md)
 
-[Features](#key-features) • [Architecture](#architecture) • [⚡ Performance Telemetry](#-production-performance-telemetry--privacy) • [Installation](#installation) • [Development](#development) • [Contributing](CONTRIBUTING.md)
+[Features](#key-features) • [Platforms](#platforms) • [Installation](#installation) • [Development](#development) • [Contributing](CONTRIBUTING.md)
 
 </div>
 
 ---
 
-## Overview
+## Product promise
 
-Clypra is a **free, open-source video editor** (MIT License) with professional-grade features. Everything is 100% free and open source—no watermarks, no paywalls, no feature limits, and no subscriptions required. The current desktop release line is `1.8.4`.
+Clypra is free software across desktop and mobile. The editor does not implement subscriptions, payment enforcement, export watermarks, paid export restrictions, or payment-based feature gates. You may use Clypra to create and export personal or commercial work, subject to the licenses of Clypra's code and any third-party media, fonts, templates, or codecs you redistribute.
 
-### Supported Platforms
+An account is not required for core desktop editing, project saving, preview, or local export. Optional network services—such as public catalogs, software updates, anonymous performance telemetry where enabled, and private-library sync—are separate from the local editing path.
 
-- **Desktop**: macOS (Apple Silicon & Intel), Windows 10/11, Linux (x86_64 and ARM64)
-- **Mobile**: Capacitor targets are retained in the repository; the published release workflow is focused on desktop installers.
+## Platforms
 
----
+### Desktop
 
-## Key Features
+The Tauri desktop application targets macOS, Windows, and Linux. Its local export path uses the native compositor and the bundled FFmpeg/FFprobe runtime. Downloadable desktop artifacts and their exact target coverage are published in [GitHub Releases](https://github.com/AIEraDev/Clypra/releases).
 
-- 🎬 **Multi-Track Timeline & Editing** — Frame-accurate trimming, multi-layer track arrangement, and complete undo/redo history.
-- ⚡ **Hardware-Accelerated Engine** — Sub-10ms decoding latency powered by native Rust, GPU decoding (VideoToolbox, D3D11VA, VAAPI), and FFmpeg.
-- 🎵 **High-Fidelity Audio & Waveforms** — Real-time peak + RMS waveform rendering, frame-accurate AV sync, and clip volume controls.
-- 🎨 **Text & Visual Compositing** — Custom text styling, animated overlays, filters, and real-time canvas previews.
-- 📦 **Multi-Format Import & Export** — Support for MP4, MOV, WebM, MKV, MP3, WAV, PNG, and high-quality ProRes/H.264 export.
-- 🛡️ **Zero-Overhead Performance Telemetry** — Production-only frame timing analysis to optimize driver compatibility and cross-OS rendering with zero PII.
+### Mobile
 
----
+The repository also contains Capacitor targets for iOS and Android. The mobile source is actively developed, but it is not feature-identical to desktop yet: the Capacitor path currently does not have local video rendering, and its cloud-render service is disabled. Mobile can edit projects and export project files; do not treat mobile video rendering as production-verified until a release build and device test demonstrate it.
 
-## ⚡ Production Performance Telemetry & Privacy
+## Key features
 
-To ensure stutter-free 60 FPS playback and diagnose edge-case GPU driver regressions across diverse hardware configurations, Clypra includes a lightweight, non-blocking telemetry collector:
+- 🎬 **Multi-track timeline** — Frame-accurate trimming, layered track arrangement, and undo/redo.
+- 🎵 **Audio editing** — Waveforms, clip volume controls, and timeline audio.
+- 🎨 **Text and compositing** — Text styling, animated overlays, filters, and effects.
+- ⚡ **Native preview and export** — Desktop rendering through Rust, the native compositor, and FFmpeg.
+- 📦 **Project portability** — Save and reopen local project files; use platform file and sharing integrations where supported.
 
-- **What We Collect**: High-level numerical timings (decode $\mu$s, compose $\mu$s, P95 seek latency, dropped frame counts, OS family, and GPU vendor/model).
-- **Strict Privacy (Zero PII)**: Zero video frames, media assets, project titles, file paths, or personal user identities are ever accessed or sent.
-- **Adaptive Sampling**: Smooth 60 FPS playback is sampled at 1%, while dropped frames ($>5\%$) and driver fallbacks are captured at 100% to isolate regressions without impacting playback frame pacing.
-- **Analysis Hub**: Aggregated performance metrics are analyzed by engineers in the [Clypra Studio Admin Console](https://github.com/AIEraDev/clypra-studio) (`/studio/admin`).
-
-For technical details, see the [Performance Telemetry Specification](docs/performance-telemetry.md).
-
----
-
-## Architecture
-
-Clypra is built with a native Rust/Tauri v2 core for hardware video operations, coupled with a React 19 frontend.
-
-```
-┌────────────────────────────────────────────────────────────┐
-│                    Frontend (React/TS)                     │
-│  ┌──────────────┐  ┌───────────────┐  ┌─────────────────┐  │
-│  │  Timeline UI │  │ Preview Canvas│  │ Filmstrip Cache │  │
-│  └──────┬───────┘  └──────┬────────┘  └────────┬────────┘  │
-│         └─────────────────┴────────────────────┘           │
-│                           │                                │
-│                    Tauri IPC Layer                         │
-└───────────────────────────┼────────────────────────────────┘
-                            │
-┌───────────────────────────┼────────────────────────────────┐
-│                  Backend (Rust/FFmpeg)                     │
-│         ┌─────────────────┴──────────────────┐             │
-│         │     Decoder Pool (LRU Cache)       │             │
-│         │  (VideoToolbox / D3D11VA / VAAPI)  │             │
-│         └─────────────┬────────────────────┬─┘             │
-│         ┌─────────────▼────────┐  ┌────────▼──────────┐    │
-│         │  Frame Decoder       │  │  Export Pipeline  │    │
-│         └──────────────────────┘  └───────────────────┘    │
-└────────────────────────────────────────────────────────────┘
-```
-
-For performance benchmarks and technical deep-dives, see the
-[Clypra Runtime Performance Architecture](docs/clypra-runtime-performance-architecture.md),
-[Native Performance Contract](docs/performance-contract.md), the
-[Performance Telemetry Specification](docs/performance-telemetry.md), and the
-[Program Preview Performance Runbook](docs/program-preview-performance-runbook.md).
-
----
+Feature availability varies by target. See [the audit report](docs/release/free-open-source-audit.md) for the current desktop/mobile matrix.
 
 ## Installation
 
-Download pre-built binaries from [Latest Releases](https://github.com/AIEraDev/Clypra/releases/latest). Desktop release artifacts are built independently for each supported target.
+### Desktop
 
-- **macOS**: Download the Apple Silicon or Intel `.dmg` for your Mac. Homebrew installs are also available when published through the tap: `brew install AIEraDev/tap/clypra`.
-- **Windows**: Download either the x64 `.exe` setup installer or the `.msi` package. The `.exe` is the standard interactive installer for Windows users.
-- **Linux x86_64/ARM64**: Download the matching `.deb`, `.AppImage` (`chmod +x` and run), or `.tar.gz` artifact.
+Download the appropriate installer from [GitHub Releases](https://github.com/AIEraDev/Clypra/releases/latest):
 
----
+- macOS: Apple Silicon or Intel `.dmg`
+- Windows: x64 `.exe` or `.msi` when published
+- Linux: matching `.deb`, `.AppImage`, or `.tar.gz` when published
+
+Homebrew installation, when the tap is published, is:
+
+```bash
+brew install AIEraDev/tap/clypra
+```
+
+### Mobile source builds
+
+Mobile builds are currently source builds from the Capacitor project. From a checkout:
+
+```bash
+npm ci
+npm run build
+npx cap sync ios
+npx cap sync android
+```
+
+Open the generated native project in Xcode or Android Studio and perform the platform's own build and device verification. No iOS or Android production verification is claimed by this repository until those steps have been completed for the release candidate.
 
 ## Development
 
 ### Prerequisites
 
 - Node.js 22 and npm
-- Rust stable via [`rustup`](https://rustup.rs/)
-- Platform build tools required by Tauri and the native FFmpeg sidecars
+- Rust stable via [rustup](https://rustup.rs/)
+- Platform build tools required by Tauri, Capacitor, and the native FFmpeg runtime
 
-### Quick Start
+### Desktop quick start
 
 ```bash
-# Clone repository
 git clone https://github.com/AIEraDev/clypra.git
 cd clypra
-
-# Install dependencies
 npm ci
-
-# Setup environment variables
 cp .env.example .env
-
-# Run development mode
+npm run setup:sidecars
 npm run tauri dev
 ```
 
-If the native media sidecars are not already available, prepare them before starting the desktop app:
+The API key used by release automation is for optional catalog/backend requests. It is not an account credential and is not a payment entitlement. Core desktop editing and local export remain local code paths.
+
+### Testing and verification
 
 ```bash
-npm run setup:sidecars
-```
-
-### Repository Structure
-
-- `src/` — React 19 + TypeScript frontend (UI, timeline, canvas renderer, Zustand state).
-- `src-tauri/` — Native Rust backend (FFmpeg decoder pool, hardware acceleration, Tauri IPC commands).
-
-### Scripts & Testing
-
-```bash
-npm run verify:fast          # Fast typecheck, architecture, and preview checks
-npm run verify:changed       # Verification targeted at changed files
-npm run docs:check           # Validate local Markdown links
-npm run i18n:check           # Validate locale key and placeholder parity
-npm run build                # Typecheck and production Vite build
+npm run product:promise:check
+npm run docs:check
+npm run i18n:check
+npm run typecheck
+npm test
 cargo test --manifest-path src-tauri/Cargo.toml
+npm run build
 ```
 
-The full release quality gate is `npm run verify:gate:full`. Packaged desktop smoke checks are available through `npm run verify:desktop` when a target binary is present.
+The release workflow also validates the bundled FFmpeg/FFprobe sidecars. Packaged desktop smoke tests and target-specific release builds must be run on the relevant operating systems; a successful local compile is not evidence of iOS, Android, Windows, or Linux production behavior.
 
-### Catalogs and animations
+## Contributing and license
 
-The editor consumes versioned catalogs from Clypra API. Text effects, text templates, captions, text animations, and media animations are separate API surfaces; captions use the dedicated `/api/v1/captions` path rather than the text-effect picker.
-
-Author and validate catalog bundles in [`clypra-packages`](https://github.com/AIEraDev/clypra-packages), then use the manifest-driven workflow in [`clypra-studio`](https://github.com/AIEraDev/clypra-studio/blob/main/docs/catalog-workflow.md) to stage, verify, and publish them. Catalog bundles and API credentials stay outside Git.
-
----
-
-## Contributing & License
-
-- **Contributing**: Contributions are welcome! Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for guidelines and code standards.
-- **License**: Clypra is open source under the [MIT License](./LICENSE). FFmpeg dependencies are licensed under LGPL v2.1+.
-- **Sponsorship**: Help sustain Clypra by sponsoring on [GitHub Sponsors](https://github.com/sponsors/AIEraDev) or reading [`SPONSORS.md`](./SPONSORS.md).
+- **Contributing:** Read [CONTRIBUTING.md](CONTRIBUTING.md). Contributions must preserve the free, open-source product promise and must not add payment gates to editing or export.
+- **License:** Clypra's own application source is under the [MIT License](LICENSE). Third-party components retain their own licenses; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+- **Sponsorship:** Sponsorship is voluntary support for maintenance and community work. It never unlocks editing features or export privileges; see [SPONSORS.md](SPONSORS.md).

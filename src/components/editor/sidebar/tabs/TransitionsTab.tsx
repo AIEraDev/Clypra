@@ -228,15 +228,6 @@ const TransitionCard: React.FC<{
       onMouseLeave={() => setIsHovered(false)}
       className={`w-full aspect-square bg-surface-raised/40 border border-border/40 rounded-xl relative overflow-hidden flex flex-col justify-between p-1 transition-all duration-300 group shadow-md ${disabled ? "opacity-50 cursor-not-allowed" : "hover:bg-surface-hover hover:border-accent/40 cursor-pointer"}`}
     >
-      {/* Premium Badge - top-left, appears on hover */}
-      {transition.isPremium && !disabled && (
-        <button
-          className={`absolute top-1 left-1 p-1 rounded-full bg-surface/40 hover:bg-surface/60 border border-border/50 transition-all duration-200 z-10 ${isHovered ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"}`}
-        >
-          <Wand2 className="w-3 h-3 text-purple-400" />
-        </button>
-      )}
-
       {/* Preview area - with hover scale animation */}
       <div
         className={`flex-1 flex items-center justify-center w-full select-none relative overflow-hidden transition-transform duration-500 ease-out ${!disabled && "group-hover:scale-[1.05]"}`}

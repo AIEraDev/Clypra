@@ -71,6 +71,10 @@ pub struct ClymatteBakeRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_identity: Option<ClymatteModelIdentity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needed_start_secs: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needed_end_secs: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_secs: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_secs: Option<f64>,
@@ -80,6 +84,8 @@ pub struct ClymatteBakeRequest {
     pub width: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_generation: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -210,6 +216,7 @@ pub struct ClymatteAccuracyFrameResult {
     pub edge_band_alpha_error: Option<f64>,
     pub false_foreground_fraction: Option<f64>,
     pub false_background_fraction: Option<f64>,
+    pub confident_foreground_area_fraction: f64,
     /// Accuracy runs do not measure performance. This remains N/A by design.
     pub latency_ms: Option<f64>,
     pub sanity_flags: Vec<String>,

@@ -21,6 +21,17 @@ test("scenario canonicalization is independent of object key order", () => {
   assert.equal(JSON.stringify(canonicalize(left)), JSON.stringify(canonicalize(right)));
 });
 
+test("scenario hash matches the Rust serde wire form for false defaults", () => {
+  const scenario = {
+    schemaVersion: 1,
+    scenarioId: "preview-v1",
+    scenarioHash: "",
+    actions: [{ kind: "play", durationMs: 1 }],
+    closeAfterRun: false,
+  };
+  assert.equal(scenarioHash(scenario), "363bce06674e8ff70eb4332cc6780e634668767183c93913439c70bdd5c04c3d");
+});
+
 test("scenario validation rejects an unbounded or unknown action", () => {
   assert.throws(() => validateScenario({ schemaVersion: 1, scenarioId: "x", actions: [{ kind: "unknown" }] }));
   assert.throws(() => validateScenario({ schemaVersion: 1, scenarioId: "x", actions: [{ kind: "scrubSweep", startFrame: 1, endFrame: 1, steps: 2 }] }));

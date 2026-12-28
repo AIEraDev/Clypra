@@ -26,7 +26,7 @@ interface Pattern {
   thumbnailUrl: string;          // CDN URL for preview thumbnail
   fullUrl: string;               // CDN URL for full-resolution pattern
   tags: string[];                // Searchable tags
-  isPremium: boolean;            // Premium/paid content flag
+  isPremium: boolean;            // Legacy catalog metadata; never an access gate
   createdAt: string;             // ISO timestamp
   updatedAt: string;             // ISO timestamp
   downloadCount?: number;        // Usage statistics
@@ -42,7 +42,7 @@ GET /api/v1/patterns
 Query Parameters:
   - category: string (optional) - Filter by category
   - tags: string[] (optional) - Filter by tags
-  - isPremium: boolean (optional) - Filter premium content
+  - isPremium: boolean (optional) - Legacy metadata filter for catalog compatibility
   - page: number (default: 1)
   - limit: number (default: 50, max: 100)
   - search: string (optional) - Search by name
@@ -428,9 +428,9 @@ VITE_STUDIO_API_URL=https://api.clypra.studio
 - [ ] Add pattern preview modal
 - [ ] Optimize image loading performance
 
-### Phase 4: Premium Features
-- [ ] Implement premium pattern access control
-- [ ] Add pattern purchase flow
+### Phase 4: Optional non-gated enhancements
+- [ ] Keep every published pattern available without payment or account gating
+- [ ] Remove purchase-flow assumptions from the catalog contract
 - [ ] Add user pattern uploads
 - [ ] Add pattern usage analytics
 
@@ -501,7 +501,7 @@ useEffect(() => {
 - Validate image file types on upload
 - Scan uploads for malware/exploits
 - Implement rate limiting on API endpoints
-- Use signed URLs for premium content
+- Use signed URLs only where needed for asset integrity or private drafts
 - Sanitize pattern metadata (XSS prevention)
 
 ---
@@ -512,7 +512,7 @@ useEffect(() => {
 - Most popular patterns
 - Download count per pattern
 - Category preferences
-- Premium conversion rate
+- Catalog adoption and performance
 
 ### Monitor API Performance
 - Response times
@@ -527,7 +527,7 @@ useEffect(() => {
 1. **Immediate**: Keep TODO comments in code, use mock data
 2. **Short-term**: Studio team sets up backend infrastructure
 3. **Medium-term**: Implement frontend API integration
-4. **Long-term**: Add premium features, analytics, user uploads
+4. **Long-term**: Add optional catalog features, consent-based analytics, and user uploads with clear access and licensing terms
 
 ---
 

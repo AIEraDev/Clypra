@@ -10,6 +10,8 @@ use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 #[cfg(feature = "perf-driver")]
 use std::time::{Duration, Instant};
+#[cfg(feature = "perf-driver")]
+use std::process::Command;
 use tauri::AppHandle;
 #[cfg(feature = "perf-driver")]
 use tauri::{Emitter, Manager};
@@ -24,6 +26,9 @@ struct PlaybackWindow {
     /// only the first presentation of each frame.
     presented: std::collections::BTreeMap<u64, f64>,
     bake_active_presentations: u64,
+    dropped_frames: u64,
+    last_frame_index: Option<u64>,
+    last_advance_at: Option<std::time::Instant>,
 }
 
 static PLAYBACK_WINDOW: std::sync::Mutex<Option<PlaybackWindow>> = std::sync::Mutex::new(None);
@@ -42,11 +47,28 @@ pub(crate) fn record_window_presentation(frame_index: u64, project_fps: u32) {
     if let Ok(mut window) = PLAYBACK_WINDOW.lock() {
         if let Some(window) = window.as_mut() {
             let at_ms = window.opened_at.elapsed().as_secs_f64() * 1000.0;
+            let is_new_frame = !window.presented.contains_key(&frame_index);
             window.presented.entry(frame_index).or_insert(at_ms);
+            if is_new_frame {
+                window.last_frame_index = Some(frame_index);
+                window.last_advance_at = Some(Instant::now());
+            }
             if crate::commands::native_clymatte::active_bake_count() > 0 {
                 window.bake_active_presentations =
                     window.bake_active_presentations.saturating_add(1);
             }
+        }
+    }
+}
+
+/// Called when the native presentation pipeline explicitly drops a frame.
+pub(crate) fn record_window_drop() {
+    if !WINDOW_OPEN.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut window) = PLAYBACK_WINDOW.lock() {
+        if let Some(window) = window.as_mut() {
+            window.dropped_frames = window.dropped_frames.saturating_add(1);
         }
     }
 }
@@ -62,6 +84,10 @@ fn summarize_window(
     window_ms: f64,
     presented: &std::collections::BTreeMap<u64, f64>,
     bake_active_presentations: u64,
+    dropped_frames: u64,
+    last_frame_index: Option<u64>,
+    last_advance_at_ms: Option<f64>,
+    audio_elapsed_ms: f64,
 ) -> Option<serde_json::Value> {
     if fps == 0 || end_secs <= start_secs {
         return None;
@@ -77,6 +103,7 @@ fn summarize_window(
         .filter(|frame| !presented.contains_key(frame))
         .take(MAX_MISSED_FRAMES_LOGGED)
         .collect();
+    let missed_count = missed.len();
 
     // Gaps include the lead-in and the tail so a total stall cannot hide.
     let mut times: Vec<f64> = presented.range(first..end).map(|(_, at)| *at).collect();
@@ -88,8 +115,8 @@ fn summarize_window(
     let longest = gaps.last().copied().unwrap_or(window_ms);
     let p99_rank = ((gaps.len() as f64 * 0.99).ceil() as usize).clamp(1, gaps.len());
     let audio_duration_secs = end_secs - start_secs;
-    let video_duration_secs = (end - first) as f64 / f64::from(fps);
-    let audio_video_delta_ms = (video_duration_secs - audio_duration_secs) * 1_000.0;
+    let video_duration_secs = window_ms / 1_000.0;
+    let audio_video_delta_ms = audio_elapsed_ms - window_ms;
 
     Some(serde_json::json!({
         "phaseId": phase_id,
@@ -98,8 +125,16 @@ fn summarize_window(
         "endFrame": end,
         "expectedFrames": expected,
         "presentedFrames": shown,
-        "droppedFrames": expected - shown,
+        // A dropped frame is an explicit presentation-pipeline drop. A missed
+        // frame was expected by the playhead window but never presented; keep
+        // that index list separate so the paired gate cannot conflate them.
+        "droppedFrames": dropped_frames,
         "missedFrames": missed,
+        "missedFrameCount": missed_count,
+        "presentationGapFrameCount": expected - shown,
+        "presentationDroppedFrames": dropped_frames,
+        "lastFrameIndex": last_frame_index,
+        "timeSinceLastAdvanceMs": last_advance_at_ms.map(|at| (window_ms - at).max(0.0)),
         "longestGapMs": longest,
         "p99GapMs": gaps.get(p99_rank - 1).copied().unwrap_or(longest),
         "bakeActivePresentations": bake_active_presentations,
@@ -114,6 +149,7 @@ fn summarize_window(
             "videoDurationMs": video_duration_secs * 1_000.0,
             "deltaMs": audio_video_delta_ms,
             "toleranceMs": 100.0,
+            "measurement": "audio-clock elapsed minus playback-window wall time",
         },
     }))
 }
@@ -136,20 +172,23 @@ fn open_playback_window(app: &AppHandle, phase_id: &str) {
             opened_at: Instant::now(),
             presented: Default::default(),
             bake_active_presentations: 0,
+            dropped_frames: 0,
+            last_frame_index: None,
+            last_advance_at: None,
         });
         WINDOW_OPEN.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
 #[cfg(feature = "perf-driver")]
-fn close_playback_window(end_secs: Option<f64>) {
+fn close_playback_window(end_secs: Option<f64>) -> Option<serde_json::Value> {
     use std::sync::atomic::Ordering;
     WINDOW_OPEN.store(false, Ordering::Release);
     let Some(window) = PLAYBACK_WINDOW.lock().ok().and_then(|mut slot| slot.take()) else {
-        return;
+        return None;
     };
     let Some(end_secs) = end_secs else {
-        return;
+        return None;
     };
     if let Some(summary) = summarize_window(
         &window.phase_id,
@@ -159,9 +198,15 @@ fn close_playback_window(end_secs: Option<f64>) {
         window.opened_at.elapsed().as_secs_f64() * 1000.0,
         &window.presented,
         window.bake_active_presentations,
+        window.dropped_frames,
+        window.last_frame_index,
+        window.last_advance_at.as_ref().map(|at| at.duration_since(window.opened_at).as_secs_f64() * 1000.0),
+        (end_secs - window.start_secs) * 1_000.0,
     ) {
-        write_perf_record("perf.playback-window", summary);
+        write_perf_record("perf.playback-window", summary.clone());
+        return Some(summary);
     }
+    None
 }
 
 #[cfg(feature = "perf-driver")]
@@ -171,6 +216,52 @@ fn write_perf_record(msg: &'static str, fields: serde_json::Value) {
         crate::diagnostics::dev_log_categories::DevLogLevel::Info,
         msg,
         fields,
+    );
+}
+
+#[cfg(feature = "perf-driver")]
+fn current_load_average_1m() -> Option<f64> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = Command::new("sysctl").args(["-n", "vm.loadavg"]).output().ok()?;
+        return String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .find_map(|value| value.parse::<f64>().ok());
+    }
+    #[cfg(not(target_os = "macos"))]
+    { None }
+}
+
+#[cfg(feature = "perf-driver")]
+fn write_playhead_stall(
+    phase_id: &str,
+    duration_ms: u64,
+    start_ticks: i64,
+    end_ticks: i64,
+    summary: Option<&serde_json::Value>,
+) {
+    let active_bakes = crate::commands::native_clymatte::active_bake_count();
+    write_perf_record(
+        "perf.playhead-stall",
+        serde_json::json!({
+            "frame": summary.and_then(|value| value.get("lastFrameIndex")).cloned().unwrap_or(serde_json::Value::Null),
+            "timeSinceLastAdvanceMs": summary.and_then(|value| value.get("timeSinceLastAdvanceMs")).cloned().unwrap_or(serde_json::Value::Null),
+            "requestedDurationMs": duration_ms,
+            "clockAdvanceMs": (end_ticks - start_ticks) as f64 / 1_000.0,
+            "bakeState": { "active": active_bakes > 0, "activeCount": active_bakes },
+            "schedulerState": {
+                "phaseId": phase_id,
+                "transportPlaying": TRANSPORT_PLAYING.load(std::sync::atomic::Ordering::Acquire),
+                "activePhaseId": active_phase_id(),
+            },
+            "loadAverage1m": current_load_average_1m(),
+            "decoderState": {
+                "kind": "native-preview",
+                "presentedFrames": summary.and_then(|value| value.get("presentedFrames")).cloned().unwrap_or(serde_json::Value::Null),
+                "missedFrameCount": summary.and_then(|value| value.get("missedFrameCount")).cloned().unwrap_or(serde_json::Value::Null),
+                "droppedFrames": summary.and_then(|value| value.get("droppedFrames")).cloned().unwrap_or(serde_json::Value::Null),
+            },
+        }),
     );
 }
 
@@ -372,6 +463,16 @@ pub struct PerfScenarioResult {
     pub transport_end_ticks: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_start_attempts: Option<u32>,
+    /// Per-play command acknowledgement and native clock state. The driver
+    /// does not own project-load telemetry, so project_load_to_first_play_ms
+    /// is explicitly null rather than inferred from process startup.
+    #[serde(default)]
+    pub play_start_diagnostics: Vec<serde_json::Value>,
+    /// Playback-window summaries are returned with the scenario so callers do
+    /// not have to scrape redacted dev logs to associate frame pacing with a
+    /// particular run.
+    #[serde(default)]
+    pub playback_windows: Vec<serde_json::Value>,
 }
 
 fn canonical_value(value: &serde_json::Value) -> serde_json::Value {
@@ -409,6 +510,15 @@ pub fn scenario_hash(scenario: &PerfScenario) -> Result<String, String> {
     let mut value = serde_json::to_value(scenario).map_err(|error| error.to_string())?;
     if let serde_json::Value::Object(object) = &mut value {
         object.remove("scenarioHash");
+        // `closeAfterRun` is a serde default and is omitted on the Rust wire
+        // representation when false. The launcher applies the same rule.
+        if object
+            .get("closeAfterRun")
+            .and_then(serde_json::Value::as_bool)
+            == Some(false)
+        {
+            object.remove("closeAfterRun");
+        }
     }
     let canonical = canonical_value(&value);
     let bytes = serde_json::to_vec(&canonical).map_err(|error| error.to_string())?;
@@ -560,6 +670,9 @@ pub async fn run_perf_scenario(
         let mut transport_start_ticks = None;
         let mut transport_end_ticks = None;
         let mut play_start_attempts = None;
+        let mut play_start_diagnostics = Vec::new();
+        let scenario_started_at = Instant::now();
+        let mut playback_windows = Vec::new();
         if let Some(window) = app.get_webview_window("main") {
             let win_clone = window.clone();
             let _ = window.run_on_main_thread(move || {
@@ -616,12 +729,32 @@ pub async fn run_perf_scenario(
                         Ok(())
                     }
                     "play" => {
+                        let command_issued_at = Instant::now();
+                        let audio_clock_before = audio_position_secs(&app);
+                        let transport_before = TRANSPORT_PLAYING.load(std::sync::atomic::Ordering::Acquire);
                         let _ = app.emit(
                             "clypra://perf-driver-transport",
                             serde_json::json!({ "action": "play" }),
                         );
                         tokio::time::sleep(Duration::from_millis(100)).await;
                         let (start_ticks, attempts) = wait_for_audio_clock_start(&app).await?;
+                        let acknowledged_at = Instant::now();
+                        let diagnostic = serde_json::json!({
+                            "phaseId": phase_id_for_action(action),
+                            "playCommandIssued": true,
+                            "playAcknowledged": true,
+                            "commandToAckMs": acknowledged_at.duration_since(command_issued_at).as_secs_f64() * 1000.0,
+                            "scenarioStartToAckMs": acknowledged_at.duration_since(scenario_started_at).as_secs_f64() * 1000.0,
+                            "projectLoadToFirstPlayMs": serde_json::Value::Null,
+                            "transportStateBefore": if transport_before { "playing" } else { "not-playing" },
+                            "transportStateAtAck": "playing",
+                            "audioClockBefore": audio_clock_before,
+                            "audioClockAtAck": audio_position_secs(&app),
+                            "audioClockAvailableAtAck": true,
+                            "startAttempts": attempts,
+                        });
+                        write_perf_record("perf.play-command", diagnostic.clone());
+                        play_start_diagnostics.push(diagnostic);
                         transport_start_ticks = Some(start_ticks);
                         play_start_attempts = Some(attempts);
                         let duration_ms = action.duration_ms.unwrap_or(1);
@@ -678,7 +811,10 @@ pub async fn run_perf_scenario(
                             open_playback_window(&app, phase_id_for_action(action));
                             tokio::time::sleep(Duration::from_millis(duration_ms)).await;
                         }
-                        close_playback_window(audio_position_secs(&app));
+                        let playback_summary = close_playback_window(audio_position_secs(&app));
+                        if let Some(summary) = playback_summary.clone() {
+                            playback_windows.push(summary);
+                        }
                         let end_ticks =
                             crate::commands::native_playback::audio_clock_time(&app, true, false)
                                 .map_err(|_| "native-audio-position-unavailable".to_string())?
@@ -689,6 +825,13 @@ pub async fn run_perf_scenario(
                             .saturating_mul(1_000);
                         let minimum_ticks = expected_ticks.saturating_mul(95) / 100;
                         if end_ticks.saturating_sub(start_ticks) < minimum_ticks {
+                            write_playhead_stall(
+                                phase_id_for_action(action),
+                                duration_ms,
+                                start_ticks,
+                                end_ticks,
+                                playback_summary.as_ref(),
+                            );
                             return Err("playhead-did-not-advance".to_string());
                         }
                         Ok(())
@@ -729,7 +872,7 @@ pub async fn run_perf_scenario(
             }
             .await;
             if let Err(error) = action_result {
-                close_playback_window(None);
+                let _ = close_playback_window(None);
                 if startup_phase {
                     emit_phase_marker_for_phase(
                         &app,
@@ -792,6 +935,8 @@ pub async fn run_perf_scenario(
             transport_start_ticks,
             transport_end_ticks,
             play_start_attempts,
+            play_start_diagnostics,
+            playback_windows,
         })
     }
 }
@@ -906,34 +1051,58 @@ mod playback_window_tests {
             .map(|frame| (frame, (frame - 29) as f64 * 33.0))
             .collect();
         let summary =
-            summarize_window("steady_playback", 30, 1.0, 40.0 / 30.0, 363.0, &presented, 0).unwrap();
+            summarize_window("steady_playback", 30, 1.0, 40.0 / 30.0, 363.0, &presented, 0, 0, Some(39), Some(360.0), 333.0).unwrap();
         assert_eq!(summary["expectedFrames"], 10);
         assert_eq!(summary["presentedFrames"], 9);
-        assert_eq!(summary["droppedFrames"], 1);
+        assert_eq!(summary["droppedFrames"], 0);
         assert_eq!(summary["missedFrames"], serde_json::json!([33]));
+        assert_eq!(summary["missedFrameCount"], 1);
+        assert_eq!(summary["presentationGapFrameCount"], 1);
     }
 
     #[test]
     fn a_total_stall_reports_the_whole_window_as_one_gap() {
         let summary =
-            summarize_window("steady_playback", 30, 0.0, 1.0, 1000.0, &BTreeMap::new(), 0).unwrap();
+            summarize_window("steady_playback", 30, 0.0, 1.0, 1000.0, &BTreeMap::new(), 0, 0, None, None, 1000.0).unwrap();
         assert_eq!(summary["presentedFrames"], 0);
         assert_eq!(summary["longestGapMs"], 1000.0);
     }
 
     #[test]
     fn unknown_frame_rate_produces_no_summary() {
-        assert!(summarize_window("p", 0, 0.0, 1.0, 1000.0, &BTreeMap::new(), 0).is_none());
+        assert!(summarize_window("p", 0, 0.0, 1.0, 1000.0, &BTreeMap::new(), 0, 0, None, None, 1000.0).is_none());
     }
 
     #[test]
     fn reports_bake_active_presentation_coverage() {
         let presented: BTreeMap<u64, f64> = (0..10).map(|frame| (frame, frame as f64)).collect();
-        let summary = super::summarize_window("steady_playback", 30, 0.0, 10.0 / 30.0, 333.0, &presented, 7)
+        let summary = super::summarize_window("steady_playback", 30, 0.0, 10.0 / 30.0, 333.0, &presented, 7, 2, Some(9), Some(320.0), 333.0)
             .expect("summary");
         assert_eq!(summary["bakeActivePresentations"], 7);
         assert_eq!(summary["bakeActiveCoverage"], 0.7);
+        assert_eq!(summary["droppedFrames"], 2);
+        assert_eq!(summary["presentationDroppedFrames"], 2);
         assert_eq!(summary["audioSync"]["status"], "ok");
         assert_eq!(summary["audioSync"]["deltaMs"], 0.0);
+        assert_eq!(summary["audioSync"]["measurement"], "audio-clock elapsed minus playback-window wall time");
+    }
+
+    #[test]
+    fn audio_drift_uses_measured_clock_and_window_elapsed_time() {
+        let presented: BTreeMap<u64, f64> = (0..30).map(|frame| (frame, frame as f64)).collect();
+        let summary = summarize_window(
+            "steady_playback",
+            30,
+            0.0,
+            1.0,
+            1000.0,
+            &presented,
+            0,
+            0,
+            Some(29),
+            Some(990.0),
+            980.0,
+        ).unwrap();
+        assert_eq!(summary["audioSync"]["deltaMs"], -20.0);
     }
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeSubjectMatteReport } from "./analyze-subject-matte-report.mjs";
+import { analyzeSubjectMatteReport, calibrateEmptyFrameRule } from "./analyze-subject-matte-report.mjs";
 
 const hash = (character) => character.repeat(64).slice(0, 64);
 
@@ -131,4 +131,59 @@ test("returns tie when paired bootstrap does not exclude zero", () => {
   const analysis = analyzeSubjectMatteReport(manifest, report, { bootstrapIterations: 50 });
   assert.equal(analysis.recommendation.status, "tie");
   assert.equal(analysis.recommendation.model, null);
+});
+
+test("calibrates the empty-frame threshold from person and person-free distributions", () => {
+  const manifest = makeManifest();
+  manifest.clips[0].fixtureRole = "person";
+  manifest.clips[0].frames = [{ timestampUs: 1 }, { timestampUs: 2 }, { timestampUs: 3 }];
+  manifest.clips[1].fixtureRole = "no-person";
+  manifest.clips[1].frames = [{ timestampUs: 1 }, { timestampUs: 2 }, { timestampUs: 3 }];
+  const report = {
+    frameResults: [
+      ...[0.4, 0.5, 0.6].map((value, index) => ({ model: "mediapipe", clipId: "a", timestampUs: index + 1, confidentForegroundAreaFraction: value })),
+      ...[0.01, 0.02, 0.03].map((value, index) => ({ model: "mediapipe", clipId: "b", timestampUs: index + 1, confidentForegroundAreaFraction: value })),
+      ...[0.3, 0.4, 0.5].map((value, index) => ({ model: "modnet", clipId: "a", timestampUs: index + 1, confidentForegroundAreaFraction: value })),
+      ...[0.02, 0.03, 0.04].map((value, index) => ({ model: "modnet", clipId: "b", timestampUs: index + 1, confidentForegroundAreaFraction: value })),
+    ],
+  };
+  const result = calibrateEmptyFrameRule(manifest, report);
+  assert.equal(result.status, "calibrated");
+  assert.ok(Math.abs(result.threshold - 0.17) < 1e-12);
+  assert.ok(Math.abs(result.margin - 0.26) < 1e-12);
+  assert.ok(Math.abs(result.byModel.mediapipe.threshold - 0.215) < 1e-12);
+  assert.ok(Math.abs(result.byModel.modnet.threshold - 0.17) < 1e-12);
+});
+
+test("excludes calibration frames and requests persistence when distributions overlap", () => {
+  const manifest = makeManifest();
+  manifest.clips[0].fixtureRole = "person";
+  manifest.clips[0].frames = [{ timestampUs: 1 }, { timestampUs: 2 }];
+  manifest.clips[1].fixtureRole = "background";
+  manifest.clips[1].frames = [{ timestampUs: 1, calibrationExcluded: true }, { timestampUs: 2 }];
+  const result = calibrateEmptyFrameRule(manifest, {
+    frameResults: [
+      { model: "mediapipe", clipId: "a", timestampUs: 1, confidentForegroundAreaFraction: 0.1 },
+      { model: "mediapipe", clipId: "a", timestampUs: 2, confidentForegroundAreaFraction: 0.2 },
+      { model: "mediapipe", clipId: "b", timestampUs: 1, confidentForegroundAreaFraction: 0.01 },
+      { model: "mediapipe", clipId: "b", timestampUs: 2, confidentForegroundAreaFraction: 0.2 },
+    ],
+  });
+  assert.equal(result.status, "needs-persistence-connected-component-test");
+  assert.equal(result.personFree.count, 1);
+  assert.equal(result.overlap, true);
+});
+
+test("reports false-positive area for registered no-person fixtures per model", () => {
+  const manifest = makeManifest();
+  manifest.clips[0].fixtureRole = "no-person";
+  manifest.clips[0].categories = ["background"];
+  const report = makeReport();
+  for (const row of report.frameResults.filter((item) => item.clipId === "a")) {
+    row.confidentForegroundAreaFraction = row.model === "mediapipe" ? 0.01 : 0.03;
+  }
+  const analysis = analyzeSubjectMatteReport(manifest, report, { bootstrapIterations: 20 });
+  assert.equal(analysis.noPersonFalsePositive.fixtureCount, 1);
+  assert.equal(analysis.noPersonFalsePositive.byModel.mediapipe.medianFalsePositiveAreaFraction, 0.01);
+  assert.equal(analysis.noPersonFalsePositive.byModel.modnet.worstFalsePositiveAreaFraction, 0.03);
 });

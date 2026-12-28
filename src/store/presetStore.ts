@@ -67,7 +67,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
   },
   {
     id: "preset-subtitles",
-    name: "Premium Subtitle",
+    name: "Subtitle Highlight",
     fontFamily: "Montserrat Variable",
     fontSize: 32,
     fontWeight: "bold",

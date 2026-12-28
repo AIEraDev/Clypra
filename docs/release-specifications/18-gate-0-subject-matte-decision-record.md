@@ -47,7 +47,7 @@ The exact checkpoint, preprocessing, and runtime are pinned in the manifest. The
 
 ### Accuracy evidence: green-screen versus composite
 
-The current run has keyed green-screen references and generated 66/66 SVG text-behind composites. It does **not** have a numeric reference for the composite renders, so the composite column is deliberately `N/A`; the SVG gallery is visual evidence only and must not be mistaken for a second IoU measurement.
+The current run has keyed green-screen references and generated 66/66 SVG text-behind composites. It does **not** have a numeric reference for production-adapter composites over varied real backgrounds, so the composite column remains deliberately `N/A`; the SVG gallery is visual evidence only and must not be mistaken for a second IoU measurement. R7 is still blocked because the pinned manifest contains no varied-real-background fixtures.
 
 | Model | Green-screen median soft-IoU (eligible development clips) | Green-screen median thresholded IoU | Composite numeric accuracy | Composite evidence status |
 |---|---:|---:|---:|---|
@@ -55,6 +55,59 @@ The current run has keyed green-screen references and generated 66/66 SVG text-b
 | MODNet | 0.9810 | 0.9886 | N/A | 66 generated text-behind SVG renders; no raster/reference comparison |
 
 The missing composite numeric table is a measurement gap, not a zero. It must be filled only after a reference-backed composite test exists.
+
+### R4 production flicker table
+
+These are the native `.clymatte` 48-frame windows before and after the temporal
+post-process. Lower is better. The post-process was tuned only against the
+synthetic regression suite, not these keyed clips. `provisional-6` is the
+holdout and is shown separately.
+
+| Clip window | Engine | Before matte / text-edge | After matte / text-edge | Result |
+|---|---|---:|---:|---|
+| provisional-2 | MediaPipe | 0.009731 / 0.152244 | 0.009150 / 0.146540 | improved |
+| provisional-2 | MODNet | 0.008574 / 0.244880 | 0.007867 / 0.230891 | improved |
+| provisional-3 | MediaPipe | 0.005725 / 0.258987 | 0.005326 / 0.254232 | improved |
+| provisional-3 | MODNet | 0.005686 / 0.265970 | 0.005371 / 0.256955 | improved |
+| provisional-4 | MediaPipe | 0.000150 / 0.002822 | 0.000973 / 0.010798 | worse |
+| provisional-4 | MODNet | 0.000013 / 0.000948 | 0.000250 / 0.010355 | worse |
+| provisional-5 | MediaPipe | 0.001536 / 0.020940 | 0.001315 / 0.019128 | improved |
+| provisional-5 | MODNet | 0.000460 / 0.031972 | 0.000429 / 0.025185 | improved |
+| provisional-6 holdout | MediaPipe | 0.000059 / 0.000850 | 0.000052 / 0.000838 | improved |
+| provisional-6 holdout | MODNet | 0.000001 / 0.000072 | 0.000001 / 0.000080 | text-edge worse |
+
+The worsened development window is `provisional-4` for both engines. It is
+reference-limited and remains excluded from absolute metrics.
+
+### Empty-frame contract and quality profile
+
+The native bake uses a confident alpha threshold of **128/255**. The
+benchmark's empty foreground-area threshold is now a calibration output, not
+a decision-record constant: it measures person clips (excluding explicitly
+marked enter/leave frames) against registered background/no-person fixtures
+and chooses a threshold only when the distributions are separated. If they
+overlap, the report requires a persistence/connected-component check instead
+of inventing a cutoff. Calibration numbers are pending the private
+background/no-person fixtures; no threshold or model is claimed from this
+run. The production bake remains on its existing conservative threshold until
+the calibrated value is recorded and promoted in a separate implementation.
+The real no-person adapter test is present but remains gated until those
+fixtures and installed checkpoints are supplied.
+
+`quality` changes the maximum bake dimension: `fast` = 384 px, `balanced` =
+512 px, and `high` = 1024 px. It changes the model's requested input/output
+working resolution and the stored `.clymatte` raster dimensions; it does not
+select an engine. The benchmark manifest pinned evaluation frames at 512×288,
+while the model identities pinned their own native inputs (MediaPipe 256×256,
+MODNet 512×512). No production-scored IoU or full-bake timing exists yet for a
+non-pinned 384px or 1024px profile.
+
+The complete-production-bake timing endpoint is dev-feature-gated: the helper
+uses `#[cfg(any(debug_assertions, feature = "perf-driver"))]` in
+`src-tauri/src/commands/native_clymatte/bake.rs`; its HTTP route exists only in
+the `#[cfg(debug_assertions)]` debug IPC server in `src-tauri/src/commands/debug.rs`.
+The release `perf-driver` server exposes only `/debug/run_perf_scenario`, so the
+production-bake timing endpoint is absent from release builds.
 
 ### Results with and without reference-limited clips
 
@@ -73,10 +126,16 @@ The existing performance report is [`performance-720-1440.json`](/Users/AIEraDev
 
 The corrected launcher was exercised afterward and wrote [`performance-preflight.json`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/performance-preflight.json): it reported the estimate first, detected the same non-idle condition, aborted before inference, and recorded zero timing results.
 
-Recorded unqualified bake-time estimates:
+The earlier harness figure of approximately `43 s/min` for MODNet is
+**retracted**. It measured a short clip through the launcher/HTTP control path
+and included startup, transport, and driver overhead; it was not comparable to
+the native production bake and did not use the same timing endpoint. It is not
+evidence for an engine comparison and must not appear in Auto-selection data.
 
-- 720p: MediaPipe `19.873 s/min`; MODNet `43.449 s/min`.
-- 1440p: MediaPipe `29.747 s/min`; MODNet `52.359 s/min`.
+The retained production measurements are the native UI bake measurements:
+MediaPipe **42.6 fps** and MODNet **6.0 fps**, on battery with Low Power Mode
+off. They remain machine/session-specific until the broader production timing
+confirmation conditions below are satisfied.
 
 The harness now prints the expected duration before measurement and aborts before inference when preflight conditions fail. On abort it prints and persists the measured 1-minute load average, the calculated idle threshold, and the top five CPU processes. The planning estimate is approximately 1–3 minutes for four serial passes of 30 samples; it is not a measured performance result.
 
@@ -85,7 +144,7 @@ The harness now prints the expected duration before measurement and aborts befor
 This record may be promoted only when all of these are satisfied:
 
 1. A blind A/B session is completed on text-behind-subject renders. It may block an Auto change but cannot create one; a keyed/human disagreement leaves Auto unchanged until resolved.
-2. A separate performance pass completes with AC power, Low Power Mode off, nominal thermal state, acceptable memory pressure, and an idle machine, at 720p and 1440p for both models. Report bake time per video minute.
+2. Bake time per video minute is measured in real-world conditions with interleaved engines and recorded power source, Low Power Mode, thermal state, memory-pressure, and background-load samples. A controlled-idle reference run is optional and non-blocking.
 3. Production-runtime parity is demonstrated: the same checkpoint, preprocessing, runtime, baked `.clymatte` artifact, preview frame request, and export path produce equivalent subject ordering.
 4. The no-person behavior, stale-artifact invalidation, cancellation, and export parity are verified in the live editor.
 

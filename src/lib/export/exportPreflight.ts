@@ -14,6 +14,7 @@ import { getTextEffectCache } from "@/features/text-effects/cache/persistentCach
 import { isKnownFont } from "@/core/fonts/fontRegistry";
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
+import { subjectMatteNeededRange } from "@/features/body-effects/bake/matteArtifact";
 
 export interface MissingTextEffect {
   clipId: string;
@@ -33,11 +34,23 @@ export interface MissingAudioAsset {
   assetId: string;
 }
 
+export interface MissingSubjectMatte {
+  clipId: string;
+  clipName: string;
+  sourceClipId: string;
+  reason: "missing-artifact" | "range-not-covered" | "source-unavailable";
+  neededStartUs?: number;
+  neededEndUs?: number;
+  bakedStartUs?: number;
+  bakedEndUs?: number;
+}
+
 export interface ExportPreflightResult {
   ready: boolean;
   missingEffects: MissingTextEffect[];
   missingImageAssets: MissingImageAsset[];
   missingAudioAssets: MissingAudioAsset[];
+  missingSubjectMattes: MissingSubjectMatte[];
   missingFonts: string[];
 }
 
@@ -45,11 +58,13 @@ export class ExportBlockedError extends Error {
   public readonly missingEffects: MissingTextEffect[];
   public readonly missingImageAssets: MissingImageAsset[];
   public readonly missingAudioAssets: MissingAudioAsset[];
+  public readonly missingSubjectMattes: MissingSubjectMatte[];
 
   constructor(
     missingEffects: MissingTextEffect[],
     missingImageAssets: MissingImageAsset[] = [],
     missingAudioAssets: MissingAudioAsset[] = [],
+    missingSubjectMattes: MissingSubjectMatte[] = [],
   ) {
     const sections: string[] = [];
     if (missingEffects.length > 0) {
@@ -73,6 +88,13 @@ export class ExportBlockedError extends Error {
           .join(", ")}`,
       );
     }
+    if (missingSubjectMattes.length > 0) {
+      sections.push(
+        `subject mattes: ${missingSubjectMattes
+          .map((matte) => `"${matte.clipName || matte.clipId}" (${matte.reason})`)
+          .join(", ")}`,
+      );
+    }
     const missingMedia = missingImageAssets.length > 0 || missingAudioAssets.length > 0;
     const guidance =
       missingMedia
@@ -83,6 +105,7 @@ export class ExportBlockedError extends Error {
     this.missingEffects = missingEffects;
     this.missingImageAssets = missingImageAssets;
     this.missingAudioAssets = missingAudioAssets;
+    this.missingSubjectMattes = missingSubjectMattes;
   }
 }
 
@@ -100,6 +123,7 @@ export async function verifyExportDependencies(
   const flattenedClips = expandCompoundClips(clips);
   const missingImageAssets: MissingImageAsset[] = [];
   const missingAudioAssets: MissingAudioAsset[] = [];
+  const missingSubjectMattes: MissingSubjectMatte[] = [];
   if (options.assets) {
     const assetIds = new Set(options.assets.map((asset) => asset.id));
     const checkedImageIds = new Set<string>();
@@ -146,6 +170,72 @@ export async function verifyExportDependencies(
     (clip): clip is Clip & { styleId?: string; text?: string; fontFamily?: string; templateSnapshot?: any } =>
       clip.kind === "text" || (clip as any).layerType === "text" || clip.kind === "text-template"
   );
+
+  const subjectTextClips = textClips.filter((clip) => Boolean((clip as any).behindSubject));
+  const subjectGroups = new Map<string, Array<Clip & { startTime: number; duration: number }>>();
+  for (const clip of subjectTextClips) {
+    const sourceClipId = String((clip as any).subjectMatteSourceClipId ?? "");
+    if (!sourceClipId) {
+      missingSubjectMattes.push({
+        clipId: clip.id,
+        clipName: (clip as any).name || (clip as any).text || clip.id,
+        sourceClipId: "",
+        reason: "source-unavailable",
+      });
+      continue;
+    }
+    const group = subjectGroups.get(sourceClipId) ?? [];
+    group.push(clip as Clip & { startTime: number; duration: number });
+    subjectGroups.set(sourceClipId, group);
+  }
+  for (const [sourceClipId, consumers] of subjectGroups) {
+    const sourceClip = flattenedClips.find((clip) => clip.id === sourceClipId);
+    if (!sourceClip) {
+      for (const consumer of consumers) {
+        missingSubjectMattes.push({
+          clipId: consumer.id,
+          clipName: (consumer as any).name || (consumer as any).text || consumer.id,
+          sourceClipId,
+          reason: "source-unavailable",
+        });
+      }
+      continue;
+    }
+    const needed = subjectMatteNeededRange(
+      sourceClip as Parameters<typeof subjectMatteNeededRange>[0],
+      consumers.map((consumer) => ({
+        startTime: consumer.startTime,
+        duration: consumer.duration,
+      })),
+      0,
+    );
+    for (const consumer of consumers) {
+      const artifact = (consumer as any).subjectMatteArtifact as
+        | { status?: string; startUs?: number; endUs?: number }
+        | undefined;
+      const base = {
+        clipId: consumer.id,
+        clipName: (consumer as any).name || (consumer as any).text || consumer.id,
+        sourceClipId,
+        neededStartUs: needed.startUs,
+        neededEndUs: needed.endUs,
+      };
+      if (!artifact || !["ready", "legacy"].includes(artifact.status ?? "") ||
+          !Number.isFinite(artifact.startUs) || !Number.isFinite(artifact.endUs)) {
+        missingSubjectMattes.push({ ...base, reason: "missing-artifact" });
+      } else {
+        const bakedStartUs = artifact.startUs as number;
+        const bakedEndUs = artifact.endUs as number;
+        if (bakedStartUs <= needed.startUs && bakedEndUs >= needed.endUs) continue;
+        missingSubjectMattes.push({
+          ...base,
+          reason: "range-not-covered",
+          bakedStartUs,
+          bakedEndUs,
+        });
+      }
+    }
+  }
 
   const missingEffects: MissingTextEffect[] = [];
   const missingFonts: string[] = [];
@@ -248,10 +338,12 @@ export async function verifyExportDependencies(
       missingEffects.length === 0 &&
       missingImageAssets.length === 0 &&
       missingAudioAssets.length === 0 &&
+      missingSubjectMattes.length === 0 &&
       missingFonts.length === 0,
     missingEffects,
     missingImageAssets,
     missingAudioAssets,
+    missingSubjectMattes,
     missingFonts,
   };
 }

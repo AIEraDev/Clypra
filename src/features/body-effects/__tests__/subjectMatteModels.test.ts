@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  estimateSubjectMatteBakeSeconds,
+  selectFlaggedAutoSubjectMatteEngine,
   selectSubjectMatteEngine,
   SUBJECT_MATTE_MODELS,
 } from "../bake/subjectMatteModels";
@@ -23,6 +25,16 @@ describe("subject matte model registry", () => {
     expect(
       selectSubjectMatteEngine("rvm", { mediapipe: true, modnet: true, rvm: true }),
     ).toBe("modnet");
+  });
+
+  it("does not rewrite an explicit MediaPipe choice into Auto or another engine", () => {
+    expect(
+      selectSubjectMatteEngine("mediapipe", { mediapipe: true, modnet: true }, {
+        benchmarks: [
+          { model: "modnet", temporalStabilityScore: 1, edgeQualityScore: 1, latencyP95Ms: 1 },
+        ],
+      }),
+    ).toBe("mediapipe");
   });
 
   it("prefers the benchmark winner for Auto while preserving the installed check", () => {
@@ -100,5 +112,30 @@ describe("subject matte model registry", () => {
         },
       ),
     ).toBe("modnet");
+  });
+
+  it("uses MODNet first for flagged Auto and falls back only when the measured estimate exceeds 5x", () => {
+    expect(estimateSubjectMatteBakeSeconds(10, { latencyP95Ms: 100 })).toBe(30);
+    expect(selectFlaggedAutoSubjectMatteEngine({
+      modnetAvailable: true,
+      neededDurationSeconds: 10,
+      modnetBenchmark: { latencyP95Ms: 100 },
+    })).toBe("modnet");
+    expect(selectFlaggedAutoSubjectMatteEngine({
+      modnetAvailable: true,
+      neededDurationSeconds: 10,
+      modnetBenchmark: { latencyP95Ms: 200 },
+    })).toBe("mediapipe");
+    expect(selectFlaggedAutoSubjectMatteEngine({
+      modnetAvailable: false,
+      neededDurationSeconds: 10,
+    })).toBe("mediapipe");
+  });
+
+  it("maps Fast and Balanced to 320 and Best to 512 in the artifact quality contract", async () => {
+    const { matteMaxDimensionForQuality } = await import("../bake/matteArtifact");
+    expect(matteMaxDimensionForQuality("fast")).toBe(320);
+    expect(matteMaxDimensionForQuality("balanced")).toBe(320);
+    expect(matteMaxDimensionForQuality("high")).toBe(512);
   });
 });

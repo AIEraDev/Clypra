@@ -24,6 +24,49 @@ describe("Export Preflight Dependency Verification (§1.2 Architecture Contract)
     const result = await verifyExportDependencies(clips, { isOnline: false });
     expect(result.ready).toBe(true);
     expect(result.missingEffects).toHaveLength(0);
+    expect(result.missingSubjectMattes).toHaveLength(0);
+  });
+
+  it("blocks a partially baked text-behind-subject range before export", async () => {
+    const result = await verifyExportDependencies([
+      {
+        id: "video-1",
+        kind: "video",
+        startTime: 0,
+        duration: 10,
+        trimIn: 0,
+        trimOut: 10,
+      } as any,
+      {
+        id: "text-1",
+        kind: "text",
+        text: "Behind",
+        startTime: 2,
+        duration: 3,
+        trimIn: 0,
+        trimOut: 3,
+        behindSubject: true,
+        subjectMatteSourceClipId: "video-1",
+        subjectMatteArtifact: {
+          status: "ready",
+          startUs: 0,
+          endUs: 2_000_000,
+        },
+      } as any,
+    ], { isOnline: true });
+
+    expect(result.ready).toBe(false);
+    expect(result.missingSubjectMattes).toEqual([
+      expect.objectContaining({
+        clipId: "text-1",
+        sourceClipId: "video-1",
+        reason: "range-not-covered",
+        neededStartUs: 2_000_000,
+        neededEndUs: 5_000_000,
+        bakedStartUs: 0,
+        bakedEndUs: 2_000_000,
+      }),
+    ]);
   });
 
   it("permits export when online even if effect is not yet cached locally", async () => {

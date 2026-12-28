@@ -2,14 +2,13 @@
 
 First off, thank you for considering contributing to Clypra! It's people like you that make Clypra a great tool for creators worldwide.
 
-## Open Core Model
+## Free and open-source product promise
 
-Clypra uses an **Open Core** model:
-
-- **Open Source (MIT License)**: The core editor, effects engine, and all UI components are free and open source forever
-- **Commercial**: AI-powered features (auto-captions, natural language editing, smart reframe) are proprietary and accessed via API
-
-This document covers contributions to the **open source** components. All contributions to the open source core are welcome!
+Clypra is intended to remain completely free and open source across desktop and
+mobile. Contributions must not introduce subscriptions, mandatory payments,
+watermarks, paid export restrictions, premium-only editing tools, or account
+requirements for core editing. Optional external services must degrade clearly
+without making local editing or export depend on payment or an entitlement.
 
 ## Code of Conduct
 
@@ -69,15 +68,12 @@ as a release gate, not as optional prose.
 Read the [Architecture-First Delivery ADR](docs/architecture-first-delivery-adr.md)
 before changing a cross-runtime contract or introducing a migration layer.
 
-## Benefits for Contributors
+## Contributor recognition
 
-Active contributors (3+ merged PRs in the last 12 months) receive:
-
-- **Free Pro Tier Access** ($10/month value) - unlimited AI features
-- **Recognition** in CONTRIBUTORS.md and on clypra.com
-- **Direct communication** with core maintainers via private Discord channel
-- **Early access** to new features and beta releases
-- **Speaking opportunities** at community calls and virtual meetups
+Contributors may receive recognition in project credits, maintainer feedback,
+community invitations, and early access to development builds when available.
+Contributions never unlock a paid tier or editing/export privilege because
+Clypra has no paid editing tier.
 
 ## Development Setup
 

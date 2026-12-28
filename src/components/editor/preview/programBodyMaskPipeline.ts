@@ -11,7 +11,11 @@ import {
 } from "@/features/body-effects/segmentation/maskLookahead";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 import { readClymatteFrame } from "@/features/body-effects/bake/clymatteClient";
-import { resolveSubjectMattePreviewSource } from "@/core/render/subjectMatteLayering";
+import {
+  isUsableSubjectMatteStatus,
+  resolveSubjectMattePreviewSource,
+} from "@/core/render/subjectMatteLayering";
+import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import {
   isTauriRuntime,
@@ -52,7 +56,7 @@ function bakedMatteParameters(effect: {
   if (
     !artifact ||
     typeof artifact !== "object" ||
-    (artifact as { status?: unknown }).status !== "ready" ||
+    !isUsableSubjectMatteStatus((artifact as { status?: unknown }).status) ||
     typeof (artifact as { clipHash?: unknown }).clipHash !== "string" ||
     typeof clipId !== "string" ||
     clipId.length === 0
@@ -108,6 +112,21 @@ async function readAuthoritativeMatte(
     return { hasBakedArtifact: false, mask: null, requiresBakedMatte: artifactOnly };
   }
   if (isStale?.()) return { hasBakedArtifact: true, mask: null, requiresBakedMatte: artifactOnly, stale: true };
+  const artifact = effect.parameters?.matteArtifact as { startUs?: number; endUs?: number } | undefined;
+  if (
+    typeof artifact?.startUs === "number" &&
+    typeof artifact?.endUs === "number" &&
+    !isSubjectMatteTimeCovered(artifact as { startUs: number; endUs: number }, time)
+  ) {
+    dlog("preview", "clymatte:not-baked-here", {
+      clipId: baked.clipId,
+      matteGeneration: baked.clipHash,
+      time,
+      bakedStartUs: artifact.startUs,
+      bakedEndUs: artifact.endUs,
+    });
+    return { hasBakedArtifact: false, mask: null, requiresBakedMatte: artifactOnly };
+  }
   try {
     const frame = await readClymatteFrame(
       baked.clipId,

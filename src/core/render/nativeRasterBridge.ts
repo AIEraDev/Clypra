@@ -66,6 +66,7 @@ import {
   getClymatteInvalidationVersion,
   readClymatteFrame,
 } from "@/features/body-effects/bake/clymatteClient";
+import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
 
 type UploadableNativeRaster = NativeRasterLayerSnapshot & {
   /**
@@ -541,7 +542,8 @@ export class NativeRasterBridge {
       if (
         !artifact ||
         typeof artifact !== "object" ||
-        (artifact as { status?: unknown }).status !== "ready" ||
+        (artifact as { status?: unknown }).status !== "ready" &&
+        (artifact as { status?: unknown }).status !== "legacy" ||
         typeof (artifact as { clipHash?: unknown }).clipHash !== "string" ||
         typeof clipId !== "string" ||
         clipId.length === 0
@@ -551,6 +553,23 @@ export class NativeRasterBridge {
 
       const clipHash = (artifact as { clipHash: string }).clipHash;
       const timestampUs = Math.max(0, Math.round(layer.sourceTime * 1_000_000));
+      if (
+        typeof (artifact as { startUs?: unknown }).startUs === "number" &&
+        typeof (artifact as { endUs?: unknown }).endUs === "number" &&
+        !isSubjectMatteTimeCovered(
+          artifact as { startUs: number; endUs: number },
+          layer.sourceTime,
+        )
+      ) {
+        dlog("export", "clymatte:not-baked-here", {
+          clipId,
+          layerId: layer.layerId,
+          requestedTimestampUs: timestampUs,
+          bakedStartUs: (artifact as { startUs: number }).startUs,
+          bakedEndUs: (artifact as { endUs: number }).endUs,
+        });
+        continue;
+      }
       const defaultMaskId = `${layer.layerId}_${effect.effectId}`;
       const assetId = `${defaultMaskId}:matte:${clipHash}:${timestampUs}`;
       const nonBlocking =

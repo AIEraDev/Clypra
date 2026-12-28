@@ -88,6 +88,41 @@ export interface SubjectMatteModelAvailability {
 
 export type SubjectMatteSelectionMode = "interactive" | "export";
 
+/** Flagged Auto guard: do not make a background bake longer than 5x real time. */
+export const SUBJECT_MATTE_AUTO_MAX_REALTIME_FACTOR = 5;
+
+export function estimateSubjectMatteBakeSeconds(
+  durationSeconds: number,
+  benchmark: Pick<SubjectMatteBenchmarkResult, "latencyP95Ms"> | undefined,
+  assumedFps = 30,
+): number | null {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+  if (!benchmark || !Number.isFinite(benchmark.latencyP95Ms) || benchmark.latencyP95Ms <= 0) return null;
+  if (!Number.isFinite(assumedFps) || assumedFps <= 0) return null;
+  return durationSeconds * assumedFps * benchmark.latencyP95Ms / 1000;
+}
+
+export function selectFlaggedAutoSubjectMatteEngine(options: {
+  modnetAvailable: boolean;
+  neededDurationSeconds: number;
+  modnetBenchmark?: Pick<SubjectMatteBenchmarkResult, "latencyP95Ms">;
+  assumedFps?: number;
+}): RunnableSubjectMatteModel {
+  if (!options.modnetAvailable) return "mediapipe";
+  const estimate = estimateSubjectMatteBakeSeconds(
+    options.neededDurationSeconds,
+    options.modnetBenchmark,
+    options.assumedFps,
+  );
+  if (
+    estimate !== null &&
+    estimate > options.neededDurationSeconds * SUBJECT_MATTE_AUTO_MAX_REALTIME_FACTOR
+  ) {
+    return "mediapipe";
+  }
+  return "modnet";
+}
+
 const SUPPORTED_MODEL_ORDER: readonly RunnableSubjectMatteModel[] = [
   "modnet",
   "mediapipe",

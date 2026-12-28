@@ -18,7 +18,7 @@ interface UpdateModalProps {
 /**
  * Full-screen bottom-sheet modal for Clypra release announcements.
  * Covers the entire app viewport and slides in from the bottom in 1 second.
- * Provides an immersive, premium experience when a new version is available.
+ * Provides an immersive update experience when a new version is available.
  */
 export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
   const { t } = useI18n();

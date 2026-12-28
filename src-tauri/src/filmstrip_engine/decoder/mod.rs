@@ -16,6 +16,37 @@ use std::os::raw::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SequentialDecodeFailure {
+    pub kind: &'static str,
+    pub subkind: &'static str,
+    pub status_code: Option<i32>,
+    pub stage: &'static str,
+    pub pts: Option<i64>,
+    pub decoder: &'static str,
+}
+
+fn classify_sequential_error(error: &str) -> &'static str {
+    if error.contains("HW frame transfer") {
+        "hardware_transfer"
+    } else if error.contains("invalid dimensions") || error.contains("pixel format") {
+        "invalid_frame"
+    } else if error.contains("scale") || error.contains("RGBA") {
+        "pixel_conversion"
+    } else {
+        "decode_error"
+    }
+}
+
+fn parse_status_code(error: &str) -> Option<i32> {
+    let marker = "ret=";
+    let start = error.find(marker)? + marker.len();
+    let value = error[start..]
+        .split(|character: char| !character.is_ascii_digit() && character != '-')
+        .next()?;
+    value.parse().ok()
+}
+
 pub mod geometry;
 pub mod metadata;
 pub mod pixel_ops;
@@ -628,6 +659,25 @@ impl DecoderState {
     }
 }
 
+/// The legacy RGBA bake path may receive a decoded PTS a fraction of a frame
+/// ahead of the requested timestamp. Treat that bounded backward delta as
+/// sequential rather than seeking back to a keyframe. Larger backward jumps
+/// still seek so paused scrubbing and explicit timeline seeks remain exact.
+pub(crate) fn should_seek_scaled_frame(
+    current_pts: i64,
+    target_pts: i64,
+    pts_tolerance: i64,
+    sequential_window: i64,
+) -> bool {
+    if current_pts < 0 {
+        return true;
+    }
+    if target_pts <= current_pts {
+        return current_pts.saturating_sub(target_pts) > pts_tolerance;
+    }
+    target_pts.saturating_sub(current_pts) > sequential_window
+}
+
 #[cfg(target_os = "macos")]
 struct CachedMetalFrame {
     pts: i64,
@@ -703,6 +753,20 @@ pub struct VideoDecoder {
     /// Accumulated microsecond duration spent demuxing packets from container I/O during the last decode request.
     last_demux_us: u32,
     last_decode_activity: DecodeActivity,
+    /// Reason the most recent scaled decode request sought, if it sought.
+    /// This is bake diagnostics only; it does not alter decode semantics.
+    last_scaled_seek_reason: &'static str,
+    /// Forward-only reader state owned by background matte bakes.
+    sequential_reader_active: bool,
+    sequential_reader_started: bool,
+    sequential_reader_needs_rewind: bool,
+    sequential_reader_cursor_pts: i64,
+    sequential_reader_initial_seek: bool,
+    /// Frames returned after the first frame from a packet must be retained;
+    /// FFmpeg can emit multiple presentation frames for one packet.
+    sequential_pending_frames: VecDeque<ffmpeg::frame::Video>,
+    sequential_failure: Option<SequentialDecodeFailure>,
+    backward_seek_samples: Vec<(i64, i64, i64)>,
     transfer_site: crate::engine::benchmark::types::HwframeTransferSite,
     /// Debug-only A/B switch. The default preserves the safe dirty recovery;
     /// disabling it is intentionally observable in the session header.
@@ -751,6 +815,250 @@ impl VideoDecoder {
 
     pub fn last_demux_us(&self) -> u32 {
         self.last_demux_us
+    }
+
+    pub fn last_scaled_seek_reason(&self) -> &'static str {
+        self.last_scaled_seek_reason
+    }
+
+    /// Start the isolated bake reader. This performs one cold-start seek and
+    /// then consumes presentation frames through `next_frame`.
+    pub fn begin_sequential_reader(&mut self, timestamp_secs: f64) -> Result<(), String> {
+        let ts = self.clamp_timestamp(timestamp_secs);
+        let target_pts = (ts * self.time_base.1 as f64 / self.time_base.0 as f64) as i64;
+        let did_seek = target_pts > 0 || self.sequential_reader_needs_rewind;
+        if did_seek {
+            unsafe {
+                let ret = ffmpeg::ffi::av_seek_frame(
+                    self.input_ctx.as_mut_ptr(),
+                    self.stream_index as i32,
+                    target_pts,
+                    ffmpeg::ffi::AVSEEK_FLAG_BACKWARD,
+                );
+                if ret < 0 {
+                    return Err(format!("Sequential reader seek failed at {ts}s"));
+                }
+            }
+        }
+        self.decoder.flush();
+        self.state.current_pts = -1;
+        self.state.gop_start_pts = target_pts;
+        self.sequential_reader_active = true;
+        self.sequential_reader_started = true;
+        self.sequential_reader_needs_rewind = false;
+        self.sequential_reader_cursor_pts = -1;
+        self.sequential_reader_initial_seek = did_seek;
+        self.sequential_pending_frames.clear();
+        self.sequential_failure = None;
+        self.last_decode_activity = DecodeActivity {
+            seek_count: u32::from(did_seek),
+            served_from: ServedFrom::DecodedInRequest,
+            ..DecodeActivity::default()
+        };
+        self.last_scaled_seek_reason = if did_seek {
+            "cold_start_or_dirty"
+        } else {
+            "none"
+        };
+        Ok(())
+    }
+
+    /// Resume after an explicit interruption. This is the only post-start
+    /// operation that may seek in the forward-only bake path.
+    pub fn resume_sequential_reader(&mut self) -> Result<(), String> {
+        let timestamp_secs = if self.sequential_reader_cursor_pts >= 0 {
+            self.sequential_reader_cursor_pts as f64 * self.time_base.0 as f64
+                / self.time_base.1 as f64
+        } else {
+            0.0
+        };
+        self.begin_sequential_reader(timestamp_secs)
+    }
+
+    /// Return the next presentation frame without a timestamp lookup.
+    pub fn next_frame(
+        &mut self,
+        out_width: u32,
+        out_height: u32,
+    ) -> Result<Option<(Vec<u8>, u32, u32)>, String> {
+        if !self.sequential_reader_active || !self.sequential_reader_started {
+            self.begin_sequential_reader(0.0)?;
+        }
+
+        let mut selected = self.sequential_pending_frames.pop_front();
+        if selected.is_none() {
+            let decoder_backend = self.decoder_backend_name();
+            'packet_loop: for (stream, packet) in self.input_ctx.packets() {
+                if stream.index() != self.stream_index {
+                    continue;
+                }
+                if let Err(error) = self.decoder.send_packet(&packet) {
+                    let status_code = i32::from(error);
+                    self.sequential_failure = Some(SequentialDecodeFailure {
+                        kind: "decoder",
+                        subkind: "send_packet",
+                        status_code: Some(status_code),
+                        stage: "decode",
+                        pts: Some(self.sequential_reader_cursor_pts),
+                        decoder: decoder_backend,
+                    });
+                    continue;
+                }
+                let mut frame = ffmpeg::frame::Video::empty();
+                while self.decoder.receive_frame(&mut frame).is_ok() {
+                    // Preserve every frame returned by this packet. Dropping
+                    // frames here makes a sequential reader reach EOF early.
+                    if selected.is_none() {
+                        selected = Some(frame.clone());
+                    } else {
+                        self.sequential_pending_frames.push_back(frame.clone());
+                    }
+                    frame = ffmpeg::frame::Video::empty();
+                }
+                if selected.is_some() {
+                    break 'packet_loop;
+                }
+            }
+
+            // Encoders with B-frames can hold the final presentation frames
+            // until EOF is signalled. Drain that delayed output before
+            // declaring the sequential reader exhausted.
+            if selected.is_none() && self.decoder.send_eof().is_ok() {
+                let mut frame = ffmpeg::frame::Video::empty();
+                while self.decoder.receive_frame(&mut frame).is_ok() {
+                    if selected.is_none() {
+                        selected = Some(frame.clone());
+                    } else {
+                        self.sequential_pending_frames.push_back(frame.clone());
+                    }
+                    frame = ffmpeg::frame::Video::empty();
+                }
+            }
+        }
+
+        if let Some(frame) = selected.as_ref() {
+            let was_cold = self.sequential_reader_cursor_pts < 0;
+            let counted_seek = was_cold && self.sequential_reader_initial_seek;
+            let pts = frame.pts().unwrap_or(self.sequential_reader_cursor_pts.max(0));
+            self.sequential_reader_cursor_pts = pts;
+            self.sequential_reader_initial_seek = false;
+            self.state.current_pts = pts;
+            self.last_decode_activity = DecodeActivity {
+                seek_count: u32::from(counted_seek),
+                frames_decoded: 1,
+                served_from: ServedFrom::DecodedInRequest,
+                ..DecodeActivity::default()
+            };
+        }
+
+        let Some(frame) = selected else {
+            self.sequential_reader_active = false;
+            self.sequential_reader_needs_rewind = true;
+            if self.sequential_failure.is_none() {
+                self.sequential_failure = Some(SequentialDecodeFailure {
+                    kind: "decoder",
+                    subkind: "eof_before_frame",
+                    status_code: Some(ffmpeg::ffi::AVERROR_EOF),
+                    stage: "decode",
+                    pts: Some(self.sequential_reader_cursor_pts),
+                    decoder: self.decoder_backend_name(),
+                });
+            }
+            return Ok(None);
+        };
+        let cpu_frame = match self.to_cpu_frame(frame) {
+            Ok(frame) => frame,
+            Err(error) => {
+                self.sequential_failure = Some(SequentialDecodeFailure {
+                    kind: "decoder",
+                    subkind: classify_sequential_error(&error),
+                    status_code: parse_status_code(&error),
+                    stage: if error.contains("transfer") {
+                        "readback"
+                    } else {
+                        "convert"
+                    },
+                    pts: Some(self.sequential_reader_cursor_pts),
+                    decoder: self.decoder_backend_name(),
+                });
+                return Err(error);
+            }
+        };
+        let (display_w, display_h) = self.display_dimensions();
+        let (target_w, target_h) = if out_width > 0 && out_height > 0
+            && (display_w > out_width || display_h > out_height)
+        {
+            let scale = (out_width as f64 / display_w as f64)
+                .min(out_height as f64 / display_h as f64);
+            let w = (((display_w as f64 * scale).round() as u32).max(1) + 1) & !1;
+            let h = (((display_h as f64 * scale).round() as u32).max(1) + 1) & !1;
+            (w, h)
+        } else {
+            (display_w, display_h)
+        };
+        let (scale_w, scale_h) = if self.rotation == 90 || self.rotation == 270 {
+            (target_h, target_w)
+        } else {
+            (target_w, target_h)
+        };
+        let scaled = self.scale_to_rgba_explicit(&cpu_frame, scale_w, scale_h)?;
+        let rgba = if self.rotation != 0 {
+            Self::rotate_rgba(&scaled, scale_w, scale_h, self.rotation)
+        } else {
+            scaled
+        };
+        Ok(Some((rgba, target_w, target_h)))
+    }
+
+    /// Consume forward frames until the first presentation frame at or after
+    /// the requested time. This preserves source cadence without reopening a
+    /// timestamp lookup or seeking between adjacent requests.
+    pub fn next_frame_at_or_after(
+        &mut self,
+        timestamp_secs: f64,
+        out_width: u32,
+        out_height: u32,
+    ) -> Result<Option<(Vec<u8>, u32, u32)>, String> {
+        let target_pts = (self.clamp_timestamp(timestamp_secs) * self.time_base.1 as f64
+            / self.time_base.0 as f64) as i64;
+        let mut decoded_count = 0u32;
+        loop {
+            let frame = self.next_frame(out_width, out_height)?;
+            if frame.is_some() {
+                decoded_count = decoded_count.saturating_add(1);
+            }
+            if frame.is_none() || self.sequential_reader_cursor_pts >= target_pts {
+                self.last_decode_activity.frames_decoded = decoded_count;
+                return Ok(frame);
+            }
+        }
+    }
+
+    pub fn backward_seek_samples(&self) -> Vec<(i64, i64, i64)> {
+        self.backward_seek_samples.clone()
+    }
+
+    pub fn take_sequential_failure(&mut self) -> Option<SequentialDecodeFailure> {
+        self.sequential_failure.take()
+    }
+
+    pub fn reset_sequential_reader_for_legacy_fallback(&mut self) {
+        self.sequential_reader_active = false;
+        self.sequential_reader_started = false;
+        self.sequential_reader_needs_rewind = true;
+        self.sequential_pending_frames.clear();
+        self.sequential_reader_cursor_pts = -1;
+        self.sequential_reader_initial_seek = false;
+        self.decoder.flush();
+        self.state.mark_dirty();
+    }
+
+    pub fn decoder_backend_name(&self) -> &'static str {
+        if self.stream_metadata.is_hardware_accelerated {
+            self.hw_device_type().unwrap_or("hardware")
+        } else {
+            "software"
+        }
     }
 
     pub fn last_decode_activity(
@@ -1054,6 +1362,15 @@ impl VideoDecoder {
             last_dxgi_frame: None,
             last_demux_us: 0,
             last_decode_activity: DecodeActivity::default(),
+            last_scaled_seek_reason: "none",
+            sequential_reader_active: false,
+            sequential_reader_started: false,
+            sequential_reader_needs_rewind: false,
+            sequential_reader_cursor_pts: -1,
+            sequential_reader_initial_seek: false,
+            sequential_pending_frames: VecDeque::new(),
+            sequential_failure: None,
+            backward_seek_samples: Vec::with_capacity(10),
             // A decoder request without an explicit playback/lookahead label
             // is a user-driven seek by default. Keeping a concrete site here
             // prevents hardware downloads from disappearing into an unknown
@@ -2051,7 +2368,7 @@ impl VideoDecoder {
         out_width: u32,
         out_height: u32,
     ) -> Result<DecodedVideoFrame, String> {
-        let _start = std::time::Instant::now();
+        let decode_started = std::time::Instant::now();
 
         // Clamp to video bounds
         let ts = self.clamp_timestamp(timestamp_secs);
@@ -2066,22 +2383,49 @@ impl VideoDecoder {
         self.state.update_sequential(target_pts);
 
         // Decide: seek or decode forward?
-        let needs_seek = if self.state.current_pts < 0 {
-            // First frame - always seek
-            true
-        } else if target_pts <= self.state.current_pts {
-            // Backward or identical request - must seek
-            true
-        } else if self.state.can_decode_forward(target_pts, sequential_window) {
-            // Forward within window - decode without seeking
-            false
+        let frame_duration_pts = (self.time_base.1 as f64 / self.time_base.0 as f64
+            / self.stream_metadata.nominal_frame_rate_num.max(1) as f64
+            * self.stream_metadata.nominal_frame_rate_den.max(1) as f64)
+            .round()
+            .max(1.0) as i64;
+        // Output bakes may sample a 25 fps source on a 30 fps timeline. In
+        // that case the decoded source frame can legitimately be almost one
+        // source-frame ahead of the requested output timestamp. A 2/3-frame
+        // tolerance caused periodic backward re-seeks at that cadence. Keep
+        // the full source-frame tolerance so repeated output frames reuse the
+        // current decoded frame; larger jumps still seek below.
+        let pts_tolerance = frame_duration_pts.max(1);
+        self.last_scaled_seek_reason = if self.state.current_pts < 0 {
+            "cold_start_or_dirty"
+        } else if target_pts <= self.state.current_pts
+            && self.state.current_pts.saturating_sub(target_pts) > pts_tolerance
+        {
+            "backward_tolerance_exceeded"
+        } else if target_pts > self.state.current_pts
+            && target_pts.saturating_sub(self.state.current_pts) > sequential_window
+        {
+            "forward_window_exceeded"
         } else {
-            // Too far forward - seek
-            true
+            "none"
         };
+        if self.last_scaled_seek_reason == "backward_tolerance_exceeded"
+            && self.backward_seek_samples.len() < 10
+        {
+            self.backward_seek_samples.push((
+                target_pts,
+                self.state.current_pts,
+                self.state.current_pts.saturating_sub(target_pts),
+            ));
+        }
+        let needs_seek = should_seek_scaled_frame(
+            self.state.current_pts,
+            target_pts,
+            pts_tolerance,
+            sequential_window,
+        );
 
-        let mut _seek_time = std::time::Duration::ZERO;
-        let mut _packets_decoded = 0u32;
+        let mut seek_time_us = 0u32;
+        let mut frames_decoded = 0u32;
 
         if needs_seek {
             let seek_start = std::time::Instant::now();
@@ -2103,7 +2447,7 @@ impl VideoDecoder {
             self.state.current_pts = -1; // Reset position after seek
             self.state.gop_start_pts = target_pts; // Approximate GOP start
 
-            _seek_time = seek_start.elapsed();
+            seek_time_us = seek_start.elapsed().as_micros().min(u32::MAX as u128) as u32;
         }
 
         // Decode forward until we reach or pass the target timestamp
@@ -2118,10 +2462,9 @@ impl VideoDecoder {
             if self.decoder.send_packet(&packet).is_err() {
                 continue;
             }
-            _packets_decoded += 1;
-
             let mut frame = ffmpeg::frame::Video::empty();
             while self.decoder.receive_frame(&mut frame).is_ok() {
+                frames_decoded = frames_decoded.saturating_add(1);
                 let frame_pts = frame.pts().unwrap_or(0);
                 let frame_ts = frame_pts as f64 * self.time_base.0 as f64 / self.time_base.1 as f64;
 
@@ -2171,6 +2514,7 @@ impl VideoDecoder {
                         }
                         let mut frame = ffmpeg::frame::Video::empty();
                         while self.decoder.receive_frame(&mut frame).is_ok() {
+                            frames_decoded = frames_decoded.saturating_add(1);
                             let pts = frame.pts().unwrap_or(0);
                             self.state.current_pts = pts;
                             let frame_ts =
@@ -2192,6 +2536,7 @@ impl VideoDecoder {
         if !found && self.decoder.send_eof().is_ok() {
             let mut frame = ffmpeg::frame::Video::empty();
             while self.decoder.receive_frame(&mut frame).is_ok() {
+                frames_decoded = frames_decoded.saturating_add(1);
                 let pts = frame.pts().unwrap_or(0);
                 self.state.current_pts = pts;
                 best_frame = frame;
@@ -2206,8 +2551,17 @@ impl VideoDecoder {
 
         let actual_pts = best_frame.pts().unwrap_or(target_pts);
 
-        // Handle hardware frames (copy back from GPU to CPU if needed)
+        // Handle hardware frames (copy back from GPU to CPU if needed). Keep
+        // this separate from the FFmpeg packet/decode time: this is the
+        // VideoToolbox/D3D11VA readback boundary.
+        let hardware_download_started = std::time::Instant::now();
         let cpu_frame = self.to_cpu_frame(best_frame)?;
+        let hardware_frame_download_us = self.stream_metadata.is_hardware_accelerated.then(|| {
+            hardware_download_started
+                .elapsed()
+                .as_micros()
+                .min(u64::MAX as u128) as u64
+        });
 
         // Dynamic inspection of decoded pixel format
         let source_format = cpu_frame.format();
@@ -2247,8 +2601,10 @@ impl VideoDecoder {
         };
 
         // Single-pass YUV→RGBA scale with display-aware dimensions (preserves alpha)
+        let convert_started = std::time::Instant::now();
         let scaled_rgba =
             self.scale_to_rgba_explicit(&cpu_frame, scale_target_w, scale_target_h)?;
+        let scale_colorspace_us = convert_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
 
         // Rotate if needed
         let rgba = if self.rotation != 0 {
@@ -2257,7 +2613,24 @@ impl VideoDecoder {
             scaled_rgba
         };
 
-        let _total_time = _start.elapsed();
+        let total_decode_us = decode_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+        let readback_us = hardware_frame_download_us.unwrap_or(0);
+        let _decoder_core_us = total_decode_us
+            .saturating_sub(u64::from(seek_time_us))
+            .saturating_sub(readback_us)
+            .saturating_sub(scale_colorspace_us);
+        let hw_device_type = self.hw_device_type();
+        self.last_demux_us = seek_time_us;
+        self.last_decode_activity = DecodeActivity {
+            seek_count: u32::from(needs_seek),
+            seek_time_us,
+            frames_decoded,
+            hardware_frame_download_us,
+            scale_colorspace_us,
+            hardware_frames_downloaded: u32::from(self.stream_metadata.is_hardware_accelerated),
+            served_from: ServedFrom::DecodedInRequest,
+            hw_device_type,
+        };
 
         // Validate RGBA buffer size matches expected dimensions
         // RGBA format = 4 bytes per pixel

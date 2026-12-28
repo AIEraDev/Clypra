@@ -40,6 +40,8 @@
     "smoke:bundle": "node scripts/smoke-test-packaged-app.mjs",
     "package:msix": "pwsh scripts/package-msix.ps1",
     "docs:check": "node scripts/check-doc-links.mjs",
+    "product:promise:check": "node scripts/check-product-promise.mjs",
+    "test:product-promise": "node --test scripts/check-product-promise.test.mjs",
     "i18n:check": "node scripts/check-i18n.mjs",
     "skills:sync": "node scripts/sync-kiro-skills.mjs",
     "skills:check": "node scripts/sync-kiro-skills.mjs --check",

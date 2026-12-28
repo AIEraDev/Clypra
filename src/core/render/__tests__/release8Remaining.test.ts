@@ -7,6 +7,7 @@ import { TextFrameCache, TEXT_PERF_BUDGET } from "../textPerfBudget";
 import {
   resolveTextSubjectLayering,
   isBehindSubjectEffectivelyActive,
+  isUsableSubjectMatteStatus,
   resolveSubjectMattePreviewSource,
   setTextBehindSubjectEnabled,
 } from "../subjectMatteLayering";
@@ -142,6 +143,16 @@ describe("Release 8e: Text behind the subject (feature-flagged)", () => {
         matteArtifact: { status: "ready" },
       }),
     ).toBe(false);
+  });
+
+  it("keeps a pre-identity legacy artifact renderable while rebuild remains explicit", () => {
+    expect(isUsableSubjectMatteStatus("legacy")).toBe(true);
+    expect(
+      isBehindSubjectEffectivelyActive({
+        behindSubject: true,
+        matteArtifact: { status: "legacy" },
+      }),
+    ).toBe(true);
   });
 
   it("falls back to in-front when flag is disabled or .clymatte is missing", () => {

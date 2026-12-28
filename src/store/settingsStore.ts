@@ -171,9 +171,16 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: "clypra-settings",
-      version: 7,
+      version: 8,
       migrate: (persistedState: unknown, version: number) => {
         const persisted = (persistedState || {}) as Partial<SettingsStore>;
+
+        if (version < 8) {
+          const legacyQuality = (persisted as { subjectMatteQuality?: unknown }).subjectMatteQuality;
+          if (legacyQuality === 1024 || legacyQuality === "1024" || legacyQuality === "best") {
+            persisted.subjectMatteQuality = "high";
+          }
+        }
 
         if (version < 7) {
           persisted.subjectMatteEngine = persisted.subjectMatteEngine ?? "auto";

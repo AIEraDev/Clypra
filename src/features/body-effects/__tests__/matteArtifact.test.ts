@@ -6,6 +6,8 @@ import {
   getPersistedMatteArtifact,
   matteModelIdentityForEngine,
   matteModelSignatureForEngine,
+  subjectMatteNeededRange,
+  isSubjectMatteTimeCovered,
 } from "../bake/matteArtifact";
 
 const clip: Clip = {
@@ -42,8 +44,8 @@ describe("persisted body matte artifacts", () => {
 
     expect(first).toEqual(second);
     expect(first.clipHash).toMatch(/^[a-f0-9]{8}$/);
-    expect(first.width).toBe(512);
-    expect(first.height).toBe(288);
+    expect(first.width).toBe(320);
+    expect(first.height).toBe(180);
     expect(first.startUs).toBe(2_000_000);
     expect(first.endUs).toBe(12_000_000);
     expect(first.modelSignature).toBe(BODY_MATTE_MODEL_SIGNATURE);
@@ -54,10 +56,10 @@ describe("persisted body matte artifacts", () => {
     const fast = createPersistedMatteArtifact(clip, asset, undefined, "fast");
     const high = createPersistedMatteArtifact(clip, asset, undefined, "high");
 
-    expect(fast.width).toBe(384);
-    expect(fast.height).toBe(216);
-    expect(high.width).toBe(1024);
-    expect(high.height).toBe(576);
+    expect(fast.width).toBe(320);
+    expect(fast.height).toBe(180);
+    expect(high.width).toBe(512);
+    expect(high.height).toBe(288);
     expect(fast.clipHash).not.toBe(high.clipHash);
   });
 
@@ -78,6 +80,27 @@ describe("persisted body matte artifacts", () => {
     expect(matteModelIdentityForEngine("modnet", "balanced").checkpointSha256).toHaveLength(64);
   });
 
+  it("unions consumer spans in source time and adds only the requested margin", () => {
+    const range = subjectMatteNeededRange(
+      clip,
+      [{ startTime: 1, duration: 2 }, { startTime: 6, duration: 1 }],
+      0.5,
+    );
+    expect(range).toEqual({ startUs: 2_500_000, endUs: 9_500_000 });
+    expect(isSubjectMatteTimeCovered(range, 2)).toBe(false);
+    expect(isSubjectMatteTimeCovered(range, 8)).toBe(true);
+  });
+
+  it("keeps a moved consumer inside the expanded source range", () => {
+    const range = subjectMatteNeededRange(
+      clip,
+      [{ startTime: 6, duration: 4 }],
+      0.5,
+    );
+    expect(range.startUs).toBe(7_500_000);
+    expect(range.endUs).toBe(12_000_000);
+  });
+
   it("loads pre-identity artifacts as legacy without forcing a rebuild", () => {
     const legacy = getPersistedMatteArtifact({
       effectId: "body_cutout",
@@ -93,5 +116,6 @@ describe("persisted body matte artifacts", () => {
     } as never);
 
     expect(legacy?.status).toBe("legacy");
+    expect(legacy?.modelIdentity).toBeUndefined();
   });
 });

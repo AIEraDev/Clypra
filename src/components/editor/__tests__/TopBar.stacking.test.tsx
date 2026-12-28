@@ -18,6 +18,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 
 const mockPause = vi.fn();
+const mockSetSidebarCollapsed = vi.hoisted(() => vi.fn());
+const mockSetPropertiesPanelCollapsed = vi.hoisted(() => vi.fn());
+const mockPanelState = vi.hoisted(() => ({
+  sidebarCollapsed: false,
+  propertiesPanelCollapsed: false,
+}));
 const mockWindowState = vi.hoisted(() => ({
   mockPlatformType: "web" as "web" | "tauri",
   mockIsMacOS: false,
@@ -61,10 +67,10 @@ vi.mock("@/store/uiStore", () => ({
 vi.mock("@/store/settingsStore", () => ({
   useSettingsStore: vi.fn((selector?: (s: unknown) => unknown) => {
     const state = {
-      sidebarCollapsed: false,
-      setSidebarCollapsed: vi.fn(),
-      propertiesPanelCollapsed: false,
-      setPropertiesPanelCollapsed: vi.fn(),
+      sidebarCollapsed: mockPanelState.sidebarCollapsed,
+      setSidebarCollapsed: mockSetSidebarCollapsed,
+      propertiesPanelCollapsed: mockPanelState.propertiesPanelCollapsed,
+      setPropertiesPanelCollapsed: mockSetPropertiesPanelCollapsed,
       layoutPreset: "default",
       setLayoutPreset: vi.fn(),
     };
@@ -122,6 +128,8 @@ describe("TopBar stacking context elevation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockClockState = "paused";
+    mockPanelState.sidebarCollapsed = false;
+    mockPanelState.propertiesPanelCollapsed = false;
     mockWindowState.mockPlatformType = "web";
     mockWindowState.mockIsMacOS = false;
     mockWindowState.mockIsFullscreen = false;
@@ -136,6 +144,32 @@ describe("TopBar stacking context elevation", () => {
     // stacking context above the z-auto editor body so dropdowns render
     // on top of editor panels instead of behind them.
     expect(topbar).toHaveClass("z-topbar");
+  });
+
+  it("keeps a stable row height and gives panel toggles a reliable hit target", () => {
+    render(<TopBar />);
+
+    const topbar = screen.getByTestId("editor-topbar");
+    const mediaToggle = screen.getByLabelText("topbar.collapseMedia");
+    const propertiesToggle = screen.getByLabelText(
+      "topbar.collapseProperties",
+    );
+
+    expect(topbar).toHaveClass("h-9");
+    expect(mediaToggle).toHaveClass("size-6");
+    expect(propertiesToggle).toHaveClass("size-6");
+  });
+
+  it("expands both collapsed panels when their TopBar controls are clicked", () => {
+    mockPanelState.sidebarCollapsed = true;
+    mockPanelState.propertiesPanelCollapsed = true;
+    render(<TopBar />);
+
+    fireEvent.click(screen.getByLabelText("topbar.expandMedia"));
+    fireEvent.click(screen.getByLabelText("topbar.expandProperties"));
+
+    expect(mockSetSidebarCollapsed).toHaveBeenCalledWith(false);
+    expect(mockSetPropertiesPanelCollapsed).toHaveBeenCalledWith(false);
   });
 
   it("renders the workspace layout dropdown trigger inside the elevated TopBar", () => {
@@ -173,7 +207,7 @@ describe("TopBar stacking context elevation", () => {
     render(<TopBar />);
 
     expect(screen.getByTestId("editor-topbar").firstElementChild).toHaveClass(
-      "pl-[76px]",
+      "pl-19",
     );
   });
 
@@ -188,7 +222,7 @@ describe("TopBar stacking context elevation", () => {
       "pl-0",
     );
     expect(screen.getByTestId("editor-topbar").firstElementChild).not.toHaveClass(
-      "pl-[76px]",
+      "pl-19",
     );
   });
 });
