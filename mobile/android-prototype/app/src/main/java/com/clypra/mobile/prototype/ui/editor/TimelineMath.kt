@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
  */
 object TimelineMetrics {
     val HeaderWidth: Dp = 54.dp
+    val MinimapHeight: Dp = 20.dp
     val RulerHeight: Dp = 26.dp
     val TrackGap: Dp = 6.dp
     val ClipCornerRadius: Dp = 7.dp
@@ -25,8 +26,10 @@ object TimelineMetrics {
     val TrimHandleHitWidth: Dp = 30.dp
     const val MIN_RULER_LABEL_GAP_DP: Float = 90f
     const val FRAME_CELL_MIN_DP_PER_FRAME: Float = 10f
-    const val MIN_PPS: Float = 24f
+    const val MIN_PPS: Float = 1.5f
+    const val DEFAULT_EDIT_PPS: Float = 72f
     const val MAX_PPS: Float = 420f
+    const val LOW_ZOOM_FILMSTRIP_MIN_PPS: Float = 14f
 }
 
 enum class TimelineRulerLabelMode { FRAMES, TIMECODE }
@@ -48,8 +51,15 @@ data class TrackVisualSpec(
 object TimelineMath {
     private val secondCandidates = listOf(
         1.0 to 5, 2.0 to 4, 3.0 to 3, 5.0 to 5, 10.0 to 5,
-        15.0 to 3, 30.0 to 6, 60.0 to 6, 120.0 to 4, 300.0 to 5
+        15.0 to 3, 30.0 to 6, 60.0 to 6, 120.0 to 4, 300.0 to 5, 600.0 to 5
     )
+
+    /** Computes exact pixels-per-second so the entire project fits comfortably inside [laneWidthDp]. */
+    fun fitPps(totalDurationSec: Double, laneWidthDp: Float): Float {
+        val safeDur = max(1.0, totalDurationSec)
+        val usable = max(80.0, laneWidthDp.toDouble() - 16.0)
+        return (usable / safeDur).toFloat().coerceIn(TimelineMetrics.MIN_PPS, TimelineMetrics.MAX_PPS)
+    }
 
     /** Direct port of desktop `getTimelineRulerScale(pixelsPerSecond, frameRate)`. */
     fun rulerScale(pixelsPerSecond: Float, frameRate: Int): TimelineRulerScale {

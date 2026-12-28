@@ -21,7 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import kotlin.math.abs
+import kotlin.math.max
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +76,30 @@ internal fun TransportBar(
                 fontFeatureSettings = "tnum"
             )
         )
+        if (project.totalDurationSec >= 6.0) {
+            Spacer(Modifier.width(6.dp))
+            val estLaneW = (LocalConfiguration.current.screenWidthDp - TimelineMetrics.HeaderWidth.value).coerceAtLeast(160f)
+            val fitVal = TimelineMath.fitPps(project.totalDurationSec, estLaneW)
+            val isFitted = abs(store.pixelsPerSecond - fitVal) <= max(2f, fitVal * 0.25f)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (isFitted) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised)
+                    .clickable {
+                        triggerHaptic(HapticFeedbackType.TextHandleMove)
+                        store.pixelsPerSecond = if (isFitted) TimelineMetrics.DEFAULT_EDIT_PPS else fitVal
+                    }
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isFitted) "1×" else "Fit",
+                    color = if (isFitted) palette.accentPrimary else palette.textMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Spacer(Modifier.weight(1f))
         Box(
             modifier = Modifier

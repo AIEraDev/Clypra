@@ -152,6 +152,28 @@ struct EditorView: View {
                                 .font(ClypraFont.mono(11))
                                 .foregroundColor(p.textMuted)
 
+                            if proj.totalDurationSec >= 6.0 {
+                                let estLaneW: CGFloat = max(160, UIScreen.main.bounds.width - TimelineMetrics.headerWidth)
+                                let fitVal = TimelineMath.fitPps(totalDurationSec: proj.totalDurationSec, laneWidth: estLaneW)
+                                let isFitted = abs(store.pixelsPerSecond - fitVal) <= max(2.0, fitVal * 0.25)
+                                Button {
+                                    store.haptic(0)
+                                    withAnimation(.easeOut(duration: 0.18)) {
+                                        store.pixelsPerSecond = isFitted ? TimelineMetrics.defaultEditPps : fitVal
+                                    }
+                                } label: {
+                                    Text(isFitted ? "1×" : "Fit")
+                                        .font(ClypraFont.sans(10, weight: .bold))
+                                        .foregroundColor(isFitted ? p.accentPrimary : p.textMuted)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(isFitted ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(isFitted ? "Zoom to editing view" : "Fit full timeline")
+                            }
+
                             Spacer()
 
                             Button {

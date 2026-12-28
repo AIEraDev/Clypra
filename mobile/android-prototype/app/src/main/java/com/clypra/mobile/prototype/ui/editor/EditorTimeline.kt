@@ -85,7 +85,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
@@ -124,6 +126,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -230,6 +233,7 @@ internal fun MultiTrackTimeline(
     var isTrimmingAny by remember { mutableStateOf(false) }
     val lanePointerRef = remember { LanePointerRef() }
     var autoScrollVelPx by remember { mutableFloatStateOf(0f) }
+    var flingVelSecPerSec by remember { mutableDoubleStateOf(0.0) }
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val latestPps by rememberUpdatedState(store.pixelsPerSecond)
     val latestTotalDur by rememberUpdatedState(project.totalDurationSec)
@@ -238,6 +242,35 @@ internal fun MultiTrackTimeline(
     val latestIsTrimmingAny by rememberUpdatedState(isTrimmingAny)
     val latestAutoScrollVel by rememberUpdatedState(autoScrollVelPx)
     val latestPlayheadSec by rememberUpdatedState(store.playheadSec)
+    val latestIsPlaying by rememberUpdatedState(store.isPlaying)
+
+    // Smooth 60fps exponential decay fling scroll for effortless long-video navigation.
+    LaunchedEffect(flingVelSecPerSec != 0.0) {
+        if (flingVelSecPerSec == 0.0) return@LaunchedEffect
+        var lastNanos = 0L
+        while (abs(flingVelSecPerSec) > 0.08) {
+            if (latestIsClipDragging || latestIsTrimmingAny || latestIsPlaying) {
+                flingVelSecPerSec = 0.0
+                break
+            }
+            withFrameNanos { now ->
+                if (lastNanos != 0L) {
+                    val dt = ((now - lastNanos) / 1_000_000_000.0).coerceIn(0.001, 0.05)
+                    val maxDur = max(0.0, latestTotalDur)
+                    val next = latestPlayheadSec + flingVelSecPerSec * dt
+                    if (next <= 0.0 || next >= maxDur) {
+                        store.playheadSec = next.coerceIn(0.0, maxDur)
+                        flingVelSecPerSec = 0.0
+                    } else {
+                        store.playheadSec = next
+                        flingVelSecPerSec *= exp(-5.2 * dt)
+                    }
+                }
+                lastNanos = now
+            }
+        }
+        flingVelSecPerSec = 0.0
+    }
 
     // Smooth 60fps quadratic edge auto-scroll shared by BOTH trim handles and whole-clip drag.
     LaunchedEffect(isClipDragging, isTrimmingAny) {
@@ -274,7 +307,9 @@ internal fun MultiTrackTimeline(
         val headerW = TimelineMetrics.HeaderWidth
         val laneW = (maxWidth - headerW - 0.5.dp).coerceAtLeast(1.dp)
         val halfW = laneW / 2
-        val tracksViewportH = (maxHeight - TimelineMetrics.RulerHeight - 0.5.dp).coerceAtLeast(0.dp)
+        val showMinimap = project.totalDurationSec >= 6.0
+        val minimapH = if (showMinimap) TimelineMetrics.MinimapHeight else 0.dp
+        val tracksViewportH = (maxHeight - minimapH - TimelineMetrics.RulerHeight - (if (showMinimap) 1.0.dp else 0.5.dp)).coerceAtLeast(0.dp)
         val pps = store.pixelsPerSecond
         val rulerScale = remember(pps, project.fps) { TimelineMath.rulerScale(pps, project.fps) }
         val pxPerFrameDp = pps / max(1, project.fps).toFloat()
@@ -304,20 +339,30 @@ internal fun MultiTrackTimeline(
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    flingVelSecPerSec = 0.0
                     var totalDx = 0f
                     var totalDy = 0f
                     var lockedMode = 0 // 0 = undecided, 1 = scrub, 2 = zoom, 3 = vertical pass-through
+                    var emaVelSec = 0.0
+                    var lastMoveMs = 0L
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
-                        if (pressed.isEmpty()) break
+                        if (pressed.isEmpty()) {
+                            if (lockedMode == 1 && !latestIsClipDragging && !latestIsTrimmingAny && abs(emaVelSec) > 0.35) {
+                                flingVelSecPerSec = emaVelSec.coerceIn(-180.0, 180.0)
+                            }
+                            break
+                        }
 
                         if (pressed.size >= 2) {
                             lockedMode = 2
+                            flingVelSecPerSec = 0.0
                             val zoom = event.calculateZoom()
                             if (abs(zoom - 1f) > 0.005f) {
+                                val dynamicMin = min(24f, TimelineMath.fitPps(latestTotalDur, laneW.value))
                                 store.pixelsPerSecond = (latestPps * zoom)
-                                    .coerceIn(TimelineMetrics.MIN_PPS, TimelineMetrics.MAX_PPS)
+                                    .coerceIn(dynamicMin, TimelineMetrics.MAX_PPS)
                             }
                             event.changes.forEach { it.consume() }
                         } else {
@@ -331,15 +376,20 @@ internal fun MultiTrackTimeline(
                                 if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.1f) {
                                     lockedMode = 1
                                     store.isPlaying = false
+                                    lastMoveMs = change.uptimeMillis
                                 } else if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.1f) {
                                     lockedMode = 3
                                 }
                             }
                             if (lockedMode == 1) {
-                                val deltaSec = (dx / latestDensity) / max(1f, latestPps)
+                                val deltaSec = ((dx / latestDensity) / max(1f, latestPps)).toDouble()
                                 val next = (store.playheadSec - deltaSec)
                                     .coerceIn(0.0, max(0.0, latestTotalDur))
                                 store.playheadSec = next
+                                val dtSec = ((change.uptimeMillis - lastMoveMs) / 1000.0).coerceIn(0.004, 0.1)
+                                lastMoveMs = change.uptimeMillis
+                                val instVel = -deltaSec / dtSec
+                                emaVelSec = emaVelSec * 0.6 + instVel * 0.4
                                 change.consume()
                             }
                         }
@@ -365,6 +415,24 @@ internal fun MultiTrackTimeline(
         }
 
         Column(Modifier.fillMaxSize()) {
+            // Long-video Overview Minimap / Navigator Bar (tap or drag anywhere to jump instantly)
+            if (showMinimap) {
+                TimelineOverviewMinimap(
+                    project = project,
+                    playheadSec = store.playheadSec,
+                    laneW = laneW,
+                    pps = pps,
+                    headerW = headerW,
+                    hairline = hairline,
+                    onJump = { targetSec ->
+                        flingVelSecPerSec = 0.0
+                        store.isPlaying = false
+                        store.playheadSec = targetSec.coerceIn(0.0, max(0.0, project.totalDurationSec))
+                    }
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = hairline)
+            }
+
             // Fixed top row: corner cap + Adaptive Canvas Ruler
             Row(
                 Modifier
@@ -796,7 +864,7 @@ internal fun MultiTrackTimeline(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 15.dp)
+                    .padding(top = minimapH + 15.dp)
                     .size(width = 10.dp, height = 10.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(palette.timelinePlayhead)
@@ -1373,7 +1441,7 @@ private fun TimelineClipPill(
                                 }
                             )
                         }
-                        if (realPath != null && thumb == null) {
+                        if (realPath != null && thumb == null && pps >= TimelineMetrics.LOW_ZOOM_FILMSTRIP_MIN_PPS) {
                             LaunchedEffect(realPath, isImageClip, bucketMs) {
                                 // Yield initial CPU/decoder bandwidth so preview frame 0 renders first on cold open.
                                 val remainingMs = 320L - (android.os.SystemClock.elapsedRealtime() - clipOpenedAtMs)
@@ -1743,6 +1811,117 @@ private fun TrimHandlePill(alignment: Alignment, modifier: Modifier = Modifier) 
                     .height(14.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF0B0E12).copy(alpha = 0.5f))
+            )
+        }
+    }
+}
+
+/** Slim full-duration navigator strip (tap or drag anywhere to jump instantly across long timelines). */
+@Composable
+private fun TimelineOverviewMinimap(
+    project: Project,
+    playheadSec: Double,
+    laneW: androidx.compose.ui.unit.Dp,
+    pps: Float,
+    headerW: androidx.compose.ui.unit.Dp,
+    hairline: Color,
+    onJump: (Double) -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val totalDur = max(1.0, project.totalDurationSec)
+    val latestTotalDur by rememberUpdatedState(totalDur)
+    val latestOnJump by rememberUpdatedState(onJump)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(TimelineMetrics.MinimapHeight),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(headerW)
+                .fillMaxHeight()
+                .background(palette.timelineRulerBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "MAP",
+                color = palette.textMuted.copy(alpha = 0.65f),
+                fontSize = 7.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp
+            )
+        }
+        Box(
+            Modifier
+                .width(0.5.dp)
+                .fillMaxHeight()
+                .background(hairline)
+        )
+        Canvas(
+            modifier = Modifier
+                .width(laneW)
+                .fillMaxHeight()
+                .background(palette.timelineRulerBg.copy(alpha = 0.88f))
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        latestOnJump(((down.position.x / w).coerceIn(0f, 1f)) * latestTotalDur)
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            latestOnJump(((ch.position.x / w).coerceIn(0f, 1f)) * latestTotalDur)
+                            ch.consume()
+                        }
+                    }
+                }
+        ) {
+            val w = size.width.coerceAtLeast(1f)
+            val h = size.height
+            for (clip in project.clips) {
+                val x0 = (max(0.0, clip.startTimeSec) / totalDur).toFloat() * w
+                val x1 = (min(totalDur, clip.startTimeSec + clip.durationSec) / totalDur).toFloat() * w
+                val rw = max(2.dp.toPx(), x1 - x0)
+                val (y, bh, col) = when (clip.kind) {
+                    ClipKind.VIDEO, ClipKind.IMAGE -> Triple(h * 0.42f, 4.dp.toPx(), palette.accentPrimary.copy(alpha = 0.75f))
+                    ClipKind.AUDIO -> Triple(h * 0.72f, 3.dp.toPx(), palette.success.copy(alpha = 0.70f))
+                    ClipKind.TEXT, ClipKind.CAPTION -> Triple(h * 0.18f, 2.5.dp.toPx(), Color(0xFFFB923C).copy(alpha = 0.78f))
+                }
+                drawRoundRect(
+                    color = col,
+                    topLeft = Offset(x0, y),
+                    size = Size(rw, bh),
+                    cornerRadius = CornerRadius(1.2.dp.toPx())
+                )
+            }
+            val visDur = (laneW.value / max(1f, pps)).toDouble()
+            val vx0 = (max(0.0, playheadSec - visDur / 2.0) / totalDur).toFloat() * w
+            val vx1 = (min(totalDur, playheadSec + visDur / 2.0) / totalDur).toFloat() * w
+            val vw = max(6.dp.toPx(), vx1 - vx0).coerceAtMost(w)
+            val clampedX = vx0.coerceIn(0f, (w - vw).coerceAtLeast(0f))
+            drawRoundRect(
+                color = palette.accentPrimary.copy(alpha = 0.14f),
+                topLeft = Offset(clampedX, 1.5.dp.toPx()),
+                size = Size(vw, (h - 3.dp.toPx()).coerceAtLeast(2f)),
+                cornerRadius = CornerRadius(3.dp.toPx())
+            )
+            drawRoundRect(
+                color = palette.accentPrimary.copy(alpha = 0.8f),
+                topLeft = Offset(clampedX, 1.5.dp.toPx()),
+                size = Size(vw, (h - 3.dp.toPx()).coerceAtLeast(2f)),
+                cornerRadius = CornerRadius(3.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx())
+            )
+            val px = (playheadSec.coerceIn(0.0, totalDur) / totalDur).toFloat() * w
+            drawRect(
+                color = palette.timelinePlayhead,
+                topLeft = Offset(px - 0.75.dp.toPx(), 0f),
+                size = Size(1.5.dp.toPx(), h)
             )
         }
     }

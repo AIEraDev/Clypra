@@ -88,6 +88,8 @@ struct TimelineAreaView: View {
     @State private var snapAnchorSec: Double? = nil
     @State private var lastSnapSec: Double? = nil
     @State private var scrubBaseSec: Double? = nil
+    @State private var flingVelSecPerSec: Double = 0
+    @State private var lastFlingTick: Double = 0
     @State private var isClipDragging: Bool = false
     @State private var isTrimmingAny: Bool = false
     @State private var autoScrollVelPt: CGFloat = 0
@@ -108,13 +110,15 @@ struct TimelineAreaView: View {
         let pps = store.pixelsPerSecond
         let rulerScale = TimelineMath.rulerScale(pixelsPerSecond: pps, frameRate: project.fps)
         let pxPerFrame = pps / CGFloat(max(1, project.fps))
+        let showMinimap = project.totalDurationSec >= 6.0
+        let minimapH: CGFloat = showMinimap ? TimelineMetrics.minimapHeight : 0
 
         GeometryReader { geo in
             let laneW = max(1, geo.size.width - headerW)
             let halfW = laneW / 2
             let contentW = max(320, CGFloat(totalDur) * pps + 72)
             let xOffset = -CGFloat(store.playheadSec) * pps
-            let tracksViewportH = max(0, geo.size.height - TimelineMetrics.rulerHeight - 0.5)
+            let tracksViewportH = max(0, geo.size.height - minimapH - TimelineMetrics.rulerHeight - (showMinimap ? 1.0 : 0.5))
 
             ZStack(alignment: .topLeading) {
                 // Full-height fixed left header rail backdrop + crisp 0.5pt seam
@@ -129,6 +133,24 @@ struct TimelineAreaView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
+                    // Long-video Overview Minimap / Navigator Bar (tap or drag anywhere to jump instantly)
+                    if showMinimap {
+                        TimelineOverviewMinimapView(
+                            project: project,
+                            playheadSec: store.playheadSec,
+                            laneWidth: laneW,
+                            pps: pps,
+                            headerWidth: headerW,
+                            palette: p,
+                            onJump: { targetSec in
+                                flingVelSecPerSec = 0
+                                store.isPlaying = false
+                                store.playheadSec = max(0, min(project.totalDurationSec, targetSec))
+                            }
+                        )
+                        Rectangle().fill(hairline).frame(width: geo.size.width, height: 0.5)
+                    }
+
                     // Fixed top row: corner cap + Adaptive Canvas Ruler
                     HStack(spacing: 0) {
                         Rectangle()
@@ -192,6 +214,7 @@ struct TimelineAreaView: View {
                             DragGesture(minimumDistance: 3)
                                 .onChanged { val in
                                     guard !isClipDragging && !isTrimmingAny else { return }
+                                    flingVelSecPerSec = 0
                                     if scrubBaseSec == nil {
                                         store.isPlaying = false
                                         scrubBaseSec = store.playheadSec
@@ -200,7 +223,12 @@ struct TimelineAreaView: View {
                                     let next = base - Double(val.translation.width / max(1, pps))
                                     store.playheadSec = max(0, min(project.totalDurationSec, next))
                                 }
-                                .onEnded { _ in
+                                .onEnded { val in
+                                    let estSecPerSec = -Double(val.predictedEndTranslation.width - val.translation.width) / max(1.0, Double(pps)) * 4.5
+                                    if abs(estSecPerSec) > 0.35 && !isClipDragging && !isTrimmingAny {
+                                        flingVelSecPerSec = max(-180.0, min(180.0, estSecPerSec))
+                                        lastFlingTick = CACurrentMediaTime()
+                                    }
                                     scrubBaseSec = nil
                                 }
                         )
@@ -440,6 +468,7 @@ struct TimelineAreaView: View {
                                 DragGesture(minimumDistance: 6)
                                     .onChanged { val in
                                         guard !isClipDragging && !isTrimmingAny else { return }
+                                        flingVelSecPerSec = 0
                                         if scrubBaseSec == nil {
                                             guard abs(val.translation.width) > abs(val.translation.height) * 1.15 else { return }
                                             store.isPlaying = false
@@ -449,13 +478,22 @@ struct TimelineAreaView: View {
                                         let next = base - Double(val.translation.width / max(1, pps))
                                         store.playheadSec = max(0, min(project.totalDurationSec, next))
                                     }
-                                    .onEnded { _ in
+                                    .onEnded { val in
+                                        if scrubBaseSec != nil && !isClipDragging && !isTrimmingAny {
+                                            let estSecPerSec = -Double(val.predictedEndTranslation.width - val.translation.width) / max(1.0, Double(pps)) * 4.5
+                                            if abs(estSecPerSec) > 0.35 {
+                                                flingVelSecPerSec = max(-180.0, min(180.0, estSecPerSec))
+                                                lastFlingTick = CACurrentMediaTime()
+                                            }
+                                        }
                                         scrubBaseSec = nil
                                     }
                             )
                             .simultaneousGesture(
                                 MagnificationGesture().onChanged { val in
-                                    store.pixelsPerSecond = max(TimelineMetrics.minPps, min(TimelineMetrics.maxPps, store.pixelsPerSecond * val))
+                                    flingVelSecPerSec = 0
+                                    let dynamicMin = min(CGFloat(24), TimelineMath.fitPps(totalDurationSec: project.totalDurationSec, laneWidth: laneW))
+                                    store.pixelsPerSecond = max(dynamicMin, min(TimelineMetrics.maxPps, store.pixelsPerSecond * val))
                                 }
                             )
                         }
@@ -467,7 +505,7 @@ struct TimelineAreaView: View {
                     RoundedRectangle(cornerRadius: 3)
                         .fill(p.timelinePlayhead)
                         .frame(width: 10, height: 10)
-                        .padding(.top, 15)
+                        .padding(.top, minimapH + 15)
                     Rectangle()
                         .fill(p.timelinePlayhead)
                         .frame(width: 2)
@@ -512,13 +550,109 @@ struct TimelineAreaView: View {
                 }
             }
             .onReceive(autoScrollTimer) { _ in
-                guard (isClipDragging || isTrimmingAny), abs(autoScrollVelPt) > 0.5 else { return }
-                let dt = 1.0 / 60.0
-                let deltaSec = (Double(autoScrollVelPt) * dt) / max(1.0, Double(pps))
-                let maxSec = max(project.totalDurationSec + 10.0, store.playheadSec + 6.0)
-                store.playheadSec = max(0.0, min(maxSec, store.playheadSec + deltaSec))
+                let now = CACurrentMediaTime()
+                if (isClipDragging || isTrimmingAny), abs(autoScrollVelPt) > 0.5 {
+                    flingVelSecPerSec = 0
+                    let dt = 1.0 / 60.0
+                    let deltaSec = (Double(autoScrollVelPt) * dt) / max(1.0, Double(pps))
+                    let maxSec = max(project.totalDurationSec + 10.0, store.playheadSec + 6.0)
+                    store.playheadSec = max(0.0, min(maxSec, store.playheadSec + deltaSec))
+                    return
+                }
+                if store.isPlaying {
+                    flingVelSecPerSec = 0
+                    return
+                }
+                if abs(flingVelSecPerSec) > 0.08 {
+                    let dt = min(0.05, max(0.001, lastFlingTick > 0 ? (now - lastFlingTick) : (1.0 / 60.0)))
+                    lastFlingTick = now
+                    let next = store.playheadSec + flingVelSecPerSec * dt
+                    let maxDur = max(0.0, project.totalDurationSec)
+                    if next <= 0.0 || next >= maxDur {
+                        store.playheadSec = max(0.0, min(maxDur, next))
+                        flingVelSecPerSec = 0
+                    } else {
+                        store.playheadSec = next
+                        flingVelSecPerSec *= exp(-5.2 * dt)
+                    }
+                }
             }
         }
+    }
+}
+
+/// Slim full-duration navigator strip (tap or drag anywhere to jump instantly across long timelines).
+private struct TimelineOverviewMinimapView: View {
+    let project: Project
+    let playheadSec: Double
+    let laneWidth: CGFloat
+    let pps: CGFloat
+    let headerWidth: CGFloat
+    let palette: ClypraPalette
+    let onJump: (Double) -> Void
+
+    var body: some View {
+        let totalDur = max(1.0, project.totalDurationSec)
+        let hairline = palette.isDark ? Color.white.opacity(0.06) : palette.borderDefault
+        HStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Image(systemName: "map")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundColor(palette.textMuted.opacity(0.65))
+                Text("MAP")
+                    .font(ClypraFont.mono(7.5, weight: .bold))
+                    .foregroundColor(palette.textMuted.opacity(0.65))
+            }
+            .frame(width: headerWidth, height: TimelineMetrics.minimapHeight)
+            .background(palette.timelineRulerBg)
+
+            Rectangle().fill(hairline).frame(width: 0.5, height: TimelineMetrics.minimapHeight)
+
+            Canvas { ctx, size in
+                let w = max(1, size.width)
+                let h = size.height
+                for clip in project.clips {
+                    let x0 = CGFloat(max(0.0, clip.startTimeSec) / totalDur) * w
+                    let x1 = CGFloat(min(totalDur, clip.startTimeSec + clip.durationSec) / totalDur) * w
+                    let rectW = max(2.0, x1 - x0)
+                    let (y, bh, col): (CGFloat, CGFloat, Color) = {
+                        switch clip.kind {
+                        case .video, .image: return (h * 0.42, 4.0, palette.accentPrimary.opacity(0.75))
+                        case .audio: return (h * 0.72, 3.0, palette.success.opacity(0.70))
+                        case .text, .caption: return (h * 0.18, 2.5, Color.orange.opacity(0.78))
+                        }
+                    }()
+                    let rr = Path(roundedRect: CGRect(x: x0, y: y, width: rectW, height: bh), cornerRadius: 1.2)
+                    ctx.fill(rr, with: .color(col))
+                }
+
+                // Visible viewport bracket
+                let visDur = Double(laneWidth / max(1, pps))
+                let vx0 = CGFloat(max(0.0, playheadSec - visDur / 2.0) / totalDur) * w
+                let vx1 = CGFloat(min(totalDur, playheadSec + visDur / 2.0) / totalDur) * w
+                let vw = max(6.0, vx1 - vx0)
+                let vpRect = CGRect(x: max(0, min(w - vw, vx0)), y: 1.5, width: min(w, vw), height: h - 3.0)
+                let vpPath = Path(roundedRect: vpRect, cornerRadius: 3.0)
+                ctx.fill(vpPath, with: .color(palette.accentPrimary.opacity(0.14)))
+                ctx.stroke(vpPath, with: .color(palette.accentPrimary.opacity(0.8)), lineWidth: 1.0)
+
+                // Playhead needle
+                let px = CGFloat(max(0.0, min(totalDur, playheadSec)) / totalDur) * w
+                let needle = Path(CGRect(x: px - 0.75, y: 0, width: 1.5, height: h))
+                ctx.fill(needle, with: .color(palette.timelinePlayhead))
+            }
+            .frame(width: laneWidth, height: TimelineMetrics.minimapHeight)
+            .background(palette.timelineRulerBg.opacity(0.88))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { val in
+                        let frac = max(0.0, min(1.0, Double(val.location.x / max(1, laneWidth))))
+                        onJump(frac * totalDur)
+                    }
+            )
+        }
+        .frame(height: TimelineMetrics.minimapHeight)
     }
 }
 
@@ -767,7 +901,7 @@ struct IOSClipPillView: View {
                             let rawSample: Double = clip.trimStartSec + (effDur * (Double(i) + 0.5) / Double(count))
                             let clampedSample: Double = maxSample.map { min(max(0.0, rawSample), $0) } ?? max(0.0, rawSample)
                             let bucketMs: Int = isImageClip ? -1 : Int((clampedSample * 2.0).rounded()) * 500
-                            FilmstripTileView(path: realPath, isImage: isImageClip, bucketMs: bucketMs, isPlaying: isPlaying)
+                            FilmstripTileView(path: realPath, isImage: isImageClip, bucketMs: bucketMs, isPlaying: isPlaying, allowDecode: pps >= TimelineMetrics.lowZoomFilmstripMinPps)
                                 .frame(width: tileW, height: h)
                                 .clipped()
                                 .overlay(alignment: .trailing) {
@@ -1084,6 +1218,7 @@ private struct FilmstripTileView: View {
     let isImage: Bool
     let bucketMs: Int
     let isPlaying: Bool
+    var allowDecode: Bool = true
     @State private var image: UIImage? = nil
 
     var body: some View {
@@ -1116,6 +1251,8 @@ private struct FilmstripTileView: View {
                 self.image = hit
                 return
             }
+            // Skip queueing new FFmpeg thumbnail decodes when zoomed way out on long timelines.
+            if !allowDecode { return }
             // Yield initial CPU/decoder bandwidth so preview frame 0 renders first on cold open.
             let remaining = FilmstripOpenGate.remainingDelaySec(for: path)
             if remaining > 0 {

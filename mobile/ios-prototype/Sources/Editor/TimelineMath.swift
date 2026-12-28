@@ -4,6 +4,7 @@ import SwiftUI
 /// `src/lib/timeline/trackTypeConfig.ts` (Option A · Unified Studio Canvas).
 enum TimelineMetrics {
     static let headerWidth: CGFloat = 54
+    static let minimapHeight: CGFloat = 20
     static let rulerHeight: CGFloat = 26
     static let trackGap: CGFloat = 6
     static let clipCornerRadius: CGFloat = 7
@@ -11,8 +12,10 @@ enum TimelineMetrics {
     static let trimHandleHitWidth: CGFloat = 30
     static let minRulerLabelGapPx: CGFloat = 90
     static let frameCellMinPxPerFrame: CGFloat = 10
-    static let minPps: CGFloat = 24
+    static let minPps: CGFloat = 1.5
+    static let defaultEditPps: CGFloat = 72
     static let maxPps: CGFloat = 420
+    static let lowZoomFilmstripMinPps: CGFloat = 14
 }
 
 enum TimelineRulerLabelMode: Equatable {
@@ -38,8 +41,15 @@ struct TrackVisualSpec {
 enum TimelineMath {
     private static let secondCandidates: [(seconds: Double, divisions: Int)] = [
         (1, 5), (2, 4), (3, 3), (5, 5), (10, 5),
-        (15, 3), (30, 6), (60, 6), (120, 4), (300, 5)
+        (15, 3), (30, 6), (60, 6), (120, 4), (300, 5), (600, 5)
     ]
+
+    /// Computes exact pixels-per-second so the entire project fits comfortably inside `laneWidth`.
+    static func fitPps(totalDurationSec: Double, laneWidth: CGFloat) -> CGFloat {
+        let safeDur = max(1.0, totalDurationSec)
+        let usable = max(80.0, Double(laneWidth) - 16.0)
+        return CGFloat(max(Double(TimelineMetrics.minPps), min(Double(TimelineMetrics.maxPps), usable / safeDur)))
+    }
 
     /// Direct port of desktop `getTimelineRulerScale(pixelsPerSecond, frameRate)`.
     static func rulerScale(pixelsPerSecond: CGFloat, frameRate: Int) -> TimelineRulerScale {
