@@ -409,8 +409,8 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                 }
                 val statusLabel = when {
                     result.isFromOfflineCache -> "Offline"
-                    result.isLiveApi -> "Live API"
-                    result.hasCachedRemote -> "Cached"
+                    result.isLiveApi -> "Online"
+                    result.hasCachedRemote -> "Saved"
                     store.isFetchingCatalog -> "Syncing…"
                     else -> "Built-in"
                 }

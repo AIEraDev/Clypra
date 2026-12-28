@@ -291,13 +291,13 @@ struct CatalogBrowserSheetView: View {
         let label: String
         if result.isFromOfflineCache {
             dotColor = p.warning
-            label = result.hasCachedRemote ? "Offline · Cached API" : "Offline · Built-in"
+            label = result.hasCachedRemote ? "Offline · Saved" : "Offline · Built-in"
         } else if result.isLiveApi {
             dotColor = p.success
-            label = "Live API"
+            label = "Online"
         } else if result.hasCachedRemote {
             dotColor = p.accentPrimary
-            label = "Cached API"
+            label = "Saved"
         } else if RemoteCatalogClient.supportsLiveApi(kind: kind) {
             dotColor = store.isFetchingCatalog ? p.accentPrimary : p.textMuted
             label = store.isFetchingCatalog ? "Syncing Studio…" : "Built-in"

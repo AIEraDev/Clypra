@@ -374,7 +374,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        if (featured.isFromApi) "${featured.category} · Live API" else "${featured.category} · Built-in",
+                                        if (featured.isFromApi) "${featured.category} · Online" else "${featured.category} · Built-in",
                                         color = Color.White.copy(alpha = 0.82f),
                                         fontSize = 11.5.sp
                                     )
@@ -588,7 +588,7 @@ private fun TemplatePreviewCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (item.isFromApi) "${item.category} · Live" else "${item.category} · Built-in",
+                        if (item.isFromApi) "${item.category} · Online" else "${item.category} · Built-in",
                         color = palette.textMuted,
                         fontSize = 10.5.sp,
                         maxLines = 1

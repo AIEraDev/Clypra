@@ -256,7 +256,7 @@ struct FiltersStripSheetView: View {
                         : (result.isLiveApi ? p.success : (result.hasCachedRemote ? p.accentPrimary : p.textMuted))
                     let statusText = result.isFromOfflineCache
                         ? "Offline"
-                        : (result.isLiveApi ? "Live API" : (result.hasCachedRemote ? "Cached" : (store.isFetchingCatalog ? "Syncing…" : "Built-in")))
+                        : (result.isLiveApi ? "Online" : (result.hasCachedRemote ? "Saved" : (store.isFetchingCatalog ? "Syncing…" : "Built-in")))
                     Circle().fill(dotColor).frame(width: 6, height: 6)
                     Text(statusText)
                         .font(ClypraFont.sans(11, weight: .semibold))

@@ -1453,7 +1453,7 @@ class PrototypeStore {
                     return
                 }
                 updateSelectedColorAndEffect(filterPreset = item.title)
-                showToast("Applied filter: ${item.title} (${item.revisionId})")
+                showToast("Applied filter: ${item.title}")
             }
             CatalogKind.VIDEO_EFFECT -> {
                 val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
@@ -1462,7 +1462,7 @@ class PrototypeStore {
                     return
                 }
                 updateSelectedColorAndEffect(effectKind = item.title)
-                showToast("Applied effect: ${item.title} (${item.revisionId})")
+                showToast("Applied effect: ${item.title}")
             }
             CatalogKind.TRANSITION -> {
                 val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO }
@@ -1540,10 +1540,10 @@ class PrototypeStore {
                 }
             }
             CatalogKind.STOCK_CLIP -> {
-                showToast("Stock clips coming soon — import from Photos or Files")
+                showToast("Import clips from Photos or Files")
             }
             CatalogKind.TEXT_ANIMATION, CatalogKind.MEDIA_ANIMATION -> {
-                showToast("Animations coming soon — use Keyframes to animate clips")
+                showToast("Use Keyframes to animate clips")
             }
         }
     }

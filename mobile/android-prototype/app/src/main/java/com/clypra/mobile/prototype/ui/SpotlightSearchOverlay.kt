@@ -266,32 +266,10 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                 id = "desktop",
                 trigger = ">desktop",
                 title = "Send to Desktop",
-                subtitle = "LocalSend v2 transfer to Clypra Desktop",
+                subtitle = "Local LAN handoff to Clypra Desktop",
                 iconRes = ClypraIcons.LaunchPhoneTransfer
             ) {
                 store.activeSheet = EditorSheet.SEND_TO_DESKTOP
-                closeSpotlight()
-            },
-            SpotlightEntry.CommandHit(
-                id = "fps",
-                trigger = ">fps",
-                title = "${if (store.scenario.showFrameHud) "Hide" else "Show"} Frame-Time HUD",
-                subtitle = "Live FPS & ms overlay for dev profiling",
-                iconRes = ClypraIcons.Settings
-            ) {
-                store.scenario = store.scenario.copy(showFrameHud = !store.scenario.showFrameHud)
-                store.showToast("Frame-Time HUD ${if (store.scenario.showFrameHud) "ON" else "OFF"}")
-                closeSpotlight()
-            },
-            SpotlightEntry.CommandHit(
-                id = "offline",
-                trigger = ">offline",
-                title = "Switch ${if (store.scenario.isOnline) "Offline" else "Online"} Mode",
-                subtitle = "Test offline catalog cache fallback",
-                iconRes = ClypraIcons.Folder
-            ) {
-                store.scenario = store.scenario.copy(isOnline = !store.scenario.isOnline)
-                store.showToast("Network mode: ${if (store.scenario.isOnline) "Online" else "Offline"}")
                 closeSpotlight()
             },
             SpotlightEntry.CommandHit(
@@ -654,7 +632,7 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                             SectionMiniHeader("TRY & COMMANDS")
                         }
                         item("quick_chips") {
-                            val chips = listOf("Glow", "Captions", "LUT", "9:16", ">theme", ">fps", "#missing")
+                            val chips = listOf("Glow", "Captions", "LUT", "9:16", ">theme", ">new 9:16")
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -702,7 +680,7 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Try >theme, >new 9:16, #missing, or a filter name.",
+                                    text = "Try >theme, >new 9:16, or a filter name.",
                                     color = palette.textMuted,
                                     fontSize = 12.sp
                                 )
@@ -886,17 +864,6 @@ private fun SpotlightResultRow(
                         color = palette.textMuted,
                         fontSize = 11.sp,
                         maxLines = 1
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .background(palette.surfaceRaised, RoundedCornerShape(5.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = entry.item.revisionId,
-                        color = if (entry.cached || entry.item.isBuiltIn) palette.success else palette.textMuted,
-                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
                     )
                 }
             }

@@ -48,7 +48,7 @@ struct AnimationSheetView: View {
                                 .font(ClypraFont.sans(18, weight: .bold))
                                 .tracking(-0.3)
                                 .foregroundColor(p.textPrimary)
-                            Text(catalog.hasSyncedApi ? "Live API" : "Built-in")
+                            Text(catalog.hasSyncedApi ? "Online" : "Built-in")
                                 .font(ClypraFont.sans(10, weight: .bold))
                                 .foregroundColor(catalog.hasSyncedApi ? p.success : p.textMuted)
                                 .padding(.horizontal, 7).padding(.vertical, 2.5)

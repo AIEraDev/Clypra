@@ -143,7 +143,7 @@ fun AnimationModalSheet(store: PrototypeStore) {
                         val live = ClipAnimationCatalog.hasSyncedApi
                         Surface(color = (if (live) palette.success else palette.textMuted).copy(alpha = 0.14f), shape = CircleShape) {
                             Text(
-                                if (live) "Live API" else "Built-in",
+                                if (live) "Online" else "Built-in",
                                 color = if (live) palette.success else palette.textMuted,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,

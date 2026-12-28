@@ -160,7 +160,7 @@ struct SpotlightSearchOverlay: View {
                             miniHeader("TRY & COMMANDS", p)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
-                                    ForEach(["Glow", "Captions", "LUT", "9:16", ">theme", ">debug", "#missing"], id: \.self) { c in
+                                    ForEach(["Glow", "Captions", "LUT", "9:16", ">theme", ">new 9:16"], id: \.self) { c in
                                         chipButton(c, isCmd: c.hasPrefix(">") || c.hasPrefix("#"), p: p, hairline: hairline) { query = c }
                                     }
                                 }
@@ -174,7 +174,7 @@ struct SpotlightSearchOverlay: View {
                                 ClypraIcon(name: .search, size: 26).foregroundColor(p.textMuted)
                                 Text("No matches for \"\(query)\"")
                                     .font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                                Text("Try >theme, >new 9:16, #missing, or a filter name.")
+                                Text("Try >theme, >new 9:16, or a filter name.")
                                     .font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                             }
                             .frame(maxWidth: .infinity)
@@ -255,7 +255,7 @@ struct SpotlightSearchOverlay: View {
                 dismiss()
                 store.toggleTheme(targetDark: !store.darkTheme, origin: origin)
             },
-            SpotlightCommand(id: "splash", trigger: ">splash", title: "Replay Launch Splash", subtitle: "Cinema Frame Splice GPU intro", icon: .play) {
+            SpotlightCommand(id: "splash", trigger: ">splash", title: "Replay Launch Splash", subtitle: "Cinema Frame Splice launch intro", icon: .play) {
                 dismiss()
                 store.splashReplayTrigger += 1
             },
@@ -267,7 +267,7 @@ struct SpotlightSearchOverlay: View {
             SpotlightCommand(id: "camera", trigger: ">camera", title: "Open Camera Capture", subtitle: "Record clips directly into Clypra", icon: .launchCameraBooth) {
                 store.homeTab = .capture; dismiss()
             },
-            SpotlightCommand(id: "desktop", trigger: ">desktop", title: "Send to Desktop", subtitle: "Local LAN handoff (Coming soon)", icon: .launchPhoneTransfer) {
+            SpotlightCommand(id: "desktop", trigger: ">desktop", title: "Send to Desktop", subtitle: "Local LAN handoff to Clypra Desktop", icon: .launchPhoneTransfer) {
                 store.activeSheet = .sendToDesktop; dismiss()
             },
             SpotlightCommand(id: "settings", trigger: ">settings", title: "Open Settings", subtitle: "Theme transitions, splash, haptics & snap", icon: .settings) {
@@ -369,7 +369,7 @@ struct SpotlightSearchOverlay: View {
                 }
                 Spacer()
 
-            case .catalog(let item, let cached):
+            case .catalog(let item, _):
                 let base = Color(hex: item.colorSeedHex)
                 RoundedRectangle(cornerRadius: 9)
                     .fill(LinearGradient(colors: [base.blended(with: .white, fraction: 0.16), base.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -382,12 +382,6 @@ struct SpotlightSearchOverlay: View {
                         .font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
                 }
                 Spacer()
-                Text(item.revisionId)
-                    .font(ClypraFont.mono(9.5))
-                    .foregroundColor((cached || item.isBuiltIn) ? p.success : p.textMuted)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(p.surfaceRaised)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
 
             case .command(let cmd):
                 RoundedRectangle(cornerRadius: 9)

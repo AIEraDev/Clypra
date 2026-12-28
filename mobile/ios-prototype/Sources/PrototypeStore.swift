@@ -1479,7 +1479,7 @@ final class PrototypeStore: ObservableObject {
             executeCommand("Filter \(item.title)") { tracks, clips in
                 (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.filterPreset = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
             }
-            showToast("Applied filter: \(item.title) (\(item.revisionId))")
+            showToast("Applied filter: \(item.title)")
         case .videoEffect:
             guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
                 showToast("Add a video or image clip first")
@@ -1488,7 +1488,7 @@ final class PrototypeStore: ObservableObject {
             executeCommand("Effect \(item.title)") { tracks, clips in
                 (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.effectKind = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
             }
-            showToast("Applied effect: \(item.title) (\(item.revisionId))")
+            showToast("Applied effect: \(item.title)")
         case .transition:
             guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) else {
                 showToast("Add a video clip first")
@@ -1547,9 +1547,9 @@ final class PrototypeStore: ObservableObject {
                 showToast("Import audio or record Voice-Over")
             }
         case .stockClip:
-            showToast("Stock clips coming soon — import from Photos or Files")
+            showToast("Import clips from Photos or Files")
         case .textAnimation, .mediaAnimation:
-            showToast("Animations coming soon — use Keyframes to animate clips")
+            showToast("Use Keyframes to animate clips")
         }
     }
 

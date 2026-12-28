@@ -151,9 +151,9 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                         )
                     }
                     val (dotColor, statusText) = when {
-                        result.isFromOfflineCache -> palette.warning to if (result.hasCachedRemote) "Offline · Cached API" else "Offline · Built-in"
-                        result.isLiveApi -> palette.success to "Live API"
-                        result.hasCachedRemote -> palette.accentPrimary to "Cached API"
+                        result.isFromOfflineCache -> palette.warning to if (result.hasCachedRemote) "Offline · Saved" else "Offline · Built-in"
+                        result.isLiveApi -> palette.success to "Online"
+                        result.hasCachedRemote -> palette.accentPrimary to "Saved"
                         RemoteCatalogClient.supportsLiveApi(kind) -> {
                             (if (store.isFetchingCatalog) palette.accentPrimary else palette.textMuted) to
                                 if (store.isFetchingCatalog) "Syncing Studio…" else "Built-in"

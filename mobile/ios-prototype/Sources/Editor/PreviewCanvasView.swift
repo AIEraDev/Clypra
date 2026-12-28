@@ -136,19 +136,10 @@ struct PreviewCanvasView: View {
                 }
             }
 
-            // Top-left live engine & playback badges (shown for both real Metal and fallback preview)
+            // Top-left playback & missing-media badges
             if let b = base {
                 VStack {
                     HStack(spacing: 4) {
-                        if store.engineBridge.isEngineReady {
-                            HStack(spacing: 4) {
-                                Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
-                                Text("RUST v\(store.engineBridge.apiMajorVersion)").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.5).foregroundColor(.white)
-                            }
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.black.opacity(0.58))
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
                         if store.isPlaying {
                             HStack(spacing: 4) {
                                 Circle().fill(p.accentPrimary).frame(width: 5, height: 5)

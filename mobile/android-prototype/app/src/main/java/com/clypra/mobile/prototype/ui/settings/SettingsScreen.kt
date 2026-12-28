@@ -398,7 +398,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                         contentColor = palette.accentOnPrimary
                                     )
                                 ) {
-                                    Text("Test", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Preview", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -450,7 +450,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text("Launch Splash", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Cinema Frame Splice · AGSL GPU aurora", color = palette.textMuted, fontSize = 11.sp)
+                                Text("Cinema Frame Splice", color = palette.textMuted, fontSize = 11.sp)
                             }
                             Surface(
                                 color = palette.surfaceRaised,
@@ -765,10 +765,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { store.showToast("Clypra Mobile v0.1.0") },
-                                    onLongClick = { if (com.clypra.mobile.prototype.BuildConfig.DEBUG) store.showDebugMenu = true }
-                                )
+                                .clickable { store.showToast("Clypra Mobile v0.1.0") }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -790,7 +787,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text("Clypra Mobile", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text(store.engineSession.statusMessage, color = if (store.engineSession.isEngineReady) Color(0xFF22C55E) else palette.textMuted, fontSize = 11.sp)
+                                Text(if (store.engineSession.isEngineReady) "Ready" else "Starting…", color = if (store.engineSession.isEngineReady) Color(0xFF22C55E) else palette.textMuted, fontSize = 11.sp)
                             }
                             Text(
                                 "v0.1.0",
@@ -831,42 +828,6 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                 tint = palette.textMuted,
                                 modifier = Modifier.size(18.dp)
                             )
-                        }
-                        if (com.clypra.mobile.prototype.BuildConfig.DEBUG) {
-                            SettingsIndentedDivider(hairline)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { store.showDebugMenu = true }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(palette.textMuted.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.BugReport,
-                                        contentDescription = null,
-                                        tint = palette.textMuted,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("Debug Scenarios", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Fixtures, offline, errors & frame-time HUD", color = palette.textMuted, fontSize = 11.sp)
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
                         }
                     }
                 }

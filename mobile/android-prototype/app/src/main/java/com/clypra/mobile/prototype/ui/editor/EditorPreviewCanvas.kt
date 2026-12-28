@@ -284,7 +284,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     Box(Modifier.fillMaxWidth().height(0.5.dp).align(Alignment.Center).background(Color.White.copy(alpha = 0.12f)))
                 }
 
-                // Top-left live engine & playback badges
+                // Top-left playback & missing-media badges
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -292,24 +292,6 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (store.engineSession.isEngineReady) {
-                        Box(
-                            modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(5.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF22C55E)))
-                                Text(
-                                    "RUST v${store.engineSession.apiMajorVersion}",
-                                    color = Color.White,
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
-                                )
-                            }
-                        }
-                    }
                     if (store.isPlaying) {
                         Box(
                             modifier = Modifier

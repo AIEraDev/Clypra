@@ -135,7 +135,7 @@ struct SettingsView: View {
                                     }
                                     Spacer()
                                     Button { store.toggleTheme(origin: testBtnCenter) } label: {
-                                        Text("Test")
+                                        Text("Preview")
                                             .font(ClypraFont.sans(11.5, weight: .semibold))
                                             .foregroundColor(p.accentOnPrimary)
                                             .padding(.horizontal, 12).frame(height: 30)
@@ -174,7 +174,7 @@ struct SettingsView: View {
                                     Text("Launch Splash")
                                         .font(ClypraFont.sans(14, weight: .semibold))
                                         .foregroundColor(p.textPrimary)
-                                    Text("Cinema Frame Splice · GPU cyan aurora")
+                                    Text("Cinema Frame Splice")
                                         .font(ClypraFont.sans(11))
                                         .foregroundColor(p.textMuted)
                                 }
@@ -383,7 +383,7 @@ struct SettingsView: View {
                                 }
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("Clypra Mobile").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                                    Text(store.engineBridge.statusMessage).font(ClypraFont.sans(11)).foregroundColor(store.engineBridge.isEngineReady ? Color(hex: 0x22C55E) : p.textMuted)
+                                    Text(store.engineBridge.isEngineReady ? "Ready" : "Starting…").font(ClypraFont.sans(11)).foregroundColor(store.engineBridge.isEngineReady ? Color(hex: 0x22C55E) : p.textMuted)
                                 }
                                 Spacer()
                                 Text("v0.1.0").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)
@@ -391,9 +391,6 @@ struct SettingsView: View {
                             .padding(.horizontal, 16).padding(.vertical, 12)
                             .contentShape(Rectangle())
                             .onTapGesture { store.showToast("Clypra Mobile v0.1.0") }
-                            #if DEBUG
-                            .onLongPressGesture { store.showDebugMenu = true }
-                            #endif
 
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
 
@@ -413,27 +410,6 @@ struct SettingsView: View {
                                 .padding(.horizontal, 16).padding(.vertical, 12)
                             }
                             .buttonStyle(.plain)
-
-                            #if DEBUG
-                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
-
-                            Button { store.showDebugMenu = true } label: {
-                                HStack(spacing: 12) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 8).fill(p.textMuted.opacity(0.14)).frame(width: 30, height: 30)
-                                        Image(systemName: "ant").font(.system(size: 14)).foregroundColor(p.textMuted)
-                                    }
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text("Debug Scenarios").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                                        Text("Fixtures, offline, errors & frame-time HUD").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(p.textMuted)
-                                }
-                                .padding(.horizontal, 16).padding(.vertical, 12)
-                            }
-                            .buttonStyle(.plain)
-                            #endif
                         }
                         .background(cardBg)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
