@@ -7,7 +7,6 @@ import {
 } from "./types";
 import { renderToFrameSequence } from "./FrameRenderer";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
-import { ALL_TEMPLATES } from "./templates/index";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
 
 interface TemplateState {
@@ -65,11 +64,11 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
       });
     } catch (err) {
       console.warn(
-        "[Clypra:TemplateStore] Failed to fetch templates from API, falling back to static templates:",
+        "[Clypra:TemplateStore] Failed to fetch templates from API:",
         err,
       );
       set({
-        templates: ALL_TEMPLATES,
+        templates: [],
         isApiConnected: false,
         isLoading: false,
       });
@@ -130,17 +129,8 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
           err,
         );
         set({ isLoading: false });
-
-        // Fallback to static templates
-        const fallback = ALL_TEMPLATES.find((t) => t.id === loadedTemplate.id);
-        const fallbackData = fallback?.templateData || fallback?.lottieData;
-        if (fallbackData) {
-          loadedTemplate.templateData = fallbackData;
-          loadedTemplate.lottieData = fallbackData;
-        } else {
-          loadedTemplate.templateData = {};
-          loadedTemplate.lottieData = {};
-        }
+        loadedTemplate.templateData = {};
+        loadedTemplate.lottieData = {};
       }
     }
 
@@ -210,15 +200,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
             selected.id,
           );
         } catch (e) {
-          // Fallback to static meta
-          const staticFallback = ALL_TEMPLATES.find(
-            (t) => t.id === selected.id,
-          );
-          data =
-            staticFallback?.templateData ||
-            staticFallback?.lottieData ||
-            staticFallback ||
-            selected;
+          data = selected;
         }
       }
 

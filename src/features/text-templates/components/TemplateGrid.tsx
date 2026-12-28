@@ -18,7 +18,6 @@ import { useFavoritesStore } from "@/store/favoritesStore";
 import { usePrivateLibraryStore } from "@/store/privateLibraryStore";
 import { useAccountStore } from "@/store/accountStore";
 import { getApiBaseUrl } from "@/lib/api";
-import { ALL_TEMPLATES } from "../templates";
 
 // Pretty-print a category slug
 const formatCategoryLabel = (cat: string) =>
@@ -133,19 +132,15 @@ function getCategoryCacheKey(category: string): string {
   return `${getApiBaseUrl().replace(/\/+$/, "")}:${category}`;
 }
 
-export function getStaticTemplateFallback(category: string): TemplateDefinition[] {
-  return ALL_TEMPLATES.filter((template) => template.category === category);
+export function getStaticTemplateFallback(_category: string): TemplateDefinition[] {
+  return [];
 }
 
 export function mergeCategoryTemplates(
   remote: TemplateDefinition[],
-  category: string,
+  _category: string,
 ): TemplateDefinition[] {
-  const ids = new Set(remote.map((template) => template.id));
-  return [
-    ...remote,
-    ...getStaticTemplateFallback(category).filter((template) => !ids.has(template.id)),
-  ];
+  return [...remote];
 }
 
 export function clearTemplateGridCache(): void {
@@ -269,15 +264,7 @@ export function TemplateGrid({
         `[TemplateGrid] Failed to load category "${category}":`,
         err,
       );
-      const fallback = getStaticTemplateFallback(category);
-      if (fallback.length > 0) {
-        categoryCache.set(cacheKey, fallback);
-        categoryCacheTimestamps.set(cacheKey, Date.now());
-        setItems(fallback);
-        setError(null);
-      } else {
-        setError("Failed to load templates. Tap to retry.");
-      }
+      setError("Failed to load templates. Tap to retry.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }

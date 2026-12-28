@@ -279,26 +279,16 @@ export async function fetchAnimationPhase(
         : Array.isArray((payload as Record<string, unknown>)?.items)
           ? ((payload as Record<string, unknown>).items as unknown[])
           : [];
-      const presets = mergePhaseAnimationPresets(
-        items.map(normalizePreset).filter(Boolean) as RemoteTextAnimationPreset[],
-        phase,
-      );
+      const presets = items
+        .map(normalizePreset)
+        .filter(Boolean) as RemoteTextAnimationPreset[];
       phaseSnapshots[phase] = { presets, status: "ready" };
     } catch (error) {
-      const fallback = getBuiltinTextAnimationPresets(phase);
-      if (fallback.length > 0) {
-        phaseSnapshots[phase] = {
-          presets: mergePhaseAnimationPresets(previous.presets, phase),
-          status: "ready",
-          error: error instanceof Error ? error.message : "Unable to load animation catalog",
-        };
-      } else {
-        phaseSnapshots[phase] = {
-          ...previous,
-          status: "error",
-          error: error instanceof Error ? error.message : "Unable to load animation catalog",
-        };
-      }
+      phaseSnapshots[phase] = {
+        ...previous,
+        status: "error",
+        error: error instanceof Error ? error.message : "Unable to load animation catalog",
+      };
     } finally {
       phaseRequests[phase] = undefined;
       emit();
