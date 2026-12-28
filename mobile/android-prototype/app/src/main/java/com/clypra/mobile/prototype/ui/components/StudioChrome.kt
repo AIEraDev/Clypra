@@ -268,7 +268,7 @@ internal fun tabIconRes(tab: HomeTab): Int = when (tab) {
 
 internal fun tabLabel(tab: HomeTab): String = when (tab) {
     HomeTab.EDIT -> "Edit"
-    HomeTab.TEMPLATES -> "Templates"
+    HomeTab.TEMPLATES -> "Library"
     HomeTab.PROJECTS -> "Projects"
     HomeTab.CAPTURE -> "Capture"
     HomeTab.SETTINGS -> "Settings"

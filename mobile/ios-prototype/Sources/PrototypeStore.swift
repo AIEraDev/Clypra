@@ -1561,7 +1561,15 @@ final class PrototypeStore: ObservableObject {
         case .stockClip:
             showToast("Import clips from Photos or Files")
         case .textAnimation, .mediaAnimation:
-            showToast("Use Keyframes to animate clips")
+            if selectedClip != nil || activeProject?.clips.isEmpty == false {
+                if selectedClip == nil {
+                    selectedClipId = activeProject?.clips.first(where: { item.kind == .textAnimation ? ($0.kind == .text || $0.kind == .caption) : ($0.kind == .video || $0.kind == .image) })?.id
+                        ?? activeProject?.clips.first?.id
+                }
+                activeSheet = .animation
+            } else {
+                showToast("Add a clip to apply animations")
+            }
         }
     }
 

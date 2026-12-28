@@ -62,6 +62,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -95,6 +96,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -109,6 +111,7 @@ import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.R
 import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
 import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.state.EditorSheet
@@ -161,12 +164,15 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
     var selectedKind by remember { mutableStateOf(CatalogKind.TEXT_TEMPLATE) }
+    var previewItem by remember { mutableStateOf<CatalogItem?>(null) }
     var searchBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
 
     val kinds = listOf(
         CatalogKind.TEXT_TEMPLATE to "Templates",
         CatalogKind.TEXT_EFFECT to "Text FX",
         CatalogKind.CAPTION_STYLE to "Captions",
+        CatalogKind.TEXT_ANIMATION to "Text Anim",
+        CatalogKind.MEDIA_ANIMATION to "Clip Anim",
         CatalogKind.STICKER to "Stickers",
         CatalogKind.FILTER to "Filters",
         CatalogKind.VIDEO_EFFECT to "Effects",
@@ -204,19 +210,27 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Templates",
+                "Library",
                 color = palette.textPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                "${fetchResult.items.size}",
-                color = palette.textMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
+            if (store.isFetchingCatalog) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(13.dp),
+                    strokeWidth = 1.6.dp,
+                    color = palette.accentPrimary
+                )
+            } else {
+                Text(
+                    "${fetchResult.items.size}",
+                    color = palette.textMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
             Spacer(Modifier.weight(1f))
             if (fetchResult.isFromOfflineCache) {
                 Box(
@@ -401,10 +415,179 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                 TemplatePreviewCard(
                     item = item,
                     cached = item.isBuiltIn || store.catalogRepo.isCached(item.id),
-                    onClick = { useItem(item) }
+                    onClick = { previewItem = item },
+                    onUse = { useItem(item) }
                 )
             }
         }
+    }
+
+    previewItem?.let { item ->
+        LibraryItemPreviewModalSheet(
+            item = item,
+            cached = item.isBuiltIn || store.catalogRepo.isCached(item.id),
+            onDismiss = { previewItem = null },
+            onUse = {
+                previewItem = null
+                useItem(item)
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryItemPreviewModalSheet(
+    item: CatalogItem,
+    cached: Boolean,
+    onDismiss: () -> Unit,
+    onUse: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val base = Color(item.colorSeedHex)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val ctx = LocalContext.current
+    var bmp by remember(item.thumbnailUrl) {
+        mutableStateOf(item.thumbnailUrl?.let { StudioThumbnailLoader.getCached(it) })
+    }
+    var thumbFailed by remember(item.thumbnailUrl) { mutableStateOf(false) }
+    LaunchedEffect(item.thumbnailUrl) {
+        val url = item.thumbnailUrl
+        if (url.isNullOrBlank()) {
+            thumbFailed = true
+            return@LaunchedEffect
+        }
+        if (bmp == null) {
+            val loaded = StudioThumbnailLoader.load(url, ctx)
+            if (loaded != null) bmp = loaded else thumbFailed = true
+        }
+    }
+    val params = remember(item.params) { item.params.entries.sortedBy { it.key }.take(4) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = if (palette.isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(lerp(Color(0xFF0F151D), base, 0.18f), Color(0xFF0A0E14))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                val loaded = bmp
+                when {
+                    loaded != null -> Image(
+                        bitmap = loaded.asImageBitmap(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(16.dp)
+                    )
+                    thumbFailed -> Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                    else -> androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = palette.accentPrimary
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = item.title,
+                    color = palette.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LibraryMetaPill(item.kind.displayName, palette.accentPrimary.copy(alpha = 0.14f), palette.accentPrimary)
+                    LibraryMetaPill(item.category, palette.surfaceRaised, palette.textMuted)
+                    LibraryMetaPill(
+                        if (item.isFromApi) "Online" else "Built-in",
+                        if (cached) palette.success.copy(alpha = 0.14f) else palette.surfaceRaised,
+                        if (cached) palette.success else palette.textMuted
+                    )
+                    item.durationSec?.let { dur ->
+                        LibraryMetaPill(if (dur < 1.0) "${dur}s" else "${dur.toInt()}s", palette.surfaceRaised, palette.textMuted)
+                    }
+                }
+                if (params.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        params.forEach { (k, v) ->
+                            val lbl = k.replace("_", " ").replaceFirstChar { it.uppercase() }
+                            LibraryMetaPill("$lbl: ${String.format(java.util.Locale.US, "%.2f", v)}", palette.surfaceRaised, palette.textMuted)
+                        }
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.surfaceRaised)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Close", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.accentPrimary)
+                        .clickable(onClick = onUse),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Use in Project", color = palette.accentOnPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryMetaPill(label: String, bg: Color, fg: Color) {
+    Box(
+        modifier = Modifier
+            .background(bg, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 3.5.dp)
+    ) {
+        Text(label, color = fg, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -412,7 +595,8 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
 private fun TemplatePreviewCard(
     item: CatalogItem,
     cached: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onUse: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
@@ -597,7 +781,9 @@ private fun TemplatePreviewCard(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .background(palette.accentPrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.accentPrimary.copy(alpha = 0.14f))
+                        .clickable(onClick = onUse)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(

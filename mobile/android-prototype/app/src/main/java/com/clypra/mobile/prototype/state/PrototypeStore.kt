@@ -1564,7 +1564,18 @@ class PrototypeStore {
                 showToast("Import clips from Photos or Files")
             }
             CatalogKind.TEXT_ANIMATION, CatalogKind.MEDIA_ANIMATION -> {
-                showToast("Use Keyframes to animate clips")
+                val clips = activeProject?.clips.orEmpty()
+                if (clips.isNotEmpty()) {
+                    if (selectedClip == null) {
+                        selectedClipId = clips.firstOrNull {
+                            if (item.kind == CatalogKind.TEXT_ANIMATION) it.kind == ClipKind.TEXT || it.kind == ClipKind.CAPTION
+                            else it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE
+                        }?.id ?: clips.firstOrNull()?.id
+                    }
+                    activeSheet = EditorSheet.ANIMATION
+                } else {
+                    showToast("Add a clip to apply animations")
+                }
             }
         }
     }

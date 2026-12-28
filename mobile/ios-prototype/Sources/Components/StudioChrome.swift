@@ -81,7 +81,7 @@ struct ClypraFloatingBottomBar: View {
     private func tabLabel(_ tab: HomeTab) -> String {
         switch tab {
         case .edit: return "Edit"
-        case .templates: return "Templates"
+        case .templates: return "Library"
         case .projects: return "Projects"
         case .capture: return "Capture"
         case .settings: return "Settings"

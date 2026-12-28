@@ -6,6 +6,7 @@ import UIKit
 struct TemplatesHubView: View {
     @ObservedObject var store: PrototypeStore
     @State private var selectedKind: CatalogKind = .textTemplate
+    @State private var previewItem: CatalogItem? = nil
     @State private var searchBtnCenter: CGPoint = .zero
 
     var body: some View {
@@ -16,6 +17,8 @@ struct TemplatesHubView: View {
             (.textTemplate, "Templates"),
             (.textEffect, "Text FX"),
             (.captionStyle, "Captions"),
+            (.textAnimation, "Text Anim"),
+            (.mediaAnimation, "Clip Anim"),
             (.sticker, "Stickers"),
             (.filter, "Filters"),
             (.videoEffect, "Effects"),
@@ -31,14 +34,21 @@ struct TemplatesHubView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Templates")
+                Text("Library")
                     .font(ClypraFont.sans(22, weight: .bold))
                     .tracking(-0.5)
                     .foregroundColor(p.textPrimary)
-                Text("\(res.items.count)")
-                    .font(ClypraFont.sans(12, weight: .medium))
-                    .foregroundColor(p.textMuted)
-                    .padding(.leading, 2)
+                if store.isFetchingCatalog {
+                    ProgressView()
+                        .scaleEffect(0.68)
+                        .tint(p.accentPrimary)
+                        .padding(.leading, 4)
+                } else {
+                    Text("\(res.items.count)")
+                        .font(ClypraFont.sans(12, weight: .medium))
+                        .foregroundColor(p.textMuted)
+                        .padding(.leading, 2)
+                }
                 Spacer()
                 if res.isFromOfflineCache {
                     Text("Offline")
@@ -86,7 +96,7 @@ struct TemplatesHubView: View {
                     // Featured hero template banner with live remote preview
                     if let featured = res.items.first {
                         let base = Color(hex: featured.colorSeedHex)
-                        Button { useItem(featured) } label: {
+                        Button { previewItem = featured } label: {
                             ZStack(alignment: .bottomLeading) {
                                 LinearGradient(
                                     colors: [base.blended(with: p.accentPrimary, fraction: 0.25), base.blended(with: .black, fraction: 0.56)],
@@ -152,10 +162,10 @@ struct TemplatesHubView: View {
                             TemplateGridCardView(
                                 item: item,
                                 cached: item.isBuiltIn || store.catalogRepo.isCached(item.id),
-                                palette: p
-                            ) {
-                                useItem(item)
-                            }
+                                palette: p,
+                                onPreview: { previewItem = item },
+                                onUse: { useItem(item) }
+                            )
                         }
                     }
                 }
@@ -167,6 +177,131 @@ struct TemplatesHubView: View {
         .task(id: selectedKind) {
             await store.refreshCatalog(selectedKind)
         }
+        .sheet(item: $previewItem) { item in
+            LibraryItemPreviewSheetView(
+                item: item,
+                cached: item.isBuiltIn || store.catalogRepo.isCached(item.id),
+                palette: p,
+                onUse: {
+                    previewItem = nil
+                    useItem(item)
+                },
+                onClose: { previewItem = nil }
+            )
+            .presentationDetents([.height(430)])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(ClypraRadius.sheet)
+        }
+    }
+}
+
+private struct LibraryItemPreviewSheetView: View {
+    let item: CatalogItem
+    let cached: Bool
+    let palette: ClypraPalette
+    let onUse: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        let base = Color(hex: item.colorSeedHex)
+        let hasThumb = !(item.thumbnailUrl?.isEmpty ?? true)
+        let sortedParams = item.params.keys.sorted().prefix(4).map { ($0, item.params[$0] ?? 0) }
+        VStack(spacing: 0) {
+            SheetDragHandlePill(palette: palette)
+            VStack(alignment: .leading, spacing: 14) {
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color(hex: 0x0F151D).blended(with: base, fraction: 0.18),
+                            Color(hex: 0x0A0E14)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    if hasThumb {
+                        StudioRemoteImage(
+                            urlString: item.thumbnailUrl,
+                            contentMode: .fit,
+                            placeholder: { ProgressView().tint(palette.accentPrimary) },
+                            failure: { Text(item.title).font(ClypraFont.sans(18, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center).padding() }
+                        )
+                        .padding(16)
+                    } else {
+                        Text(item.title)
+                            .font(ClypraFont.sans(22, weight: .bold))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 18)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 176)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.title)
+                        .font(ClypraFont.sans(18, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
+                        .lineLimit(2)
+                    HStack(spacing: 6) {
+                        pill(item.kind.rawValue, palette.accentPrimary.opacity(0.14), palette.accentPrimary)
+                        pill(item.category, palette.surfaceRaised, palette.textMuted)
+                        pill(item.isFromApi ? "Online" : "Built-in", cached ? palette.success.opacity(0.14) : palette.surfaceRaised, cached ? palette.success : palette.textMuted)
+                        if let dur = item.durationSec {
+                            pill(dur < 1 ? "\(dur)s" : "\(Int(dur))s", palette.surfaceRaised, palette.textMuted)
+                        }
+                    }
+                    if !sortedParams.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(sortedParams, id: \.0) { k, v in
+                                    pill("\(k.replacingOccurrences(of: "_", with: " ").capitalized): \(String(format: "%.2f", v))", palette.surfaceRaised, palette.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 10) {
+                    Button(action: onClose) {
+                        Text("Close")
+                            .font(ClypraFont.sans(14, weight: .semibold))
+                            .foregroundColor(palette.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(palette.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: onUse) {
+                        Text("Use in Project")
+                            .font(ClypraFont.sans(14, weight: .semibold))
+                            .foregroundColor(palette.accentOnPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(palette.accentPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 16)
+        }
+        .background(palette.isDark ? palette.surfaceCard : Color.white)
+    }
+
+    private func pill(_ text: String, _ bg: Color, _ fg: Color) -> some View {
+        Text(text)
+            .font(ClypraFont.sans(10.5, weight: .semibold))
+            .foregroundColor(fg)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(bg)
+            .clipShape(Capsule())
     }
 }
 
@@ -174,14 +309,14 @@ private struct TemplateGridCardView: View {
     let item: CatalogItem
     let cached: Bool
     let palette: ClypraPalette
-    let action: () -> Void
+    let onPreview: () -> Void
+    let onUse: () -> Void
 
     var body: some View {
         let isDark = palette.isDark
         let base = Color(hex: item.colorSeedHex)
         let hasThumb = !(item.thumbnailUrl?.isEmpty ?? true)
-        Button(action: action) {
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
                 ZStack {
                     if hasThumb {
                         LinearGradient(
@@ -244,20 +379,23 @@ private struct TemplateGridCardView: View {
                         Text(item.isFromApi ? "\(item.category) · Online" : "\(item.category) · Built-in").font(ClypraFont.sans(10.5)).foregroundColor(palette.textMuted).lineLimit(1)
                     }
                     Spacer()
-                    Text("Use")
-                        .font(ClypraFont.sans(11, weight: .semibold))
-                        .foregroundColor(palette.accentPrimary)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(palette.accentPrimary.opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    Button(action: onUse) {
+                        Text("Use")
+                            .font(ClypraFont.sans(11, weight: .semibold))
+                            .foregroundColor(palette.accentPrimary)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(palette.accentPrimary.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 9)
             }
             .background(isDark ? palette.surfaceCard : Color.white)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
-        }
-        .buttonStyle(.plain)
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .onTapGesture(perform: onPreview)
     }
 
     @ViewBuilder
