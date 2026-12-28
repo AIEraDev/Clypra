@@ -76,10 +76,7 @@ struct FiltersStripSheetView: View {
 
         VStack(spacing: 11) {
             // Grabber
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             // Inline Intensity Slider (dimmed when Original)
             if targetClip == nil {
@@ -325,7 +322,7 @@ struct FiltersStripSheetView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(276), .large])
+        .presentationDetents([.height(276)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .presentationBackgroundInteraction(.enabled(upThrough: .height(276)))

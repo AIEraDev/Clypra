@@ -103,11 +103,7 @@ struct ExportSettingsSheetView: View {
         let badges = projectSummaryBadges(project: proj)
 
         VStack(spacing: 0) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
-                .padding(.bottom, 10)
+            SheetDragHandlePill(palette: p)
 
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -967,11 +963,7 @@ struct SendToDesktopSheetView: View {
         let files = payloadFiles
 
         VStack(alignment: .leading, spacing: 12) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -1068,7 +1060,7 @@ struct SendToDesktopSheetView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(500), .large])
+        .presentationDetents([.height(500)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .task {

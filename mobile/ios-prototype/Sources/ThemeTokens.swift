@@ -185,3 +185,18 @@ extension Color {
         #endif
     }
 }
+
+/// Canonical flagship sheet grab handle shared identically across all iOS bottom sheets
+/// (matches Android `SheetDragHandlePill()` 1:1: 36×4 capsule, 10pt top / 8pt bottom = 22pt slot).
+struct SheetDragHandlePill: View {
+    let palette: ClypraPalette
+    var body: some View {
+        Capsule()
+            .fill(palette.textMuted.opacity(0.35))
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .accessibilityHidden(true)
+    }
+}

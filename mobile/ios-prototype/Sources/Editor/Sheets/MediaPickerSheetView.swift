@@ -46,11 +46,7 @@ struct MediaPickerSheetView: View {
         let binCount = store.activeProject?.resolvedBinAssets.count ?? 0
 
         VStack(spacing: 0) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.32))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
-                .padding(.bottom, 10)
+            SheetDragHandlePill(palette: p)
 
             // Unified flagship header: Circular Close · Title + subtitle · Pill Files button
             ZStack {
@@ -630,11 +626,7 @@ struct LongVideoImportSheetView: View {
         let hairline = isDark ? Color.white.opacity(0.09) : p.borderDefault
 
         VStack(spacing: 0) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.32))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
+            SheetDragHandlePill(palette: p)
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
@@ -737,7 +729,7 @@ struct LongVideoImportSheetView: View {
         }
         .padding(.horizontal, 18)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(pending.isBlockedExtreme ? 330 : 386), .large])
+        .presentationDetents([.height(pending.isBlockedExtreme ? 330 : 386)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }

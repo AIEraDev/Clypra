@@ -30,13 +30,7 @@ struct NewProjectSheetView: View {
         ]
 
         VStack(alignment: .leading, spacing: 12) {
-            // Grabber
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
-                .padding(.bottom, 0)
+            SheetDragHandlePill(palette: p)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -118,7 +112,7 @@ struct NewProjectSheetView: View {
         }
         .padding(.horizontal, 18)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(392), .large])
+        .presentationDetents([.height(392)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear { selectedAspect = store.defaultAspect }
@@ -135,12 +129,7 @@ struct ProjectActionsSheetView: View {
         let isDark = p.isDark
 
         VStack(alignment: .leading, spacing: 8) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
+            SheetDragHandlePill(palette: p)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -177,7 +166,7 @@ struct ProjectActionsSheetView: View {
         }
         .padding(.horizontal, 18)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(292), .large])
+        .presentationDetents([.height(292)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }
@@ -218,11 +207,7 @@ struct DeleteProjectSheetView: View {
         let clipLabel = project.clips.count == 1 ? "1 clip" : "\(project.clips.count) clips"
 
         VStack(spacing: 0) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.32))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
+            SheetDragHandlePill(palette: p)
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
@@ -317,7 +302,7 @@ struct DeleteProjectSheetView: View {
         }
         .padding(.horizontal, 18)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(352), .large])
+        .presentationDetents([.height(352)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }
@@ -326,24 +311,28 @@ struct DeleteProjectSheetView: View {
 struct DebugScenarioSheetView: View {
     @ObservedObject var store: PrototypeStore
     var body: some View {
-        Form {
-            Section("Fixtures") {
-                HStack {
-                    Button("Empty") { store.loadDebugFixture("empty") }.buttonStyle(.bordered)
-                    Button("Short") { store.loadDebugFixture("short") }.buttonStyle(.bordered)
-                    Button("Large 5T") { store.loadDebugFixture("long") }.buttonStyle(.bordered)
+        VStack(spacing: 0) {
+            SheetDragHandlePill(palette: store.palette)
+            Form {
+                Section("Fixtures") {
+                    HStack {
+                        Button("Empty") { store.loadDebugFixture("empty") }.buttonStyle(.bordered)
+                        Button("Short") { store.loadDebugFixture("short") }.buttonStyle(.bordered)
+                        Button("Large 5T") { store.loadDebugFixture("long") }.buttonStyle(.bordered)
+                    }
+                }
+                Section("Force States") {
+                    Toggle("Force Export Failure", isOn: $store.scenario.exportShouldFail)
+                    Toggle("Permissions Granted", isOn: $store.scenario.permissionsGranted)
+                    Toggle("Limited Photo Access", isOn: $store.scenario.limitedPhotoAccess)
+                    Toggle("Online / Wi-Fi", isOn: $store.scenario.isOnline)
+                    Toggle("Low Battery (11%)", isOn: $store.scenario.lowBattery)
+                    Toggle("Frame-Time HUD", isOn: $store.scenario.showFrameHud)
                 }
             }
-            Section("Force States") {
-                Toggle("Force Export Failure", isOn: $store.scenario.exportShouldFail)
-                Toggle("Permissions Granted", isOn: $store.scenario.permissionsGranted)
-                Toggle("Limited Photo Access", isOn: $store.scenario.limitedPhotoAccess)
-                Toggle("Online / Wi-Fi", isOn: $store.scenario.isOnline)
-                Toggle("Low Battery (11%)", isOn: $store.scenario.lowBattery)
-                Toggle("Frame-Time HUD", isOn: $store.scenario.showFrameHud)
-            }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
         .presentationCornerRadius(ClypraRadius.sheet)
     }
 }

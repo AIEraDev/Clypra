@@ -13,11 +13,7 @@ struct AudioSheetView: View {
         let binAudio = (store.activeProject?.resolvedBinAssets ?? []).filter { $0.kind == .audio }
 
         VStack(alignment: .leading, spacing: 14) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             // Header
             HStack {
@@ -301,7 +297,7 @@ struct AudioSheetView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(p.surfaceCard)
-        .presentationDetents([.height((store.selectedClip?.kind == .audio || store.selectedClip?.kind == .video) ? 620 : (binAudio.isEmpty ? 340 : 460)), .large])
+        .presentationDetents([.height((store.selectedClip?.kind == .audio || store.selectedClip?.kind == .video) ? 620 : (binAudio.isEmpty ? 340 : 460))])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear { recorder.refreshPermissionState() }
@@ -388,11 +384,7 @@ struct FiltersEffectsSheetView: View {
         let target = store.selectedClip ?? store.activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image })
 
         VStack(alignment: .leading, spacing: 14) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             HStack {
                 Text("Filters, Color & Effects")
@@ -496,7 +488,7 @@ struct FiltersEffectsSheetView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(p.surfaceCard)
-        .presentationDetents([.height(500), .large])
+        .presentationDetents([.height(500)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }

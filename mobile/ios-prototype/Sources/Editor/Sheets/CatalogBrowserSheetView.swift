@@ -60,11 +60,7 @@ struct CatalogBrowserSheetView: View {
             : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
         VStack(alignment: .leading, spacing: 11) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             // Header
             HStack(alignment: .center, spacing: 8) {

@@ -161,11 +161,7 @@ struct FeedbackSheetView: View {
         let cardBg = isDark ? p.surfaceRaised : Color(hex: 0xF1F5F9)
 
         VStack(spacing: 0) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.42))
-                .frame(width: 40, height: 4.5)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
+            SheetDragHandlePill(palette: p)
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {

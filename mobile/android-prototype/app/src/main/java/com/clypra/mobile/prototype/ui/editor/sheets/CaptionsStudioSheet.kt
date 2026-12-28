@@ -192,14 +192,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
-        dragHandle = {
-            Box(
-                Modifier.padding(top = 12.dp, bottom = 4.dp)
-                    .size(width = 40.dp, height = 4.5.dp)
-                    .clip(CircleShape)
-                    .background(palette.textMuted.copy(alpha = 0.42f))
-            )
-        }
+        dragHandle = { SheetDragHandlePill() }
     ) {
         Column(
             modifier = Modifier

@@ -34,11 +34,7 @@ struct AnimationSheetView: View {
                 : clip.name
 
             VStack(alignment: .leading, spacing: 12) {
-                Capsule()
-                    .fill(p.textMuted.opacity(0.38))
-                    .frame(width: 36, height: 4)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
+                SheetDragHandlePill(palette: p)
 
                 // Header
                 HStack(alignment: .center) {
@@ -266,7 +262,7 @@ struct AnimationSheetView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
             .background(isDark ? p.surfaceCard : Color.white)
-            .presentationDetents([.height(490), .large])
+            .presentationDetents([.height(490)])
             .presentationCornerRadius(ClypraRadius.sheet)
             .presentationDragIndicator(.hidden)
             .task {

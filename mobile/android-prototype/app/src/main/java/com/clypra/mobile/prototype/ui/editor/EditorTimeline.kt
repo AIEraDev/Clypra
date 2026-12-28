@@ -950,7 +950,8 @@ private fun ClipActionSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.surfaceCard,
-        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
     ) {
         Column(
             modifier = Modifier
@@ -1021,7 +1022,8 @@ private fun TrackActionSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.surfaceCard,
-        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
     ) {
         Column(
             modifier = Modifier

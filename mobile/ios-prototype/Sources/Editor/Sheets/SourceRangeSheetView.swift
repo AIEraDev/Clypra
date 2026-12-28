@@ -30,10 +30,7 @@ struct SourceRangeSheetView: View {
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
 
         VStack(spacing: 14) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             // Header
             HStack(spacing: 10) {

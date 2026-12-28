@@ -79,11 +79,7 @@ struct TextSheetView: View {
 
         VStack(spacing: 12) {
             // Generous grabber hit/breathing area
-            Capsule()
-                .fill(p.textMuted.opacity(0.42))
-                .frame(width: 40, height: 4.5)
-                .padding(.top, 12)
-                .padding(.bottom, 2)
+            SheetDragHandlePill(palette: p)
 
             // Header
             HStack {

@@ -182,21 +182,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(palette.textMuted.copy(alpha = 0.35f))
-                )
-            }
-        }
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
     ) {
         Column(
             modifier = Modifier
@@ -559,10 +545,13 @@ internal fun DeleteProjectSheet(store: PrototypeStore, project: Project) {
 @Composable
 internal fun DebugScenarioModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = { store.showDebugMenu = false },
+        sheetState = sheetState,
         containerColor = palette.surfaceCard,
-        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
     ) {
         Column(
             Modifier

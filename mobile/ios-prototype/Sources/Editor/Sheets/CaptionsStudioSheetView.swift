@@ -93,11 +93,7 @@ struct CaptionsStudioSheetView: View {
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
 
         VStack(spacing: 12) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.42))
-                .frame(width: 40, height: 4.5)
-                .padding(.top, 12)
-                .padding(.bottom, 2)
+            SheetDragHandlePill(palette: p)
 
             // Header
             HStack {

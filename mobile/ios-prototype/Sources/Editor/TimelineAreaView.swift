@@ -532,14 +532,14 @@ struct TimelineAreaView: View {
             }
             .sheet(item: $actionTrack) { track in
                 TrackActionSheetView(store: store, track: track)
-                    .presentationDetents([.height(340), .large])
-                    .presentationDragIndicator(.visible)
+                    .presentationDetents([.height(340)])
+                    .presentationDragIndicator(.hidden)
                     .presentationCornerRadius(ClypraRadius.sheet)
             }
             .sheet(item: $actionClip) { clip in
                 ClipActionSheetView(store: store, clip: clip, renameDraft: $renameDraft)
-                    .presentationDetents([.height(480), .large])
-                    .presentationDragIndicator(.visible)
+                    .presentationDetents([.height(480)])
+                    .presentationDragIndicator(.hidden)
                     .presentationCornerRadius(ClypraRadius.sheet)
             }
             .onChange(of: store.showClipActions) { _, open in
@@ -666,6 +666,7 @@ private struct TrackActionSheetView: View {
     var body: some View {
         let p = store.palette
         VStack(alignment: .leading, spacing: 10) {
+            SheetDragHandlePill(palette: p)
             HStack {
                 Text(track.name)
                     .font(ClypraFont.sans(16, weight: .bold))
@@ -732,6 +733,7 @@ private struct ClipActionSheetView: View {
         let canJoin = store.activeProject.map { TimelineRules.findJoinableNextClip(for: clip, clips: $0.clips) != nil } ?? false
         ScrollView {
             VStack(alignment: .leading, spacing: 9) {
+                SheetDragHandlePill(palette: p)
                 HStack {
                     Text("Clip Actions")
                         .font(ClypraFont.sans(16, weight: .bold))

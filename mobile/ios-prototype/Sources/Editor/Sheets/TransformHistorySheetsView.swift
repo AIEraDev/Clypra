@@ -18,11 +18,7 @@ struct TransformBlendSheetView: View {
 
         if let target = store.selectedClip {
             VStack(alignment: .leading, spacing: 14) {
-                Capsule()
-                    .fill(p.textMuted.opacity(0.35))
-                    .frame(width: 36, height: 4)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
+                SheetDragHandlePill(palette: p)
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -216,7 +212,7 @@ struct TransformBlendSheetView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
             .background(p.surfaceCard)
-            .presentationDetents([.height(486), .large])
+            .presentationDetents([.height(486)])
             .presentationCornerRadius(ClypraRadius.sheet)
             .presentationDragIndicator(.hidden)
         } else {
@@ -235,11 +231,7 @@ struct HistorySheetView: View {
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
 
         VStack(alignment: .leading, spacing: 14) {
-            Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
+            SheetDragHandlePill(palette: p)
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
