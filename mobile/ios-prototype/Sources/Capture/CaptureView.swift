@@ -245,6 +245,7 @@ private struct CameraPreviewLayerView: UIViewRepresentable {
 struct CaptureView: View {
     @ObservedObject var store: PrototypeStore
     @StateObject private var camera = CameraBoothController()
+    @State private var showDiscardConfirm: Bool = false
 
     var body: some View {
         let p = store.palette
@@ -318,8 +319,12 @@ struct CaptureView: View {
                 // Top bar
                 HStack(spacing: 12) {
                     Button {
-                        camera.stopSession()
-                        store.homeTab = .edit
+                        if camera.isRecording {
+                            showDiscardConfirm = true
+                        } else {
+                            camera.stopSession()
+                            store.returnFromCapture()
+                        }
                     } label: {
                         ClypraIcon(name: .close, size: 16)
                             .foregroundColor(.white)
@@ -463,6 +468,19 @@ struct CaptureView: View {
         }
         .onAppear { camera.prepare() }
         .onDisappear { camera.stopSession() }
+        .alert("Discard recording?", isPresented: $showDiscardConfirm) {
+            Button("Discard & Exit", role: .destructive) {
+                camera.stopSession()
+                if let url = camera.recordedURL {
+                    try? FileManager.default.removeItem(at: url)
+                    camera.recordedURL = nil
+                }
+                store.returnFromCapture()
+            }
+            Button("Keep Recording", role: .cancel) {}
+        } message: {
+            Text("The active camera take will be discarded.")
+        }
     }
 
     private func formatTimer(_ sec: Double) -> String {

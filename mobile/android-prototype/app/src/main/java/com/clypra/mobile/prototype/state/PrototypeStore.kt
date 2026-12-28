@@ -78,7 +78,24 @@ class PrototypeStore {
     var scenario by mutableStateOf(DebugScenario())
 
     var homeTab by mutableStateOf(HomeTab.EDIT)
+    var previousHomeTab by mutableStateOf(HomeTab.EDIT)
+    var navDirection by mutableStateOf(1)
     var showSpotlightSearch by mutableStateOf(false)
+
+    fun navigateToHomeTab(next: HomeTab) {
+        if (next == homeTab) return
+        if (next == HomeTab.CAPTURE && homeTab != HomeTab.CAPTURE) {
+            previousHomeTab = homeTab
+        }
+        navDirection = if (next.ordinal >= homeTab.ordinal) 1 else -1
+        homeTab = next
+    }
+
+    fun returnFromCapture() {
+        val target = if (previousHomeTab == HomeTab.CAPTURE) HomeTab.EDIT else previousHomeTab
+        navDirection = -1
+        homeTab = target
+    }
     var spotlightOrigin by mutableStateOf(Offset.Unspecified)
     var recentSearches by mutableStateOf<List<String>>(emptyList())
 
@@ -200,6 +217,7 @@ class PrototypeStore {
         activeSheet = EditorSheet.NONE
         exportStage = ExportStage.IDLE
         isExportPresented = false
+        exportConfig = exportConfig.copy(customFileName = "")
         sourceRangeAsset = null
         pendingLongVideoImport = null
         pendingImportAsOverlay = false

@@ -251,7 +251,8 @@ data class ExportConfig(
     val resolution: String = "1080p",
     val fps: Int = 30,
     val quality: String = "High",
-    val codec: String = "h264"
+    val codec: String = "h264",
+    val customFileName: String = ""
 ) {
     val estimatedSizeMb: Int
         get() {

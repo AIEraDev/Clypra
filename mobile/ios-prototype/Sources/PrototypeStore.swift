@@ -36,7 +36,27 @@ final class PrototypeStore: ObservableObject {
     @Published var autoSaveEnabled: Bool = true
     @Published var scenario = DebugScenario()
     @Published var homeTab: HomeTab = .edit
+    @Published var previousHomeTab: HomeTab = .edit
+    @Published var navDirection: Int = 1
     @Published var showSpotlightSearch: Bool = false
+
+    func navigateToHomeTab(_ next: HomeTab) {
+        guard next != homeTab else { return }
+        if next == .capture && homeTab != .capture {
+            previousHomeTab = homeTab
+        }
+        let all = HomeTab.allCases
+        let curIdx = all.firstIndex(of: homeTab) ?? 0
+        let nextIdx = all.firstIndex(of: next) ?? 0
+        navDirection = nextIdx >= curIdx ? 1 : -1
+        homeTab = next
+    }
+
+    func returnFromCapture() {
+        let target: HomeTab = previousHomeTab == .capture ? .edit : previousHomeTab
+        navDirection = -1
+        homeTab = target
+    }
     var spotlightOrigin: CGPoint = .zero
     @Published var recentSearches: [String] = []
     @Published var projects: [Project] = []
@@ -150,6 +170,7 @@ final class PrototypeStore: ObservableObject {
         activeSheet = nil
         exportStage = .idle
         isExportPresented = false
+        exportConfig.customFileName = ""
         sourceRangeAsset = nil
         pendingLongVideoImport = nil
         pendingImportAsOverlay = false

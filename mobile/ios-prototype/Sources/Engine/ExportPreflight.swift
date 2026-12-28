@@ -396,4 +396,29 @@ enum ExportPreflight {
         Detail: \(sanitizedDetail)
         """
     }
+
+    /// Sanitizes a user-supplied export filename stem (no extension, no path separators, max 60 chars).
+    static func sanitizeExportFileName(_ raw: String, fallback: String = "Clypra_Export") -> String {
+        func clean(_ input: String) -> String {
+            var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = s.lowercased()
+            if lower.hasSuffix(".mp4") || lower.hasSuffix(".mov") {
+                s = String(s.dropLast(4))
+            }
+            s = s.replacingOccurrences(of: #"[/\\:*?"<>|\x00-\x1F]+"#, with: " ", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"[^a-zA-Z0-9._ -]+"#, with: "_", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"\s+"#, with: "_", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"_+"#, with: "_", options: .regularExpression)
+            let trimSet = CharacterSet(charactersIn: "._- ")
+            s = s.trimmingCharacters(in: trimSet)
+            if s.count > 60 {
+                s = String(s.prefix(60)).trimmingCharacters(in: trimSet)
+            }
+            return s
+        }
+        let cleaned = clean(raw)
+        if !cleaned.isEmpty { return cleaned }
+        let fb = clean(fallback)
+        return fb.isEmpty ? "Clypra_Export" : fb
+    }
 }

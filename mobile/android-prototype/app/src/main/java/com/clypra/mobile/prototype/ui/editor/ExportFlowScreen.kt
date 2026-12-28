@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Share
@@ -80,6 +82,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -214,6 +217,14 @@ fun ExportFlowScreen(store: PrototypeStore) {
     LaunchedEffect(proj?.id, proj?.clips?.size) {
         sourceProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             VideoExportEngine.inspectSourceProfile(proj)
+        }
+    }
+
+    LaunchedEffect(proj?.id) {
+        if (proj != null && store.exportConfig.customFileName.isBlank()) {
+            store.exportConfig = store.exportConfig.copy(
+                customFileName = ExportPreflight.sanitizeExportFileName("", proj.name)
+            )
         }
     }
 
@@ -875,6 +886,101 @@ private fun ExportConfigureStage(
                         ) { v ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             store.exportConfig = store.exportConfig.copy(codec = if (v == "HEVC") "hevc" else "h264")
+                        }
+                    }
+                }
+            }
+
+            // File Name Card
+            val resolvedFileName = ExportPreflight.sanitizeExportFileName(
+                store.exportConfig.customFileName,
+                proj?.name ?: "Clypra_Export"
+            )
+            Surface(
+                color = palette.surfaceCard,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.7.dp, hairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(14.dp))
+                        Text("File Name", color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Saves as $resolvedFileName.mp4",
+                            color = palette.textMuted,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.surfaceRaised)
+                            .border(0.6.dp, hairline, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BasicTextField(
+                            value = store.exportConfig.customFileName,
+                            onValueChange = { next ->
+                                store.exportConfig = store.exportConfig.copy(customFileName = next.take(64))
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = palette.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(palette.accentPrimary),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (store.exportConfig.customFileName.isEmpty()) {
+                                        Text(
+                                            ExportPreflight.sanitizeExportFileName("", proj?.name ?: "Clypra_Export"),
+                                            color = palette.textMuted,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                        if (store.exportConfig.customFileName.isNotEmpty()) {
+                            Icon(
+                                Icons.Outlined.Cancel,
+                                contentDescription = "Clear file name",
+                                tint = palette.textMuted,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        store.exportConfig = store.exportConfig.copy(customFileName = "")
+                                    }
+                            )
+                        }
+                        Surface(
+                            color = palette.bgCanvas.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                ".mp4",
+                                color = palette.textMuted,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
                     }
                 }

@@ -21,8 +21,11 @@ import android.os.HandlerThread
 import android.provider.Settings
 import android.view.Surface
 import android.view.TextureView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -210,6 +213,25 @@ fun CaptureScreen(store: PrototypeStore) {
             }
         }
 
+        var showDiscardConfirm by remember { mutableStateOf(false) }
+
+        val requestClose: () -> Unit = {
+            if (isRecording) {
+                showDiscardConfirm = true
+            } else {
+                holder.release()
+                store.returnFromCapture()
+            }
+        }
+
+        BackHandler(enabled = true) {
+            if (showDiscardConfirm) {
+                showDiscardConfirm = false
+            } else {
+                requestClose()
+            }
+        }
+
         // Top controls
         Row(
             modifier = Modifier
@@ -224,10 +246,7 @@ fun CaptureScreen(store: PrototypeStore) {
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable {
-                        holder.release()
-                        store.homeTab = HomeTab.EDIT
-                    },
+                    .clickable { requestClose() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(painterResource(ClypraIcons.Close), contentDescription = "Close camera", tint = Color.White, modifier = Modifier.size(16.dp))
@@ -390,6 +409,30 @@ fun CaptureScreen(store: PrototypeStore) {
                     Spacer(Modifier.size(46.dp))
                 }
             }
+        }
+
+        if (showDiscardConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDiscardConfirm = false },
+                title = { Text("Discard recording?") },
+                text = { Text("The active camera take will be discarded.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDiscardConfirm = false
+                            holder.stopRecording()
+                            recordedFile?.let { runCatching { it.delete() } }
+                            recordedFile = null
+                            holder.release()
+                            store.returnFromCapture()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.danger, contentColor = Color.White)
+                    ) { Text("Discard & Exit") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDiscardConfirm = false }) { Text("Keep Recording") }
+                }
+            )
         }
     }
 }

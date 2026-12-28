@@ -51,6 +51,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ArrowCircleDown
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
@@ -113,6 +114,8 @@ import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
 import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.platform.AppUpdateManager
+import com.clypra.mobile.prototype.platform.MobileUpdateStatus
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.HomeTab
 import com.clypra.mobile.prototype.state.PrototypeStore
@@ -794,6 +797,88 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                 color = palette.textMuted,
                                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, fontFeatureSettings = "tnum")
                             )
+                        }
+                        SettingsIndentedDivider(hairline)
+                        val updStatus = AppUpdateManager.status
+                        val updInfo = AppUpdateManager.updateInfo
+                        val updProgress = AppUpdateManager.downloadProgress
+                        val updSub = when (updStatus) {
+                            MobileUpdateStatus.CHECKING -> "Checking for updates…"
+                            MobileUpdateStatus.DOWNLOADING -> "Downloading v${updInfo?.version ?: ""}… $updProgress%"
+                            MobileUpdateStatus.DOWNLOADED -> "v${updInfo?.version ?: ""} ready — tap to install"
+                            MobileUpdateStatus.AVAILABLE -> "v${updInfo?.version ?: ""} available — tap to download"
+                            MobileUpdateStatus.UP_TO_DATE -> "You're up to date"
+                            MobileUpdateStatus.ERROR -> AppUpdateManager.errorMessage ?: "Tap to retry update"
+                            MobileUpdateStatus.IDLE -> "Check for new mobile releases"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    when (updStatus) {
+                                        MobileUpdateStatus.DOWNLOADED -> {
+                                            AppUpdateManager.openStoreOrInstall(context)?.let { store.showToast(it) }
+                                        }
+                                        MobileUpdateStatus.AVAILABLE, MobileUpdateStatus.ERROR -> {
+                                            AppUpdateManager.retryDownload(context)
+                                        }
+                                        MobileUpdateStatus.DOWNLOADING, MobileUpdateStatus.CHECKING -> Unit
+                                        else -> {
+                                            AppUpdateManager.check(context, silent = false, autoDownload = true)
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (updStatus == MobileUpdateStatus.DOWNLOADED || updStatus == MobileUpdateStatus.AVAILABLE) {
+                                            palette.accentPrimary.copy(alpha = 0.14f)
+                                        } else {
+                                            palette.surfaceRaised
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ArrowCircleDown,
+                                    contentDescription = null,
+                                    tint = if (updStatus == MobileUpdateStatus.DOWNLOADED || updStatus == MobileUpdateStatus.AVAILABLE) palette.accentPrimary else palette.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    if (updStatus == MobileUpdateStatus.DOWNLOADED) "Install Update" else "App Updates",
+                                    color = palette.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(updSub, color = if (updStatus == MobileUpdateStatus.DOWNLOADED) palette.accentPrimary else palette.textMuted, fontSize = 11.sp)
+                            }
+                            if (updStatus == MobileUpdateStatus.DOWNLOADED) {
+                                Surface(color = palette.accentPrimary.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        "Update",
+                                        color = palette.accentPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = palette.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                         SettingsIndentedDivider(hairline)
                         Row(

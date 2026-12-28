@@ -5,6 +5,8 @@ struct EditorView: View {
     var fallbackProject: Project? = nil
     @ObservedObject private var proxyMgr = ProxyManager.shared
     @Environment(\.horizontalSizeClass) private var hSizeClass
+    @State private var edgeSwipeOffset: CGFloat = 0
+    @State private var isEdgeSwiping: Bool = false
 
     var body: some View {
         let p = store.palette
@@ -230,6 +232,40 @@ struct EditorView: View {
                 }
 
             }
+            .offset(x: edgeSwipeOffset)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                    .onChanged { value in
+                        guard store.activeSheet == nil,
+                              !store.isExportPresented,
+                              store.exportStage == .idle,
+                              !store.isFullscreen else {
+                            return
+                        }
+                        if !isEdgeSwiping {
+                            if value.startLocation.x < 24 && value.translation.width > 8 && abs(value.translation.width) > abs(value.translation.height) * 1.4 {
+                                isEdgeSwiping = true
+                            } else {
+                                return
+                            }
+                        }
+                        edgeSwipeOffset = max(0, value.translation.width)
+                    }
+                    .onEnded { value in
+                        guard isEdgeSwiping else { return }
+                        isEdgeSwiping = false
+                        let shouldClose = value.translation.width > 110 || value.predictedEndTranslation.width > 240
+                        if shouldClose {
+                            store.haptic(0)
+                            edgeSwipeOffset = 0
+                            store.closeEditor()
+                        } else {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                edgeSwipeOffset = 0
+                            }
+                        }
+                    }
+            )
             .fullScreenCover(isPresented: $store.isExportPresented) {
                 ExportFlowView(store: store)
             }

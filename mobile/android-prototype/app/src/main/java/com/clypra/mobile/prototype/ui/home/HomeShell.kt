@@ -1,6 +1,8 @@
 package com.clypra.mobile.prototype.ui.home
 
+import android.app.Activity
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -100,6 +102,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -117,6 +120,8 @@ import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
 import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.platform.AppUpdateManager
+import com.clypra.mobile.prototype.platform.MobileUpdateStatus
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.HomeTab
 import com.clypra.mobile.prototype.state.PrototypeStore
@@ -162,6 +167,38 @@ import com.clypra.mobile.prototype.ui.templates.TemplatesHubScreen
 @Composable
 fun HomeShell(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    var lastBackPressMs by remember { mutableStateOf(0L) }
+
+    BackHandler(enabled = store.activeProjectId == null) {
+        when {
+            store.showSpotlightSearch -> store.showSpotlightSearch = false
+            store.deleteProjectConfirmTarget != null -> store.deleteProjectConfirmTarget = null
+            store.projectMenuTarget != null -> store.projectMenuTarget = null
+            store.showNewProjectSheet -> store.showNewProjectSheet = false
+            store.activeSheet == EditorSheet.SEND_TO_DESKTOP -> store.activeSheet = EditorSheet.NONE
+            store.showDebugMenu -> store.showDebugMenu = false
+            store.homeTab == HomeTab.CAPTURE -> {
+                if (store.scenario.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                store.returnFromCapture()
+            }
+            store.homeTab != HomeTab.EDIT -> {
+                if (store.scenario.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                store.navigateToHomeTab(HomeTab.EDIT)
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2000L) {
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPressMs = now
+                    store.showToast("Press back again to exit")
+                }
+            }
+        }
+    }
+
     LaunchedEffect(store.scenario.slowLoad) {
         if (store.scenario.slowLoad) {
             store.isHomeLoading = true
@@ -214,7 +251,7 @@ fun HomeShell(store: PrototypeStore) {
                         val selected = store.homeTab == tab
                         NavigationRailItem(
                             selected = selected,
-                            onClick = { store.homeTab = tab },
+                            onClick = { store.navigateToHomeTab(tab) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = palette.accentPrimary,
                                 selectedTextColor = palette.accentPrimary,
@@ -240,12 +277,53 @@ fun HomeShell(store: PrototypeStore) {
         } else {
             Box(contentModifier) {
                 HomeTabContent(store, columns = if (isMedium) 2 else 1)
+                val updInfo = AppUpdateManager.updateInfo
+                val updStatus = AppUpdateManager.status
+                if (store.homeTab != HomeTab.CAPTURE &&
+                    updInfo != null &&
+                    (updStatus == MobileUpdateStatus.DOWNLOADING ||
+                        updStatus == MobileUpdateStatus.DOWNLOADED ||
+                        updStatus == MobileUpdateStatus.AVAILABLE)
+                ) {
+                    Surface(
+                        color = palette.surfaceFloating,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(0.8.dp, palette.accentPrimary.copy(alpha = 0.45f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .zIndex(11f)
+                            .navigationBarsPadding()
+                            .padding(bottom = 80.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(enabled = updStatus != MobileUpdateStatus.DOWNLOADING) {
+                                if (updStatus == MobileUpdateStatus.DOWNLOADED) {
+                                    AppUpdateManager.openStoreOrInstall(context)?.let { store.showToast(it) }
+                                } else {
+                                    AppUpdateManager.retryDownload(context)
+                                }
+                            }
+                    ) {
+                        val pillText = when (updStatus) {
+                            MobileUpdateStatus.DOWNLOADING -> "Downloading v${updInfo.version}… ${AppUpdateManager.downloadProgress}%"
+                            MobileUpdateStatus.DOWNLOADED -> "Install update v${updInfo.version}"
+                            else -> "Update v${updInfo.version} available"
+                        }
+                        Text(
+                            pillText,
+                            color = palette.accentPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
                 if (store.homeTab != HomeTab.CAPTURE) {
                     ClypraBottomNavBar(
                         activeTab = store.homeTab,
                         hapticsEnabled = store.scenario.hapticsEnabled,
                         reduceMotion = store.scenario.reduceMotion,
-                        onSelect = { store.homeTab = it },
+                        onSelect = { store.navigateToHomeTab(it) },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .zIndex(10f)
@@ -284,7 +362,8 @@ internal fun HomeTabContent(store: PrototypeStore, columns: Int) {
             if (store.scenario.reduceMotion) {
                 fadeIn(tween(150)) togetherWith fadeOut(tween(120))
             } else {
-                (slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it } togetherWith
+                val dir = if (store.navDirection >= 0) 1 else -1
+                (slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { width -> width * dir } togetherWith
                     fadeOut(animationSpec = tween(180)))
                     .apply { targetContentZIndex = 1f }
             }

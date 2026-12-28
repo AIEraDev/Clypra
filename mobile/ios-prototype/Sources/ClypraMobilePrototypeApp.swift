@@ -116,6 +116,7 @@ struct ClypraMobilePrototypeApp: App {
                     store.syncSeqWithLoadedProjects(saved.projects)
                 }
                 store.engineBridge.initializeAsync()
+                AppUpdateManager.shared.checkOnStartup()
             }
             .onChange(of: store.projects) { _, _ in persistState() }
             .onChange(of: store.darkTheme) { _, _ in persistState() }

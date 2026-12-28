@@ -136,19 +136,34 @@ fun EditorScreen(store: PrototypeStore, fallbackProject: Project? = null) {
     }
     LaunchedEffect(Unit) { StudioTextEffectRenderer.prewarm(editorCtx) }
 
-    BackHandler(enabled = true) {
-        when {
-            store.activeSheet != EditorSheet.NONE -> store.activeSheet = EditorSheet.NONE
-            store.exportStage != ExportStage.IDLE -> if (store.exportStage != ExportStage.RUNNING) store.exportStage = ExportStage.IDLE
-            store.isFullscreen -> store.isFullscreen = false
-            store.isOverlayToolbarOpen -> store.isOverlayToolbarOpen = false
-            store.selectedClipId != null -> store.selectedClipId = null
-            else -> showExitConfirm = true
-        }
-    }
-
     fun triggerHaptic(type: HapticFeedbackType = HapticFeedbackType.TextHandleMove) {
         if (store.scenario.hapticsEnabled) haptics.performHapticFeedback(type)
+    }
+
+    BackHandler(enabled = !store.isExportPresented && store.exportStage == ExportStage.IDLE) {
+        when {
+            showExitConfirm -> showExitConfirm = false
+            store.activeSheet != EditorSheet.NONE -> {
+                triggerHaptic()
+                store.activeSheet = EditorSheet.NONE
+            }
+            store.isFullscreen -> {
+                triggerHaptic()
+                store.isFullscreen = false
+            }
+            store.isOverlayToolbarOpen -> {
+                triggerHaptic()
+                store.isOverlayToolbarOpen = false
+            }
+            store.selectedClipId != null -> {
+                triggerHaptic()
+                store.selectedClipId = null
+            }
+            else -> {
+                store.isPlaying = false
+                showExitConfirm = true
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -275,7 +290,7 @@ fun EditorScreen(store: PrototypeStore, fallbackProject: Project? = null) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { showExitConfirm = false },
                 title = { Text("Leave editor?") },
-                text = { Text("Your project is autosaved. Return to Projects?") },
+                text = { Text("Your project is autosaved. Return to home?") },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -286,7 +301,7 @@ fun EditorScreen(store: PrototypeStore, fallbackProject: Project? = null) {
                             containerColor = palette.accentPrimary,
                             contentColor = palette.accentOnPrimary
                         )
-                    ) { Text("Go Home") }
+                    ) { Text("Close") }
                 },
                 dismissButton = {
                     androidx.compose.material3.TextButton(onClick = { showExitConfirm = false }) {

@@ -328,6 +328,7 @@ struct ExportConfig: Equatable {
     var fps: Int = 30
     var quality: String = "High"
     var codec: String = "h264" // "h264" | "hevc"
+    var customFileName: String = ""
     var estimatedSizeMb: Int {
         let base = resolution == "4K" ? 186 : (resolution == "1080p" ? 64 : 28)
         let codecFactor = codec.lowercased() == "hevc" ? 0.68 : 1.0

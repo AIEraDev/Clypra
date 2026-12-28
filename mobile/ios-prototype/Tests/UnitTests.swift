@@ -458,6 +458,24 @@ struct MobileUnitTests {
         let effNone = TimelineRules.effectiveFilter(for: vPlain, tracks: allFTracks, clips: allFClips, at: 9.0)
         expect(effNone.preset == "None", "video outside filter clip resolves to None")
 
+        // Export file naming sanitization
+        expect(ExportPreflight.sanitizeExportFileName("My Summer Reel.mp4", fallback: "Fallback") == "My_Summer_Reel", "strips .mp4 extension and normalizes spaces")
+        expect(ExportPreflight.sanitizeExportFileName("../evil/path:*?\"<>|.mov", fallback: "Fallback") == "evil_path", "strips traversal separators and illegal filename chars")
+        expect(ExportPreflight.sanitizeExportFileName("   ", fallback: "Holiday Edit!") == "Holiday_Edit", "empty custom name falls back to sanitized project name")
+        expect(ExportPreflight.sanitizeExportFileName("", fallback: "???") == "Clypra_Export", "blank custom and fallback produce Clypra_Export")
+        expect(ExportPreflight.sanitizeExportFileName(String(repeating: "a", count: 80), fallback: "Fallback").count == 60, "caps sanitized filename at 60 characters")
+
+        // AppUpdateManager semver & strict platform manifest filtering
+        expect(AppUpdateManager.compareSemver("0.2.0", "0.1.9") > 0, "semver 0.2.0 > 0.1.9")
+        expect(AppUpdateManager.compareSemver("v1.0.0", "1.0.0") == 0, "semver ignores v prefix")
+        expect(AppUpdateManager.compareSemver("0.1.0", "0.2.0") < 0, "semver 0.1.0 < 0.2.0")
+        let desktopOnlyManifest = #"{"version":"1.9.4","platforms":{"darwin-aarch64":{"url":"https://example.com/mac.dmg"}}}"#.data(using: .utf8)!
+        expect(AppUpdateManager.parseManifest(data: desktopOnlyManifest, platform: "ios", localVersion: "0.1.0") == nil, "desktop-only manifest ignored on iOS")
+        let iosManifest = #"{"version":"0.2.0","platforms":{"ios":{"storeUrl":"https://apps.apple.com/app/clypra","notes":"Bug fixes"}}}"#.data(using: .utf8)!
+        expect(AppUpdateManager.parseManifest(data: iosManifest, platform: "ios", localVersion: "0.1.0")?.version == "0.2.0", "valid iOS manifest parsed")
+        let insecureManifest = #"{"version":"0.2.0","platforms":{"ios":{"storeUrl":"http://insecure.example.com/app"}}}"#.data(using: .utf8)!
+        expect(AppUpdateManager.parseManifest(data: insecureManifest, platform: "ios", localVersion: "0.1.0") == nil, "rejects non-HTTPS update URL")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

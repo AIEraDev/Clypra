@@ -5,6 +5,7 @@ import UIKit
 
 struct HomeShellView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var updateMgr = AppUpdateManager.shared
     @Namespace private var navNamespace
 
     var body: some View {
@@ -25,7 +26,7 @@ struct HomeShellView: View {
                 store.scenario.reduceMotion
                     ? .opacity
                     : .asymmetric(
-                        insertion: .move(edge: .trailing),
+                        insertion: .move(edge: store.navDirection >= 0 ? .trailing : .leading),
                         removal: .opacity
                     )
             )
@@ -35,6 +36,30 @@ struct HomeShellView: View {
             .blur(radius: store.showSpotlightSearch && !store.scenario.reduceMotion ? 14 : 0)
             .animation(.easeOut(duration: 0.24), value: store.homeTab)
             .animation(.easeOut(duration: 0.22), value: store.showSpotlightSearch)
+
+            // Compact update pill (only shown when a newer iOS release is available)
+            if store.homeTab != .capture, updateMgr.status == .available, let info = updateMgr.updateInfo {
+                Button {
+                    updateMgr.openUpdate()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Update v\(info.version) available")
+                            .font(ClypraFont.sans(12, weight: .semibold))
+                    }
+                    .foregroundColor(p.accentPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(p.surfaceFloating)
+                    .overlay(Capsule().stroke(p.accentPrimary.opacity(0.45), lineWidth: 0.8))
+                    .clipShape(Capsule())
+                    .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 76)
+                .zIndex(11)
+            }
 
             // Solid opaque Floating Glass Island bottom bar (Option A, subtle 3pt shadow)
             if store.homeTab != .capture {
@@ -47,7 +72,7 @@ struct HomeShellView: View {
                     if nextTab != store.homeTab {
                         store.haptic(0)
                     }
-                    store.homeTab = nextTab
+                    store.navigateToHomeTab(nextTab)
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 0)

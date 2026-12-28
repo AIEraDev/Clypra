@@ -5,6 +5,7 @@ import UIKit
 
 struct SettingsView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var updateMgr = AppUpdateManager.shared
     @ObservedObject private var proxyMgr = ProxyManager.shared
     @State private var testBtnCenter: CGPoint = .zero
     @State private var searchBtnCenter: CGPoint = .zero
@@ -391,6 +392,58 @@ struct SettingsView: View {
                             .padding(.horizontal, 16).padding(.vertical, 12)
                             .contentShape(Rectangle())
                             .onTapGesture { store.showToast("Clypra Mobile v0.1.0") }
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            Button {
+                                if updateMgr.status == .available {
+                                    updateMgr.openUpdate()
+                                } else if updateMgr.status != .checking {
+                                    updateMgr.check(silent: false)
+                                }
+                            } label: {
+                                let subText: String = {
+                                    switch updateMgr.status {
+                                    case .checking: return "Checking for updates…"
+                                    case .available: return "v\(updateMgr.updateInfo?.version ?? "") available — tap to update"
+                                    case .upToDate: return "You're up to date"
+                                    case .error(let msg): return msg
+                                    case .idle: return "Check for new mobile releases"
+                                    }
+                                }()
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .fill(updateMgr.status == .available ? p.accentPrimary.opacity(0.14) : p.surfaceRaised)
+                                            .frame(width: 30, height: 30)
+                                        Image(systemName: "arrow.down.circle.fill")
+                                            .font(.system(size: 14))
+                                            .foregroundColor(updateMgr.status == .available ? p.accentPrimary : p.textMuted)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(updateMgr.status == .available ? "Install Update" : "App Updates")
+                                            .font(ClypraFont.sans(14, weight: .semibold))
+                                            .foregroundColor(p.textPrimary)
+                                        Text(subText)
+                                            .font(ClypraFont.sans(11))
+                                            .foregroundColor(updateMgr.status == .available ? p.accentPrimary : p.textMuted)
+                                    }
+                                    Spacer()
+                                    if updateMgr.status == .available {
+                                        Text("Update")
+                                            .font(ClypraFont.sans(11, weight: .bold))
+                                            .foregroundColor(p.accentPrimary)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 4)
+                                            .background(p.accentPrimary.opacity(0.16))
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    } else {
+                                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(p.textMuted)
+                                    }
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 12)
+                            }
+                            .buttonStyle(.plain)
 
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
 

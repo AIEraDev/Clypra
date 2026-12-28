@@ -404,4 +404,24 @@ object ExportPreflight {
             append("Detail: $sanitized")
         }
     }
+
+    /** Sanitizes a user-supplied export filename stem (no extension, no path separators, max 60 chars). */
+    fun sanitizeExportFileName(raw: String, fallback: String = "Clypra_Export"): String {
+        fun clean(input: String): String {
+            var s = input.trim()
+            if (s.lowercase(Locale.US).endsWith(".mp4") || s.lowercase(Locale.US).endsWith(".mov")) {
+                s = s.dropLast(4)
+            }
+            s = s.replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]+"), " ")
+            s = s.replace(Regex("[^a-zA-Z0-9._ -]+"), "_")
+            s = s.replace(Regex("\\s+"), "_")
+            s = s.replace(Regex("_+"), "_")
+            s = s.trim('.', '_', '-', ' ')
+            if (s.length > 60) s = s.take(60).trim('.', '_', '-', ' ')
+            return s
+        }
+        val cleaned = clean(raw)
+        if (cleaned.isNotEmpty()) return cleaned
+        return clean(fallback).ifEmpty { "Clypra_Export" }
+    }
 }

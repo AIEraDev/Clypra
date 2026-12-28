@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
                         s.syncSeqWithLoadedProjects(saved.projects)
                     }
                     s.engineSession.initializeAsync()
+                    com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
                 }
             }
             LaunchedEffect(

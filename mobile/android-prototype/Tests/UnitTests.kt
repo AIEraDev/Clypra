@@ -411,6 +411,13 @@ fun main() {
     expect(ovPreset == "Warm" && abs(ovInt - 0.6f) < 0.001f, "per-clip filter overrides timeline filter clip")
     expect(TimelineRules.effectiveFilter(vPlain, allFTracks, allFClips, 9.0).first == "None", "video outside filter clip resolves to None")
 
+    // Export file naming sanitization
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("My Summer Reel.mp4", "Fallback") == "My_Summer_Reel", "strips .mp4 extension and normalizes spaces")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("../evil/path:*?\"<>|.mov", "Fallback") == "evil_path", "strips traversal separators and illegal filename chars")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("   ", "Holiday Edit!") == "Holiday_Edit", "empty custom name falls back to sanitized project name")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("", "???") == "Clypra_Export", "blank custom and fallback produce Clypra_Export")
+    expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("a".repeat(80), "Fallback").length == 60, "caps sanitized filename at 60 characters")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

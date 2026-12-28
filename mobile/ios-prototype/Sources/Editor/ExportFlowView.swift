@@ -212,6 +212,9 @@ struct ExportFlowView: View {
         .interactiveDismissDisabled(store.exportStage == .running)
         .onAppear {
             device = VideoExportEngine.inspectDevice(isOnline: store.scenario.isOnline)
+            if let proj = proj, store.exportConfig.customFileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                store.exportConfig.customFileName = ExportPreflight.sanitizeExportFileName("", fallback: proj.name)
+            }
         }
         .task(id: proj?.id) {
             sourceProfile = await VideoExportEngine.inspectSourceProfile(project: proj)
@@ -517,6 +520,68 @@ struct ExportFlowView: View {
                     .background(cardBg)
                     .overlay(RoundedRectangle(cornerRadius: 15).stroke(hairline, lineWidth: 0.7))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
+
+                    // File Name Card
+                    let resolvedStem = ExportPreflight.sanitizeExportFileName(
+                        store.exportConfig.customFileName,
+                        fallback: proj?.name ?? "Clypra_Export"
+                    )
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(p.accentPrimary)
+                            Text("File Name")
+                                .font(ClypraFont.sans(12.5, weight: .semibold))
+                                .foregroundColor(p.textPrimary)
+                            Spacer()
+                            Text("Saves as \(resolvedStem).mp4")
+                                .font(ClypraFont.sans(10.5))
+                                .foregroundColor(p.textMuted)
+                                .lineLimit(1)
+                        }
+                        HStack(spacing: 8) {
+                            TextField(
+                                ExportPreflight.sanitizeExportFileName("", fallback: proj?.name ?? "Clypra_Export"),
+                                text: Binding(
+                                    get: { store.exportConfig.customFileName },
+                                    set: { store.exportConfig.customFileName = String($0.prefix(64)) }
+                                )
+                            )
+                            .font(ClypraFont.sans(13, weight: .medium))
+                            .foregroundColor(p.textPrimary)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            if !store.exportConfig.customFileName.isEmpty {
+                                Button {
+                                    store.exportConfig.customFileName = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(p.textMuted)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Clear file name")
+                            }
+                            Text(".mp4")
+                                .font(ClypraFont.mono(10.5, weight: .semibold))
+                                .foregroundColor(p.textMuted)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(p.bgCanvas.opacity(0.75))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                        .background(p.surfaceRaised)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(hairline, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 11)
+                    .background(cardBg)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.7))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
 
                     // Auto-Save Destination Row
                     HStack(spacing: 11) {

@@ -266,10 +266,21 @@ object VideoExportEngine {
             .roundToInt()
             .coerceAtLeast(1_500_000)
 
-        val safeName = snapshot.name.replace(Regex("[^a-zA-Z0-9_-]+"), "_").trim('_').ifEmpty { "Clypra_Export" }
+        val hasCustomName = config.customFileName.isNotBlank()
+        val safeName = ExportPreflight.sanitizeExportFileName(config.customFileName, snapshot.name)
         val stamp = System.currentTimeMillis() / 1000L
         val outDir = exportsDir(appCtx)
-        val finalFile = File(outDir, "${safeName}_${config.resolution}_${stamp}.mp4")
+        val finalFile = if (hasCustomName) {
+            var candidate = File(outDir, "${safeName}.mp4")
+            var idx = 2
+            while (candidate.exists()) {
+                candidate = File(outDir, "${safeName}_${idx}.mp4")
+                idx++
+            }
+            candidate
+        } else {
+            File(outDir, "${safeName}_${config.resolution}_${stamp}.mp4")
+        }
         val tmpFile = File(outDir, "${safeName}_${stamp}.tmp.mp4")
         if (tmpFile.exists()) tmpFile.delete()
 

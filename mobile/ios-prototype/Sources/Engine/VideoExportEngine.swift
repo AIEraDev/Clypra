@@ -206,13 +206,22 @@ final class VideoExportEngine: ObservableObject {
         let fps = max(15, min(60, config.fps))
         let mutedTracks = Set(project.tracks.filter { $0.muted }.map { $0.id })
 
-        let safeName = project.name
-            .replacingOccurrences(of: "[^a-zA-Z0-9_-]+", with: "_", options: .regularExpression)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "_"))
-        let stem = safeName.isEmpty ? "Clypra_Export" : safeName
+        let hasCustomName = !config.customFileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let stem = ExportPreflight.sanitizeExportFileName(config.customFileName, fallback: project.name)
         let stamp = Int(Date().timeIntervalSince1970)
         let outDir = Self.exportsDirectory()
-        let finalUrl = outDir.appendingPathComponent("\(stem)_\(config.resolution)_\(stamp).mp4")
+        let finalUrl: URL = {
+            guard hasCustomName else {
+                return outDir.appendingPathComponent("\(stem)_\(config.resolution)_\(stamp).mp4")
+            }
+            var candidate = outDir.appendingPathComponent("\(stem).mp4")
+            var idx = 2
+            while FileManager.default.fileExists(atPath: candidate.path) {
+                candidate = outDir.appendingPathComponent("\(stem)_\(idx).mp4")
+                idx += 1
+            }
+            return candidate
+        }()
         let tmpUrl = outDir.appendingPathComponent("\(stem)_\(stamp).tmp.mp4")
         try? FileManager.default.removeItem(at: tmpUrl)
 
