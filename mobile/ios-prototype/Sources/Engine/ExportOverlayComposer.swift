@@ -61,6 +61,19 @@ enum ExportOverlayComposer {
         }
     }
 
+    /// Renders images carrying EXIF orientation metadata into an upright `.up` bitmap so
+    /// `cgImage` / `CIImage` exports match the live preview orientation 1:1.
+    private static func normalizedUprightImage(_ image: UIImage) -> UIImage {
+        if image.imageOrientation == .up { return image }
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.opaque = false
+        let size = CGSize(width: max(1, image.size.width), height: max(1, image.size.height))
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     private static func makePrepared(
         startSec: Double,
         endSec: Double,
@@ -108,7 +121,8 @@ enum ExportOverlayComposer {
             let end = clip.startTimeSec + clip.durationSec
             switch clip.kind {
             case .image:
-                guard let path = clip.mediaAssetId, let uiImg = UIImage(contentsOfFile: path) else { continue }
+                guard let path = clip.mediaAssetId, let rawImg = UIImage(contentsOfFile: path) else { continue }
+                let uiImg = normalizedUprightImage(rawImg)
                 if let ov = makePrepared(startSec: start, endSec: end, image: uiImg, targetSize: computePipSize(imgSize: uiImg.size, renderSize: renderSize), clip: clip, renderSize: renderSize) {
                     result.append(ov)
                 }

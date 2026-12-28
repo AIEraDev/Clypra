@@ -290,19 +290,26 @@ final class VideoExportEngine: ObservableObject {
                     onFailure("Nothing to export — add a video, image, or text clip first.")
                     return
                 }
-                guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: totalDur, fps: fps) else {
-                    onFailure("Could not prepare canvas background for export.")
+                guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: 1.0, fps: fps) else {
+                    fail(.muxOrIntegrity, "Could not prepare canvas background for export.")
                     return
                 }
                 let blankAsset = AVURLAsset(url: blackUrl)
                 guard let src = (try? await blankAsset.loadTracks(withMediaType: .video))?.first else {
-                fail(.muxOrIntegrity, "Blank background clip missing video track.")
-                return
-            }
-                    let blankDur = (try? await blankAsset.load(.duration)) ?? totalCm
-                    let dur = min(totalCm, blankDur)
-                    try? compVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: src, at: .zero)
-                    insertedAnyVideo = true
+                    fail(.muxOrIntegrity, "Blank background clip missing video track.")
+                    return
+                }
+                let chunkDur = (try? await blankAsset.load(.duration)) ?? CMTime(seconds: 1.0, preferredTimescale: 600)
+                let safeChunk = CMTimeGetSeconds(chunkDur) > 0.05 ? chunkDur : CMTime(seconds: 1.0, preferredTimescale: 600)
+                var cursor = CMTime.zero
+                while CMTimeCompare(cursor, totalCm) < 0 {
+                    let remaining = CMTimeSubtract(totalCm, cursor)
+                    let segDur = CMTimeCompare(remaining, safeChunk) < 0 ? remaining : safeChunk
+                    guard CMTimeGetSeconds(segDur) > 0.01 else { break }
+                    try? compVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: segDur), of: src, at: cursor)
+                    cursor = CMTimeAdd(cursor, segDur)
+                }
+                insertedAnyVideo = true
             }
 
             guard insertedAnyVideo else {
@@ -1154,9 +1161,9 @@ final class VideoExportEngine: ObservableObject {
         var px: CVPixelBuffer?
         CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA, nil, &px)
         if let px {
-            let totalFrames = max(2, Int(durationSec * Double(fps)))
+            let totalFrames = max(2, Int((durationSec * Double(fps)).rounded()))
             var t: CMTime = .zero
-            for _ in 0..<min(totalFrames, 600) {
+            for _ in 0..<totalFrames {
                 while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
                 adaptor.append(px, withPresentationTime: t)
                 t = CMTimeAdd(t, frameDur)

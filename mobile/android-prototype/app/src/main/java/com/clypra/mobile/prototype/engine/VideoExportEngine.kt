@@ -220,9 +220,14 @@ object VideoExportEngine {
         if (tmpFile.exists()) tmpFile.delete()
 
         mainHandler.post { onProgress(0.02f, "Preparing timeline…") }
+        com.clypra.mobile.prototype.platform.ExportForegroundService.start(appCtx, snapshot.name, "Preparing timeline…")
+        var lastNotifPct = -1
 
         executor.execute {
-            if (cancelFlag.get() || exportGen.get() != gen) return@execute
+            if (cancelFlag.get() || exportGen.get() != gen) {
+                com.clypra.mobile.prototype.platform.ExportForegroundService.stop(appCtx)
+                return@execute
+            }
             try {
                 val mutedTracks = snapshot.tracks.filter { it.muted }.map { it.id }.toSet()
                 val expectAudio = snapshot.clips.any {
@@ -243,6 +248,11 @@ object VideoExportEngine {
                     dstFile = tmpFile
                 ) { p, label ->
                     if (exportGen.get() == gen && !cancelFlag.get()) {
+                        val pctInt = (p * 100f).toInt().coerceIn(0, 100)
+                        if (pctInt != lastNotifPct && (pctInt % 5 == 0 || pctInt >= 97)) {
+                            lastNotifPct = pctInt
+                            com.clypra.mobile.prototype.platform.ExportForegroundService.update(appCtx, snapshot.name, label, pctInt)
+                        }
                         mainHandler.post { onProgress(p, label) }
                     }
                 }
@@ -282,6 +292,8 @@ object VideoExportEngine {
                 if (!cancelFlag.get() && exportGen.get() == gen) {
                     reportFail(ExportErrorCode.MUX_OR_INTEGRITY, err.message ?: "Unexpected encoder failure.")
                 }
+            } finally {
+                com.clypra.mobile.prototype.platform.ExportForegroundService.stop(appCtx)
             }
         }
     }
