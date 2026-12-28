@@ -1,7 +1,7 @@
 import Foundation
 
 struct PersistedAppState: Codable {
-    var version: Int = 1
+    var version: Int = 2
     var darkTheme: Bool
     var defaultAspect: String
     var defaultFps: Int
@@ -105,7 +105,22 @@ enum ProjectPersistence {
             let ms = Int64(modDate.timeIntervalSince1970 * 1000.0)
             return ms > 0 ? ms : nil
         }()
-        // Re-anchor sandbox paths, refresh `isMissing` against live disk, migrate legacy timestamps, & deduplicate legacy IDs
+        let needsPerProjectTimestampMigration = decoded.version < 2
+        let thumbsDir = documentsDir?.appendingPathComponent("project_thumbs", isDirectory: true)
+        func thumbnailModMs(for projectId: String) -> Int64? {
+            guard let thumbsDir else { return nil }
+            let safe = projectId.replacingOccurrences(of: "/", with: "_")
+            for name in ["\(safe).v2.jpg", "\(safe).jpg"] {
+                let path = thumbsDir.appendingPathComponent(name).path
+                if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+                   let modDate = attrs[.modificationDate] as? Date {
+                    let ms = Int64(modDate.timeIntervalSince1970 * 1000.0)
+                    if ms > 0 { return ms }
+                }
+            }
+            return nil
+        }
+        // Re-anchor sandbox paths, refresh `isMissing` against live disk, migrate legacy timestamps per project, & deduplicate legacy IDs
         var seenIds = Set<String>()
         var healedCount = 0
         decoded.projects = decoded.projects.map { proj in
@@ -122,10 +137,12 @@ enum ProjectPersistence {
                     mediaAssets: copy.mediaAssets
                 )
             }
-            if (copy.updatedAtEpochMs ?? 0) <= 0,
-               copy.updatedAtLabel == "Just now",
-               let modMs = fileModMs {
-                copy.updatedAtEpochMs = modMs
+            if needsPerProjectTimestampMigration || (copy.updatedAtEpochMs ?? 0) <= 0 {
+                if let thumbMs = thumbnailModMs(for: copy.id) {
+                    copy.updatedAtEpochMs = thumbMs
+                } else if (copy.updatedAtEpochMs ?? 0) <= 0, copy.updatedAtLabel == "Just now", let modMs = fileModMs {
+                    copy.updatedAtEpochMs = modMs
+                }
             }
             copy.clips = copy.clips.map { clip in
                 var c = clip
@@ -164,6 +181,10 @@ enum ProjectPersistence {
                 msg: "media_paths_reanchored",
                 fieldsJson: "{\"count\":\(healedCount)}"
             )
+        }
+        decoded.version = 2
+        if needsPerProjectTimestampMigration {
+            save(decoded)
         }
         return decoded
     }

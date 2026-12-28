@@ -31,7 +31,7 @@ object ProjectPersistence {
     fun save(context: Context, state: PersistedAppState) {
         runCatching {
             val root = JSONObject().apply {
-                put("version", 1)
+                put("version", 2)
                 put("darkTheme", state.darkTheme)
                 put("defaultAspect", state.defaultAspect)
                 put("defaultFps", state.defaultFps)
@@ -56,13 +56,33 @@ object ProjectPersistence {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.exists()) return null
         val fileModMs = file.lastModified().takeIf { it > 0L }
+        val thumbsDir = File(context.filesDir, "project_thumbs")
+        fun thumbnailModMs(projectId: String): Long? {
+            val safe = projectId.replace("/", "_")
+            for (name in listOf("$safe.v2.jpg", "$safe.jpg")) {
+                val f = File(thumbsDir, name)
+                if (f.exists()) {
+                    val ms = f.lastModified()
+                    if (ms > 0L) return ms
+                }
+            }
+            return null
+        }
         return runCatching {
             val root = JSONObject(file.readText())
+            val needsPerProjectTimestampMigration = root.optInt("version", 1) < 2
             val projArr = root.optJSONArray("projects") ?: JSONArray()
             val projects = buildList {
                 val seenIds = mutableSetOf<String>()
                 for (i in 0 until projArr.length()) {
-                    val p = decodeProject(projArr.getJSONObject(i), legacyFallbackEpochMs = fileModMs)
+                    val obj = projArr.getJSONObject(i)
+                    val id = obj.optString("id", "")
+                    val thumbMs = thumbnailModMs(id)
+                    val p = decodeProject(
+                        obj,
+                        legacyFallbackEpochMs = thumbMs ?: fileModMs,
+                        preferFallbackMs = needsPerProjectTimestampMigration && thumbMs != null
+                    )
                     if (seenIds.add(p.id)) {
                         add(p)
                     } else {
@@ -70,7 +90,7 @@ object ProjectPersistence {
                     }
                 }
             }
-            PersistedAppState(
+            val loaded = PersistedAppState(
                 darkTheme = root.optBoolean("darkTheme", true),
                 defaultAspect = root.optString("defaultAspect", "9:16"),
                 defaultFps = root.optInt("defaultFps", 30),
@@ -79,6 +99,10 @@ object ProjectPersistence {
                 autoSaveEnabled = root.optBoolean("autoSaveEnabled", true),
                 projects = projects
             )
+            if (needsPerProjectTimestampMigration) {
+                save(context, loaded)
+            }
+            loaded
         }.getOrNull()
     }
 
@@ -109,7 +133,11 @@ object ProjectPersistence {
         })
     }
 
-    private fun decodeProject(o: JSONObject, legacyFallbackEpochMs: Long? = null): Project {
+    private fun decodeProject(
+        o: JSONObject,
+        legacyFallbackEpochMs: Long? = null,
+        preferFallbackMs: Boolean = false
+    ): Project {
         val tracksArr = o.optJSONArray("tracks") ?: JSONArray()
         val clipsArr = o.optJSONArray("clips") ?: JSONArray()
         val assetsArr = o.optJSONArray("mediaAssets") ?: JSONArray()
@@ -132,7 +160,12 @@ object ProjectPersistence {
         val rawEpoch = if (o.has("updatedAtEpochMs") && !o.isNull("updatedAtEpochMs")) {
             o.optLong("updatedAtEpochMs", 0L).takeIf { it > 0L }
         } else null
-        val resolvedEpoch = rawEpoch ?: if (rawLabel == "Just now") legacyFallbackEpochMs else null
+        val resolvedEpoch = when {
+            preferFallbackMs && legacyFallbackEpochMs != null -> legacyFallbackEpochMs
+            rawEpoch != null -> rawEpoch
+            rawLabel == "Just now" -> legacyFallbackEpochMs
+            else -> null
+        }
         return Project(
             id = o.getString("id"),
             name = o.getString("name"),
