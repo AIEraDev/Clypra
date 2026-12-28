@@ -1372,7 +1372,7 @@ private fun ExportCompleteStage(
                         tint = palette.success,
                         modifier = Modifier.size(24.dp).scale(checkScale)
                     )
-                    Text(proj?.name ?: "Clypra Export", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(outFile?.name ?: proj?.name ?: "Clypra Export", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 if (savingToGallery) {

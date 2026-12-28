@@ -1015,7 +1015,7 @@ struct ExportFlowView: View {
                                 .foregroundColor(p.success)
                                 .scaleEffect(checkPopped ? 1.0 : 0.45)
                                 .animation(.spring(response: 0.42, dampingFraction: 0.62), value: checkPopped)
-                            Text(proj?.name ?? "Clypra Export")
+                            Text(store.exportOutputUrl?.lastPathComponent ?? proj?.name ?? "Clypra Export")
                                 .font(ClypraFont.sans(16, weight: .bold))
                                 .foregroundColor(p.textPrimary)
                                 .lineLimit(1)
