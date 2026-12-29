@@ -1235,7 +1235,8 @@ final class PrototypeStore: ObservableObject {
             id: "proj-\(UUID().uuidString.prefix(8).lowercased())", name: "\(project.name) (Copy)", aspectRatio: project.aspectRatio,
             width: project.width, height: project.height, fps: project.fps,
             tracks: copy.tracks, clips: copy.clips, updatedAtLabel: "Just now",
-            updatedAtEpochMs: ProjectTimestampFormatter.nowEpochMs(), hasCrashDraft: false
+            updatedAtEpochMs: ProjectTimestampFormatter.nowEpochMs(), hasCrashDraft: false,
+            mediaAssets: copy.mediaAssets
         )
         projects.insert(dup, at: 0)
         ClypraEngineHost.devLog(category: "project", msg: "project_duplicated", fieldsJson: "{\"id\":\"\(dup.id)\"}")
@@ -1251,14 +1252,19 @@ final class PrototypeStore: ObservableObject {
         thumbnailVersion &+= 1
         deleteProjectConfirmTarget = nil
         ProjectPersistence.save(PersistedAppState(
-            version: 1,
+            version: 3,
             darkTheme: darkTheme,
             defaultAspect: defaultAspect,
             defaultFps: defaultFps,
             previewQuality: previewQuality,
             proxyEditingEnabled: proxyEditingEnabled,
             autoSaveEnabled: autoSaveEnabled,
-            projects: projects
+            projects: projects,
+            magneticSnapEnabled: magneticSnapEnabled,
+            hapticsEnabled: hapticsEnabled,
+            reduceMotion: reduceMotion,
+            isOnline: scenario.isOnline,
+            themeTransitionStyle: themeTransitionStyle.rawValue
         ))
         ClypraEngineHost.devLog(category: "project", msg: "project_deleted", fieldsJson: "{\"id\":\"\(project.id)\",\"remaining\":\(projects.count)}")
         showToast("Deleted \"\(project.name)\"")

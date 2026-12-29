@@ -668,6 +668,19 @@ struct MobileUnitTests {
         repo.mergeRemote(.bodyEffect, items: [])
         expect(repo.fetch(.bodyEffect, isOnline: false, includeBuiltIn: false).items.isEmpty, "empty body-effects manifest returns empty list")
 
+        // Regression: preserveBackup=false leaves healthy .bak untouched during recovery write, and documents:// blocks traversal.
+        let tmpPersistDir = FileManager.default.temporaryDirectory.appendingPathComponent("clypra-persist-test-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tmpPersistDir, withIntermediateDirectories: true)
+        let recoveryPrimaryURL = tmpPersistDir.appendingPathComponent("clypra_state.json")
+        let recoveryBackupURL = tmpPersistDir.appendingPathComponent("clypra_state.json.bak")
+        try? Data("{corrupt".utf8).write(to: recoveryPrimaryURL)
+        try? Data("{\"version\":3,\"ok\":true}".utf8).write(to: recoveryBackupURL)
+        try? ProjectPersistence.writeAtomicWithBackup(Data("{\"version\":3,\"recovered\":true}".utf8), to: recoveryPrimaryURL, backup: recoveryBackupURL, preserveBackup: false)
+        let bakAfter = (try? String(contentsOf: recoveryBackupURL, encoding: .utf8)) ?? ""
+        expect(bakAfter == "{\"version\":3,\"ok\":true}", "recovery write with preserveBackup=false keeps healthy backup intact")
+        expect(ProjectPersistence.resolvePortablePath("documents://../../etc/passwd") == "", "documents:// rejects parent path traversal")
+        try? FileManager.default.removeItem(at: tmpPersistDir)
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

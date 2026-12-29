@@ -177,7 +177,14 @@ final class LocalSendClient: ObservableObject {
         if let sid = activeSessionId, let peer = activePeer {
             activeSessionId = nil
             Task.detached {
-                var req = URLRequest(url: URL(string: "http://\(peer.ip):\(peer.port)/api/localsend/v2/cancel?sessionId=\(sid)")!)
+                var comps = URLComponents()
+                comps.scheme = "http"
+                comps.host = peer.ip
+                comps.port = peer.port
+                comps.path = "/api/localsend/v2/cancel"
+                comps.queryItems = [URLQueryItem(name: "sessionId", value: sid)]
+                guard let url = comps.url else { return }
+                var req = URLRequest(url: url)
                 req.httpMethod = "POST"
                 req.timeoutInterval = 3
                 _ = try? await URLSession.shared.data(for: req)
