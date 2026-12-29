@@ -18,7 +18,7 @@ test.describe("Clypra Internationalization & Localization Workflow (Playwright)"
     expect(lang).toBe("en");
 
     // Standard English text is visible on the launch screen
-    await expect(page.getByText("Start a new project")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Start with Preset" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New Project" })).toBeVisible();
   });
 
@@ -33,10 +33,11 @@ test.describe("Clypra Internationalization & Localization Workflow (Playwright)"
     // Verify Settings modal is open
     await expect(page.getByRole("dialog")).toBeVisible();
 
-    // Find language selector and select Russian (ru)
+    // Find language selector (CustomSelect combobox) and select Russian (ru)
     const langSelect = page.getByRole("combobox", { name: /Interface language/i });
     await expect(langSelect).toBeVisible();
-    await langSelect.selectOption("ru");
+    await langSelect.click();
+    await page.getByRole("option", { name: /Русский/i }).click();
 
     // Verify document lang is updated to 'ru'
     await expect.poll(async () => page.evaluate(() => document.documentElement.lang)).toBe("ru");
@@ -78,7 +79,7 @@ test.describe("Clypra Internationalization & Localization Workflow (Playwright)"
     const lang = await page.evaluate(() => document.documentElement.lang);
     expect(lang).toBe("en");
 
-    await expect(page.getByText("Start a new project")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Start with Preset" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New Project" })).toBeVisible();
   });
 
@@ -98,8 +99,11 @@ test.describe("Clypra Internationalization & Localization Workflow (Playwright)"
     const settingsBtn = page.locator("button[title='Settings'], button[title='設定']").first();
     await settingsBtn.click();
 
-    const langSelect = page.getByRole("combobox").first();
-    await langSelect.selectOption("es");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const langSelect = dialog.getByRole("combobox").first();
+    await langSelect.click();
+    await page.getByRole("option", { name: /Español/i }).click();
 
     await expect.poll(async () => page.evaluate(() => document.documentElement.lang)).toBe("es");
     await expect(page.getByRole("button", { name: "Nuevo proyecto" })).toBeVisible();

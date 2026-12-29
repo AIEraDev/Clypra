@@ -201,7 +201,7 @@ test.describe("Property Panels: Locked Tabs Integrity Suite", () => {
     await expect(panel.getByRole("button", { name: /^Animation$/i })).toBeVisible();
     await expect(panel.getByRole("button", { name: /^Adjust$/i })).toBeVisible();
 
-    // 2. Video Style Sub-tabs: Basic (active), Remove BG (locked), Mask (locked), Retouch (locked)
+    // 2. Video Style Sub-tabs: Basic, Remove BG, Mask, and Retouch are all unlocked
     const basicTab = panel.getByRole("button", { name: /^Basic$/i }).first();
     const removeBgTab = panel.getByRole("button", { name: /^Remove BG$/i });
     const maskTab = panel.getByRole("button", { name: /^Mask$/i }).first();
@@ -212,19 +212,18 @@ test.describe("Property Panels: Locked Tabs Integrity Suite", () => {
     await expect(maskTab).toBeVisible();
     await expect(retouchTab).toBeVisible();
 
-    // Verify locked attributes
-    await expect(removeBgTab).toBeDisabled();
-    await expect(removeBgTab).toHaveAttribute("title", "Coming soon");
-    await expect(maskTab).toBeDisabled();
-    await expect(maskTab).toHaveAttribute("title", "Coming soon");
-    await expect(retouchTab).toBeDisabled();
-    await expect(retouchTab).toHaveAttribute("title", "Coming soon");
+    await expect(basicTab).not.toBeDisabled();
+    await expect(removeBgTab).not.toBeDisabled();
+    await expect(maskTab).not.toBeDisabled();
+    await expect(retouchTab).not.toBeDisabled();
 
-    // Verify clicking locked tab is safely blocked
-    await removeBgTab.click({ force: true });
-    await expect(panel.getByText("Transform")).toBeVisible();
+    // Switching to Mask and Retouch renders real controls
+    await maskTab.click();
+    await expect(panel.getByText("Mask shape")).toBeVisible();
+    await retouchTab.click();
+    await expect(panel.getByText("Skin Retouch")).toBeVisible();
 
-    // 3. Switch to Adjust tab: Basic and HSL are unlocked; Curves, Color wheel, Mask are locked
+    // 3. Switch to Adjust tab: Basic, HSL, Curves, and Color wheel are all unlocked
     await panel.getByRole("button", { name: /^Adjust$/i }).click();
 
     const adjustBasic = panel.getByRole("button", { name: /^Basic$/i });
@@ -239,35 +238,31 @@ test.describe("Property Panels: Locked Tabs Integrity Suite", () => {
 
     await expect(adjustBasic).not.toBeDisabled();
     await expect(adjustHsl).not.toBeDisabled();
-    await expect(adjustCurves).toBeDisabled();
-    await expect(adjustCurves).toHaveAttribute("title", "Coming soon");
-    await expect(adjustColorWheel).toBeDisabled();
-    await expect(adjustColorWheel).toHaveAttribute("title", "Coming soon");
+    await expect(adjustCurves).not.toBeDisabled();
+    await expect(adjustColorWheel).not.toBeDisabled();
 
-    // Switch to HSL works
-    await adjustHsl.click();
-    // Clicking locked Curves does NOT activate curves
-    await adjustCurves.click({ force: true });
-    await expect(panel.getByText("Curves feature coming soon")).not.toBeVisible();
+    await adjustCurves.click();
+    await expect(panel.getByText("S-Curve")).toBeVisible();
 
-    // 4. Switch to Speed tab: Standard is unlocked; Curve and Velocity are locked
+    // 4. Switch to Speed tab: Standard, Curve, and Velocity effects are all unlocked
     await panel.getByRole("button", { name: /^Speed$/i }).click();
 
     const speedStandard = panel.getByRole("button", { name: /^Standard$/i });
     const speedCurve = panel.getByRole("button", { name: /^Curve$/i });
-    const speedVelocity = panel.getByRole("button", { name: /^Velocity$/i });
+    const speedVelocity = panel.getByRole("button", { name: /^Velocity/i });
 
     await expect(speedStandard).toBeVisible();
     await expect(speedCurve).toBeVisible();
     await expect(speedVelocity).toBeVisible();
 
     await expect(speedStandard).not.toBeDisabled();
-    await expect(speedCurve).toBeDisabled();
-    await expect(speedCurve).toHaveAttribute("title", "Coming soon");
-    await expect(speedVelocity).toBeDisabled();
-    await expect(speedVelocity).toHaveAttribute("title", "Coming soon");
+    await expect(speedCurve).not.toBeDisabled();
+    await expect(speedVelocity).not.toBeDisabled();
 
-    // 5. Switch to Audio tab: Basic is unlocked; Voice changer is locked
+    await speedVelocity.click();
+    await expect(panel.getByTestId("velocity-presets-panel")).toBeVisible();
+
+    // 5. Switch to Audio tab: Basic and Voice changer are visible and enabled
     await panel.getByRole("button", { name: /^Audio$/i }).click();
 
     const audioBasic = panel.getByRole("button", { name: /^Basic$/i });
@@ -276,11 +271,10 @@ test.describe("Property Panels: Locked Tabs Integrity Suite", () => {
     await expect(audioBasic).toBeVisible();
     await expect(audioVoiceChanger).toBeVisible();
     await expect(audioBasic).not.toBeDisabled();
-    await expect(audioVoiceChanger).toBeDisabled();
-    await expect(audioVoiceChanger).toHaveAttribute("title", "Coming soon");
+    await expect(audioVoiceChanger).not.toBeDisabled();
   });
 
-  test("SCN-E2E-LOCK-02: Text properties panel preserves locked Bubble sub-tab", async ({
+  test("SCN-E2E-LOCK-02: Text properties panel preserves sticky text editor when switching to Bubble sub-tab", async ({
     page,
   }) => {
     await injectTextClip(page);
@@ -295,11 +289,10 @@ test.describe("Property Panels: Locked Tabs Integrity Suite", () => {
     await expect(bubbleTab).toBeVisible();
 
     await expect(basicTab).not.toBeDisabled();
-    await expect(bubbleTab).toBeDisabled();
-    await expect(bubbleTab).toHaveAttribute("title", "Coming soon");
+    await expect(bubbleTab).not.toBeDisabled();
 
-    // Attempting to click Bubble does not replace text editor
-    await bubbleTab.click({ force: true });
+    // Switching to Bubble keeps the sticky text editor visible
+    await bubbleTab.click();
     await expect(
       panel.getByRole("textbox", { name: /Plain text content/i }),
     ).toBeVisible();
