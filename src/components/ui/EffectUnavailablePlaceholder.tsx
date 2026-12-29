@@ -1,5 +1,5 @@
 import React from "react";
-import { useTranslation } from "react-i18next";
+import { useI18n } from "@/i18n";
 import { AlertTriangle } from "lucide-react";
 
 interface EffectUnavailablePlaceholderProps {
@@ -15,7 +15,7 @@ interface EffectUnavailablePlaceholderProps {
 export const EffectUnavailablePlaceholder: React.FC<
   EffectUnavailablePlaceholderProps
 > = ({ effectId, compact = false, className = "" }) => {
-  const { t } = useTranslation();
+  const { t } = useI18n();
 
   return (
     <div

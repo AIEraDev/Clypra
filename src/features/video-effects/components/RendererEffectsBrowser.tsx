@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useI18n } from "@/i18n";
 import { Loader2, Smile, Star } from "lucide-react";
 import { DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import { VideoEffectsApi } from "../api/videoEffectsApi";
@@ -12,6 +13,7 @@ import { type EffectMetadata } from "@clypra-studio/engine";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
 import type { TabType } from "@/components/editor/sidebar";
 import { useFavoritesStore } from "@/store/favoritesStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { getBuiltinPacksForCategory } from "../builtinPacks";
 import { isCatalogItemVisibleInEditor } from "@/lib/catalog/catalogAvailability";
 import { getLocalV2VideoEffectsForCategory } from "@/lib/catalog/localCatalogSlice";
@@ -41,6 +43,7 @@ export function RendererEffectsBrowser({
   showApplyButton = true,
   selectedCategory = "essentials",
 }: RendererEffectsBrowserProps) {
+  const { t } = useI18n();
   const [effects, setEffects] = useState<EffectMetadata[]>([]);
   const [loading, setLoading] = useState(false);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
@@ -205,6 +208,19 @@ export function RendererEffectsBrowser({
             <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
               Try a different search or category
             </p>
+            {import.meta.env.DEV && !allowUnvalidated && (
+              <button
+                type="button"
+                onClick={() =>
+                  useSettingsStore
+                    .getState()
+                    .setExperimentalFlag("showUnvalidatedCatalogItems", true)
+                }
+                className="mt-3 px-2.5 py-1 rounded-md border border-accent/40 bg-accent/10 text-[11px] font-medium text-accent hover:bg-accent/20 transition-colors cursor-pointer"
+              >
+                {t("settings.editor.flags.showUnvalidatedCatalogItems")}
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-1.5">

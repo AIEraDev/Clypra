@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Bookmark } from "lucide-react";
 import { DownloadIcon, PlusIcon } from "@/components/ui/icons";
-import { useTranslation } from "react-i18next";
+import { useI18n } from "@/i18n";
 import { renderTextEffect } from "@/features/text-effects/renderer";
 import type { TextEffectDefinition } from "@/features/text-effects/types/types";
 
@@ -28,7 +28,7 @@ export const EffectCard: React.FC<EffectCardProps> = ({
   onApply,
   onPreview,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useI18n();
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const canvasRef = useCallback((node: HTMLCanvasElement | null) => {

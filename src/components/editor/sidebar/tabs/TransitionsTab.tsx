@@ -4,10 +4,12 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useI18n } from "@/i18n";
 import { Wand2, AlertCircle } from "lucide-react";
 import { PlusIcon } from "@/components/ui/icons";
 import type { TabProps } from "../types";
 import { useProjectStore } from "@/store/projectStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import {
@@ -38,6 +40,7 @@ const TRANSITION_CATEGORIES = [
 type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number]["id"];
 
 export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
+  const { t } = useI18n();
   const [activeCategory, setActiveCategory] =
     useState<TransitionCategory>("dissolve");
   const [transitions, setTransitions] = useState<TransitionAsset[]>([]);
@@ -169,10 +172,23 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
             <SkeletonCard />
           </div>
         ) : filteredTransitions.length === 0 ? (
-          <div className="h-40 flex flex-col items-center justify-center text-text-muted gap-1 text-xs">
+          <div className="h-40 flex flex-col items-center justify-center text-text-muted gap-1.5 text-xs px-3 text-center">
             <Wand2 className="w-5 h-5" />
             <p>No matching transitions found</p>
             <p className="opacity-60">Try another category or search</p>
+            {import.meta.env.DEV && !allowUnvalidated && (
+              <button
+                type="button"
+                onClick={() =>
+                  useSettingsStore
+                    .getState()
+                    .setExperimentalFlag("showUnvalidatedCatalogItems", true)
+                }
+                className="mt-2 px-2.5 py-1 rounded-md border border-accent/40 bg-accent/10 text-[11px] font-medium text-accent hover:bg-accent/20 transition-colors cursor-pointer"
+              >
+                {t("settings.editor.flags.showUnvalidatedCatalogItems")}
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-1.5">

@@ -3,15 +3,17 @@
  *
  * - The 15 local filter presets match `src/core/render/filterIR.ts` and remain
  *   visible in release builds for local validation before remote publishing.
- * - The v2 slice entries (`fx-pixelate`, `tr-cross-dissolve`) keep their real
- *   `status` (`"draft"`) so `isCatalogItemVisibleInEditor()` strictly hides them
- *   in release builds and reveals them only in dev builds behind
- *   `Settings -> Experimental -> Show unvalidated catalog effects (dev)`.
+ * - The v2 slice entries (`fx-pixelate`, `bfx-body-glow`, `tr-cross-dissolve`)
+ *   keep their real `status` (`"draft"`) so `isCatalogItemVisibleInEditor()`
+ *   strictly hides them in release builds and reveals them only in dev builds
+ *   behind `Settings -> Experimental -> Show unvalidated catalog effects (dev)`.
  */
 
 import type { FilterAsset } from "@/features/filters/types";
 import type { TransitionAsset } from "@/features/transitions/types";
+import type { EffectPreset, EffectRenderer } from "@/features/video-effects/types";
 import fxPixelateEntry from "./v2/entries/fx-pixelate.json";
+import bfxBodyGlowEntry from "./v2/entries/bfx-body-glow.json";
 import trCrossDissolveEntry from "./v2/entries/tr-cross-dissolve.json";
 
 export interface LocalFilterPresetAsset extends FilterAsset {
@@ -239,6 +241,48 @@ export function getLocalV2VideoEffectsForCategory(
   const normalized = category.trim().toLowerCase();
   return LOCAL_V2_VIDEO_EFFECTS.filter(
     (entry) => entry.category === normalized,
+  );
+}
+
+export interface LocalV2BodyEffectPreset extends EffectPreset {
+  status: string;
+}
+
+export const LOCAL_V2_BODY_EFFECTS: LocalV2BodyEffectPreset[] = [
+  {
+    id: bfxBodyGlowEntry.id,
+    name: "Body Glow (v2)",
+    type: "body-effect",
+    category: "aura",
+    description: "Silhouette glow around the subject (requires baked matte)",
+    thumbnail: "",
+    renderer: bfxBodyGlowEntry.renderer.id as EffectRenderer,
+    params: Object.fromEntries(
+      bfxBodyGlowEntry.params.map((p) => [p.key, p.default]),
+    ),
+    tags: ["v2", "body", "glow", "aura"],
+    intensity: { min: 0, max: 1, default: 0.8, step: 0.05 },
+    requirements: {
+      minEngineVersion: "1.0.0",
+      captureType: "silhouette_mask",
+      maskCategory: "person",
+    },
+    compositing: {
+      primitive: "MaskedGlow",
+      layerZOrder: "behind-subject",
+      blendMode: "screen",
+    },
+    status: bfxBodyGlowEntry.status,
+  },
+];
+
+export function getLocalV2BodyEffectsForCategory(
+  category: string,
+): LocalV2BodyEffectPreset[] {
+  const normalized = category.trim().toLowerCase();
+  if (!normalized || normalized === "all") return [...LOCAL_V2_BODY_EFFECTS];
+  return LOCAL_V2_BODY_EFFECTS.filter(
+    (entry) => entry.category.toLowerCase() === normalized,
   );
 }
 

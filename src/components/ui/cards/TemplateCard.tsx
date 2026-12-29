@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from "react";
 import { TemplateDefinition } from "@/features/text-templates/types";
 import { Bookmark } from "lucide-react";
 import { DownloadIcon, PlusIcon } from "@/components/ui/icons";
-import { useTranslation } from "react-i18next";
+import { useI18n } from "@/i18n";
 import {
   TemplatePreviewPlayer,
   type TemplatePreviewPlayerHandle,
@@ -35,7 +35,7 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
   onApply,
   onPreview,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useI18n();
   const lottieRef = useRef<TemplatePreviewPlayerHandle>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);

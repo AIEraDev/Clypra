@@ -342,5 +342,32 @@ describe("I18nProvider — Multi-Language Switching & Localization", () => {
     const fixedDate = new Date("2026-05-15T12:00:00Z");
     expect(h.formatDate(fixedDate)).toBeDefined();
   });
+
+  it("interpolates double-brace placeholders in upscale warning and launch update strings", () => {
+    let capturedT: ((k: string, opts?: Record<string, unknown>) => string) | null = null;
+    function Consumer() {
+      const { t } = useI18n();
+      capturedT = t;
+      return null;
+    }
+
+    render(
+      <I18nProvider>
+        <Consumer />
+      </I18nProvider>
+    );
+
+    expect(capturedT).not.toBeNull();
+    const t = capturedT!;
+    expect(
+      t("export.recommendation.upscaleTitle", { source: "1080p", target: "4K" })
+    ).toBe("Upscale warning (1080p → 4K)");
+    expect(
+      t("export.recommendation.upscaleBody", { source: "1080p", target: "4K" })
+    ).toBe(
+      "Source footage is 1080p. Exporting at 4K creates a larger file without adding real detail."
+    );
+    expect(t("launch.updateInstall", { version: "2.0.0" })).toBe("Update to v2.0.0");
+  });
 });
 

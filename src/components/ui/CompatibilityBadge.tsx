@@ -1,5 +1,5 @@
 import React from "react";
-import { useTranslation } from "react-i18next";
+import { useI18n } from "@/i18n";
 import { ArrowUpCircle } from "lucide-react";
 import type { CompatibilityResult } from "@/lib/app/versionCompatibility";
 import { autoUpdateManager } from "@/services/updaterService";
@@ -20,7 +20,7 @@ export const CompatibilityBadge: React.FC<CompatibilityBadgeProps> = ({
   compact = false,
   className = "",
 }) => {
-  const { t } = useTranslation();
+  const { t } = useI18n();
 
   if (result.compatible || result.fallback === "hide") {
     return null;

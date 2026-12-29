@@ -242,7 +242,7 @@ const FilterCard: React.FC<FilterCardProps> = ({
     });
   }, [filter.id]);
 
-  // Use filter-specific preview, or fallback to sample image for testing
+  // Use filter-specific preview, or fallback to neutral reference landscape
   const previewSrc = filter.thumbnail || "/filter-previews/sample.jpg";
 
   // Apply CSS filter approximation based on filter ID for preview

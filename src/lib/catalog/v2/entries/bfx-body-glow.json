@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "id": "bfx-body-glow",
+  "kind": "body-effect",
+  "version": 1,
+  "status": "draft",
+  "category": "glow",
+  "displayNameKey": "catalog.bodyEffects.bfxBodyGlow",
+  "renderer": {
+    "id": "body_glow",
+    "engineMinVersion": "1.9.4"
+  },
+  "previewFallback": "baked-only",
+  "params": [
+    {
+      "key": "glowColor",
+      "type": "string",
+      "default": "#00ffff",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "unit": "color-hex",
+      "scaling": "none",
+      "neutralValue": "#000000"
+    },
+    {
+      "key": "glowIntensity",
+      "type": "number",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "ratio",
+      "scaling": "none",
+      "neutralValue": 0
+    },
+    {
+      "key": "glowRadius",
+      "type": "number",
+      "default": 22,
+      "min": 0,
+      "max": 64,
+      "step": 1,
+      "unit": "px",
+      "scaling": "resolution-width",
+      "neutralValue": 0
+    }
+  ],
+  "determinism": {
+    "deterministic": true,
+    "seeded": false,
+    "requiresPreviousFrame": false
+  },
+  "matteNeed": "silhouette",
+  "conformance": {
+    "caseId": "bfx-body-glow@v1",
+    "cardSha256": null,
+    "appCommit": "7055f1a861bdbd45f674f8ae6092e63be15a8edc",
+    "validatedAt": null
+  }
+}

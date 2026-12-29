@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useI18n } from "@/i18n";
 import { EffectPicker } from "./EffectPicker";
 import { RendererEffectsBrowser } from "./RendererEffectsBrowser";
 import { BUILTIN_EFFECT_PACKS } from "../builtinPacks";
@@ -71,7 +71,7 @@ function parseManifestCategories(
 }
 
 export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useI18n();
   const [activeTab, setActiveTab] = useState<EffectTab>("video");
   const builtinCategories = Array.from(
     new Set(BUILTIN_EFFECT_PACKS.map((p) => p.manifest.category)),
@@ -90,11 +90,7 @@ export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
     if (tab === "video") {
       setSelectedCategory(videoCategories[0]?.id ?? "stylize");
     } else if (tab === "body") {
-      setSelectedCategory(
-        bodyCategories.some((c) => c.id === "trending")
-          ? "trending"
-          : (bodyCategories[0]?.id ?? "all"),
-      );
+      setSelectedCategory("all");
     }
   };
 

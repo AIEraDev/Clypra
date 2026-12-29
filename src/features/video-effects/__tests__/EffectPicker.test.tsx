@@ -3,9 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { EffectPicker } from "../components/EffectPicker";
 import { VideoEffectsApi } from "../api/videoEffectsApi";
+import { useSettingsStore } from "@/store/settingsStore";
 import type { EffectPreset } from "../types";
 
-const mockBodyEffects: EffectPreset[] = [
+const mockBodyEffects: Array<EffectPreset & { validated?: boolean }> = [
   {
     id: "subject-cutout",
     name: "Text Behind Subject",
@@ -14,6 +15,7 @@ const mockBodyEffects: EffectPreset[] = [
     description: "Places text behind subject",
     thumbnail: "",
     renderer: "subject_cutout",
+    validated: true,
     params: {},
     tags: ["cutout", "behind-subject"],
     intensity: { min: 0, max: 20, default: 4, step: 0.5 },
@@ -36,6 +38,7 @@ const mockBodyEffects: EffectPreset[] = [
     description: "Dynamic electric aura",
     thumbnail: "",
     renderer: "body_glow",
+    validated: true,
     params: {},
     tags: ["aura", "glow"],
     intensity: { min: 1, max: 30, default: 12, step: 1 },
@@ -58,6 +61,7 @@ const mockBodyEffects: EffectPreset[] = [
     description: "Skeletal anchored wings",
     thumbnail: "",
     renderer: "body_particles",
+    validated: true,
     params: {},
     tags: ["wings", "angel"],
     intensity: { min: 0.5, max: 3.0, default: 1.0, step: 0.1 },
@@ -80,6 +84,7 @@ const mockBodyEffects: EffectPreset[] = [
     description: "Unsupported future primitive",
     thumbnail: "",
     renderer: "body_glow",
+    validated: true,
     params: {},
     tags: ["future"],
     intensity: { min: 1, max: 10, default: 5, step: 1 },
@@ -97,6 +102,7 @@ const mockBodyEffects: EffectPreset[] = [
 describe("EffectPicker Component — Dynamic Catalog & Capability Evaluation", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    useSettingsStore.setState({ experimentalFlags: {} });
     vi.spyOn(VideoEffectsApi, "getBodyEffects").mockResolvedValue(mockBodyEffects);
   });
 
@@ -143,5 +149,24 @@ describe("EffectPicker Component — Dynamic Catalog & Capability Evaluation", (
       fireEvent.click(card);
     }
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("hides draft bfx-body-glow by default and reveals it in dev when experimental flag is enabled", async () => {
+    vi.spyOn(VideoEffectsApi, "getBodyEffects").mockResolvedValue([]);
+    render(<EffectPicker selectedCategory="all" onSelect={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("No matching effects found")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Body Glow (v2)")).not.toBeInTheDocument();
+
+    const toggleBtn = screen.getByRole("button", {
+      name: /show unvalidated catalog effects/i,
+    });
+    fireEvent.click(toggleBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Body Glow (v2)")).toBeInTheDocument();
+    });
   });
 });

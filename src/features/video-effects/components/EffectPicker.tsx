@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useI18n } from "@/i18n";
 import { AlertCircle, Star, AlertTriangle } from "lucide-react";
 import { SearchIcon, DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import type { EffectPreset } from "../types";
 import { VideoEffectsApi } from "../api/videoEffectsApi";
 import { useFavoritesStore } from "@/store/favoritesStore";
+import { useSettingsStore } from "@/store/settingsStore";
+import { useFeatureFlag } from "@/core/config/featureFlags";
+import { isCatalogItemVisibleInEditor } from "@/lib/catalog/catalogAvailability";
+import { getLocalV2BodyEffectsForCategory } from "@/lib/catalog/localCatalogSlice";
 import {
   evaluateEffectCompatibility,
   LOCAL_ENGINE_CAPABILITIES,
@@ -18,13 +23,15 @@ export function EffectPicker({
   selectedCategory: propCategory,
   onSelect,
 }: EffectPickerProps) {
+  const { t } = useI18n();
   const [internalCategory, setInternalCategory] = useState<string>("trending");
   const activeCategory = (propCategory ?? internalCategory).toLowerCase();
   const [searchQuery, setSearchQuery] = useState("");
-  const [effects, setEffects] = useState<EffectPreset[]>([]);
+  const [remoteEffects, setRemoteEffects] = useState<EffectPreset[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const allowUnvalidated = useFeatureFlag("showUnvalidatedCatalogItems");
   const {
     favorites,
     downloadedEffects,
@@ -42,17 +49,27 @@ export function EffectPicker({
     setLoading(true);
     setError(null);
     try {
-      const bodyEffects = await VideoEffectsApi.getBodyEffects();
-      setEffects(bodyEffects);
+      const remote = await VideoEffectsApi.getBodyEffects();
+      setRemoteEffects(Array.isArray(remote) ? remote : []);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load body effects";
-      setError(message);
+      setRemoteEffects([]);
+      const localV2 = getLocalV2BodyEffectsForCategory("all");
+      if (localV2.length === 0) {
+        const message =
+          err instanceof Error ? err.message : "Failed to load body effects";
+        setError(message);
+      }
       console.error("Failed to load body effects:", err);
     } finally {
       setLoading(false);
     }
   };
+
+  const effects = useMemo(() => {
+    const localV2 = getLocalV2BodyEffectsForCategory(activeCategory);
+    const seen = new Set(localV2.map((item) => item.id));
+    return [...localV2, ...remoteEffects.filter((item) => !seen.has(item.id))];
+  }, [activeCategory, remoteEffects]);
 
   const handleApplyEffect = (effect: EffectPreset) => {
     onSelect(effect);
@@ -75,7 +92,12 @@ export function EffectPicker({
   };
 
   const filteredEffects = useMemo(() => {
-    let filtered = effects;
+    let filtered = effects.filter((effect: EffectPreset) =>
+      isCatalogItemVisibleInEditor(effect as any, {
+        isDev: import.meta.env.DEV,
+        allowUnvalidated,
+      }),
+    );
 
     if (activeCategory && activeCategory !== "all") {
       filtered = filtered.filter((e: EffectPreset) => {
@@ -98,7 +120,7 @@ export function EffectPicker({
     }
 
     return filtered;
-  }, [effects, activeCategory, searchQuery]);
+  }, [effects, activeCategory, searchQuery, allowUnvalidated]);
 
   return (
     <div className="flex flex-col h-full bg-transparent">
@@ -132,9 +154,22 @@ export function EffectPicker({
         )}
 
         {!loading && !error && filteredEffects.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-40 gap-1 text-xs text-text-muted">
+          <div className="flex flex-col items-center justify-center h-40 gap-1.5 text-xs text-text-muted px-3 text-center">
             <p>No matching effects found</p>
             <p className="opacity-60">Try another search or category</p>
+            {import.meta.env.DEV && !allowUnvalidated && (
+              <button
+                type="button"
+                onClick={() =>
+                  useSettingsStore
+                    .getState()
+                    .setExperimentalFlag("showUnvalidatedCatalogItems", true)
+                }
+                className="mt-2 px-2.5 py-1 rounded-md border border-accent/40 bg-accent/10 text-[11px] font-medium text-accent hover:bg-accent/20 transition-colors cursor-pointer"
+              >
+                {t("settings.editor.flags.showUnvalidatedCatalogItems")}
+              </button>
+            )}
           </div>
         )}
 

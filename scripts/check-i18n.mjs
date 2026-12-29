@@ -60,8 +60,19 @@ for (const locale of supportedLocales) {
   };
 
   const interpolationMismatches = [];
+  const singleBraceKeys = [];
   for (const k of canonicalKeys) {
+    if (typeof canonicalCatalog[k] === "string") {
+      const stripped = canonicalCatalog[k].replace(/\{\{[^}]+\}\}/g, "");
+      if (/\{[a-zA-Z0-9_]+\}/.test(stripped) && locale === "ru") {
+        singleBraceKeys.push(k);
+      }
+    }
     if (k in catalog) {
+      const strippedTarget = String(catalog[k]).replace(/\{\{[^}]+\}\}/g, "");
+      if (/\{[a-zA-Z0-9_]+\}/.test(strippedTarget)) {
+        singleBraceKeys.push(`${locale}:${k}`);
+      }
       const srcPh = getPlaceholders(canonicalCatalog[k]);
       const trPh = getPlaceholders(catalog[k]);
       if (srcPh !== trPh) {
@@ -70,7 +81,10 @@ for (const locale of supportedLocales) {
     }
   }
 
-  if (missingKeys.length > 0) {
+  if (singleBraceKeys.length > 0) {
+    console.error(`❌ [${locale}] Found single-brace placeholder(s) (use {{var}} for i18next): ${singleBraceKeys.slice(0, 5).join(", ")}`);
+    hasErrors = true;
+  } else if (missingKeys.length > 0) {
     console.error(`❌ [${locale}] Missing ${missingKeys.length} keys:`);
     console.error(`   Sample: ${missingKeys.slice(0, 5).join(", ")}`);
     hasErrors = true;

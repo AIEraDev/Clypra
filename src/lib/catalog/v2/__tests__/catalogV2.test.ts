@@ -9,6 +9,7 @@ import {
   type ReliabilityCardV2,
 } from "../catalogV2";
 import fxPixelate from "../entries/fx-pixelate.json";
+import bfxBodyGlow from "../entries/bfx-body-glow.json";
 
 const entry = trCrossDissolve as CatalogEntryV2;
 
@@ -171,5 +172,20 @@ describe("Catalog v2 validator & admission rule", () => {
       validateEntryParamsV2(px, { pixelSize: 16 }, { isDev: true }),
     ).toThrow(/Unknown param/);
     expect(validateEntryParamsV2(px, { intensity: 0, pixelateSize: 1 }).valid).toBe(true);
+  });
+
+  it("validates bfx-body-glow@v1 schema and keeps baked-only preview fallback", () => {
+    const bg = bfxBodyGlow as CatalogEntryV2;
+    expect(validateCatalogEntryV2(bg)).toEqual([]);
+    expect(resolveBodyEffectPreviewFallbackV2(bg, true)).toBe("baked-only");
+    expect(
+      validateEntryParamsV2(bg, {
+        glowColor: "#00ffff",
+        glowIntensity: 0.8,
+        glowRadius: 22,
+      }).valid,
+    ).toBe(true);
+    expect(validateEntryParamsV2(bg, { glowColor: "red" }).valid).toBe(false);
+    expect(validateEntryParamsV2(bg, { bogus: 1 }).valid).toBe(false);
   });
 });
