@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "离线状态下无法使用实时人物分割。请烘焙本地主体遮罩以继续。",
   "thumbnail.cutoutUnavailableRelease": "正式版缩略图主体抠图需要本地原生分割器。本次已按无抠图方式生成缩略图。",
   "thumbnail.cutoutUnavailable": "无法为此缩略图生成主体抠图。",
-  "bodyEffects.captureUnavailableRelease": "正式版实时人物与姿态捕捉需要本地内置模型。请先烘焙主体遮罩以继续。"
+  "bodyEffects.captureUnavailableRelease": "正式版实时人物与姿态捕捉需要本地内置模型。请先烘焙主体遮罩以继续。",
+  "effects.body.matteAnalyzing": "正在分析主体… {{percent}}%",
+  "effects.body.matteReady": "主体蒙版已就绪",
+  "effects.body.matteFailed": "主体分析失败",
+  "effects.body.matteMissingVideo": "请放置在视频片段上方以分析主体",
+  "effects.body.matteRetry": "重试"
 }

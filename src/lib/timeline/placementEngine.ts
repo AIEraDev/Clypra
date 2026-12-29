@@ -50,6 +50,8 @@ import {
   type PlannedSoundHit,
   type SoundHitAudioSource,
 } from "@/lib/audio/soundHits";
+import { isBakedBodyEffectRenderer } from "@/core/render/subjectMatteLayering";
+import { autoBakeBodyEffectClip } from "@/features/body-effects/bake/clymatteStore";
 
 export interface TimelinePlacementOptions {
   item: any;
@@ -831,6 +833,12 @@ export class TimelinePlacementEngine {
         };
 
         useHistoryStore.getState().execute(new AddClipCommand(effectClip as any));
+        if (
+          type === "body-effects" &&
+          isBakedBodyEffectRenderer(effectClip.renderer)
+        ) {
+          void autoBakeBodyEffectClip(effectClip.id);
+        }
         useProjectStore.getState().showToast(`Added ${item.name} effect`);
 
         return { success: true, clipId: effectClip.id, trackId: targetTrackId };

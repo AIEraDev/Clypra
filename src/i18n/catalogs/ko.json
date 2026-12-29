@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "오프라인에서는 실시간 인물 세분화를 사용할 수 없습니다. 계속하려면 로컬 피사체 매트를 베이크하세요.",
   "thumbnail.cutoutUnavailableRelease": "썸네일 피사체 누끼에는 릴리스 빌드의 로컬 네이티브 세그멘터가 필요합니다. 누끼 없이 생성되었습니다.",
   "thumbnail.cutoutUnavailable": "이 썸네일의 피사체 누끼를 생성할 수 없습니다.",
-  "bodyEffects.captureUnavailableRelease": "실시간 인물 및 포즈 캡처는 릴리스 빌드에서 로컬 내장 모델이 필요합니다. 계속하려면 피사체 매트를 베이크하세요."
+  "bodyEffects.captureUnavailableRelease": "실시간 인물 및 포즈 캡처는 릴리스 빌드에서 로컬 내장 모델이 필요합니다. 계속하려면 피사체 매트를 베이크하세요.",
+  "effects.body.matteAnalyzing": "피사체 분석 중… {{percent}}%",
+  "effects.body.matteReady": "피사체 매트 준비 완료",
+  "effects.body.matteFailed": "피사체 분석 실패",
+  "effects.body.matteMissingVideo": "피사체를 분석하려면 비디오 클립 위에 배치하세요",
+  "effects.body.matteRetry": "다시 시도"
 }

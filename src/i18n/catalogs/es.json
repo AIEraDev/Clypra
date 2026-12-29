@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "La segmentación corporal en vivo no está disponible sin conexión. Genera una máscara local para continuar.",
   "thumbnail.cutoutUnavailableRelease": "El recorte de sujeto para miniaturas requiere un segmentador nativo local en versiones de producción. La miniatura se generó sin recorte.",
   "thumbnail.cutoutUnavailable": "No se pudo generar el recorte de sujeto para esta miniatura.",
-  "bodyEffects.captureUnavailableRelease": "La captura corporal y de postura en vivo requiere un modelo local incluido en versiones de producción. Genera una máscara del sujeto para continuar."
+  "bodyEffects.captureUnavailableRelease": "La captura corporal y de postura en vivo requiere un modelo local incluido en versiones de producción. Genera una máscara del sujeto para continuar.",
+  "effects.body.matteAnalyzing": "Analizando sujeto… {{percent}}%",
+  "effects.body.matteReady": "Máscara de sujeto lista",
+  "effects.body.matteFailed": "Error al analizar el sujeto",
+  "effects.body.matteMissingVideo": "Coloca sobre un clip de video para analizar el sujeto",
+  "effects.body.matteRetry": "Reintentar"
 }

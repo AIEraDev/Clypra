@@ -1,13 +1,19 @@
 import { create } from "zustand";
 import type { PersistedSubjectMatteArtifact } from "@/types";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useProjectStore } from "@/store/projectStore";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
 import { dlog } from "@/lib/devLog";
+import { isTauriRuntime } from "@/lib/platform/tauri";
 import {
+  bakeClymatteClip,
   cancelClymatteBake,
+  checkClymatteStatus,
+  createClymatteJobId,
   onClymatteProgress,
   type ClymatteProgressPayload,
 } from "./clymatteClient";
+import { createPersistedMatteArtifact } from "./matteArtifact";
 
 export interface ClymatteBakeEntry {
   jobId: string;
@@ -16,6 +22,7 @@ export interface ClymatteBakeEntry {
   clipName?: string;
   clipHash?: string;
   targetTextClipId?: string;
+  targetEffectClipIds?: string[];
   artifact?: PersistedSubjectMatteArtifact;
   status: "queued" | "running" | "finalizing" | "cancelRequested";
 }
@@ -26,6 +33,7 @@ export interface ClymatteBakeCompletion {
   clipHash?: string;
   artifactPath?: string;
   targetTextClipId?: string;
+  targetEffectClipIds?: string[];
   artifact?: PersistedSubjectMatteArtifact;
 }
 
@@ -33,6 +41,7 @@ type BakeCompletionListener = (completion: ClymatteBakeCompletion) => void;
 
 export interface StartBakeTarget {
   targetTextClipId?: string;
+  targetEffectClipId?: string;
   artifact?: PersistedSubjectMatteArtifact;
 }
 
@@ -92,9 +101,10 @@ export function reconcileSubjectMatteOnSplit(
     void cancelNativeBake(originalClipId).catch(() => undefined);
   }
 
-  // 2. Original clip was the target text clip of an active bake on another video clip.
+  // 2. Original clip was the target text or body-effect clip of an active bake on another video clip.
   for (const [sourceClipId, entry] of Object.entries(store.bakingClips)) {
-    if (entry.targetTextClipId === originalClipId) {
+    const matchesEffect = entry.targetEffectClipIds?.includes(originalClipId);
+    if (entry.targetTextClipId === originalClipId || matchesEffect) {
       store.cancelBake(sourceClipId, entry.jobId);
       if (!cancelledSourceClipIds.includes(sourceClipId)) {
         cancelledSourceClipIds.push(sourceClipId);
@@ -258,6 +268,236 @@ function commitBakeFailureToTargetTextClip(
   requestPreviewRepaint("subject-matte-failed", "scene");
 }
 
+function commitBakeToTargetEffectClips(completion: ClymatteBakeCompletion): void {
+  const targetIds = completion.targetEffectClipIds;
+  const { artifact, clipId } = completion;
+  if (!targetIds?.length || !artifact) return;
+
+  const timelineState = useTimelineStore.getState();
+  let updatedAny = false;
+  for (const targetEffectClipId of targetIds) {
+    const targetClip = timelineState.clips.find(
+      (c) => c.id === targetEffectClipId && c.kind === "body-effect",
+    );
+    if (!targetClip) continue;
+    const params = ((targetClip as any).params ?? {}) as Record<string, unknown>;
+    const currentSource = params.matteSourceClipId;
+    if (typeof currentSource === "string" && currentSource !== clipId) {
+      continue;
+    }
+    timelineState.updateClip(targetEffectClipId, {
+      params: {
+        ...params,
+        matteSourceClipId: clipId,
+        matteArtifact: {
+          ...artifact,
+          status: artifact.coverage?.noPersonFound ? "no-person" : "ready",
+        },
+      },
+    } as any);
+    updatedAny = true;
+  }
+  if (updatedAny) {
+    requestPreviewRepaint("subject-matte-ready", "scene");
+  }
+}
+
+function commitBakeFailureToTargetEffectClips(
+  entry: ClymatteBakeEntry,
+  payload: ClymatteProgressPayload,
+): void {
+  const targetIds = entry.targetEffectClipIds;
+  if (!targetIds?.length || !entry.artifact) return;
+
+  const timelineState = useTimelineStore.getState();
+  let updatedAny = false;
+  for (const targetEffectClipId of targetIds) {
+    const targetClip = timelineState.clips.find(
+      (c) => c.id === targetEffectClipId && c.kind === "body-effect",
+    );
+    if (!targetClip) continue;
+    const params = ((targetClip as any).params ?? {}) as Record<string, unknown>;
+    if (
+      typeof params.matteSourceClipId === "string" &&
+      params.matteSourceClipId !== payload.clipId
+    ) {
+      continue;
+    }
+    timelineState.updateClip(targetEffectClipId, {
+      params: {
+        ...params,
+        matteSourceClipId: payload.clipId,
+        matteArtifact: {
+          ...entry.artifact,
+          status: "failed",
+        },
+      },
+    } as any);
+    updatedAny = true;
+  }
+  if (updatedAny) {
+    requestPreviewRepaint("subject-matte-failed", "scene");
+  }
+}
+
+const activeAutoBakeListeners = new Map<string, () => void>();
+
+function releaseAutoBakeListener(sourceClipId: string): void {
+  const release = activeAutoBakeListeners.get(sourceClipId);
+  if (release) {
+    activeAutoBakeListeners.delete(sourceClipId);
+    release();
+  }
+}
+
+/**
+ * Automatically locate the primary overlapping video clip for a body-effect
+ * clip, attach its matte reference, reuse an existing `.clymatte` if already
+ * on disk, or start a silent background bake with zero manual button clicks.
+ */
+export async function autoBakeBodyEffectClip(
+  effectClipId: string,
+): Promise<{ started: boolean; reused: boolean; sourceClipId?: string }> {
+  const timelineState = useTimelineStore.getState();
+  const effectClip = timelineState.clips.find(
+    (c) => c.id === effectClipId && c.kind === "body-effect",
+  );
+  if (!effectClip) return { started: false, reused: false };
+
+  const fxStart = effectClip.startTime;
+  const fxEnd = fxStart + Math.max(0, effectClip.duration);
+  const overlappingVideos = timelineState.clips
+    .filter((c) => {
+      if (c.kind !== "video") return false;
+      const cEnd = c.startTime + Math.max(0, c.duration);
+      return c.startTime < fxEnd && cEnd > fxStart;
+    })
+    .sort((a, b) => {
+      const overlapA =
+        Math.min(fxEnd, a.startTime + a.duration) - Math.max(fxStart, a.startTime);
+      const overlapB =
+        Math.min(fxEnd, b.startTime + b.duration) - Math.max(fxStart, b.startTime);
+      return overlapB - overlapA;
+    });
+
+  const sourceClip = overlappingVideos[0];
+  if (!sourceClip) {
+    return { started: false, reused: false };
+  }
+
+  const mediaAssets = useProjectStore.getState().mediaAssets;
+  const sourceAsset = mediaAssets.find((a) => a.id === sourceClip.mediaId);
+  if (!sourceAsset?.path) {
+    return { started: false, reused: false, sourceClipId: sourceClip.id };
+  }
+
+  const baseParams = ((effectClip as any).params ?? {}) as Record<string, unknown>;
+  const artifact = createPersistedMatteArtifact(sourceClip, sourceAsset);
+
+  if (!isTauriRuntime()) {
+    timelineState.updateClip(effectClipId, {
+      params: {
+        ...baseParams,
+        matteSourceClipId: sourceClip.id,
+        matteArtifact: { ...artifact, status: "missing" },
+      },
+    } as any);
+    return { started: false, reused: false, sourceClipId: sourceClip.id };
+  }
+
+  // Reuse an existing .clymatte artifact immediately without re-baking.
+  try {
+    const status = await checkClymatteStatus(
+      sourceClip.id,
+      artifact.clipHash,
+      artifact.modelSignature,
+    );
+    if (status.exists) {
+      timelineState.updateClip(effectClipId, {
+        params: {
+          ...baseParams,
+          matteSourceClipId: sourceClip.id,
+          matteArtifact: { ...artifact, status: "ready" },
+        },
+      } as any);
+      requestPreviewRepaint("subject-matte-ready", "scene");
+      return { started: false, reused: true, sourceClipId: sourceClip.id };
+    }
+  } catch {
+    // Proceed to background bake if status check fails.
+  }
+
+  // Attach pending matte metadata immediately so inspector shows live status.
+  timelineState.updateClip(effectClipId, {
+    params: {
+      ...baseParams,
+      matteSourceClipId: sourceClip.id,
+      matteArtifact: { ...artifact, status: "missing" },
+    },
+  } as any);
+
+  const store = useClymatteStore.getState();
+  const existingBake = store.bakingClips[sourceClip.id];
+  if (existingBake) {
+    // Piggyback on the in-flight bake instead of starting duplicate inference.
+    useClymatteStore.setState((state) => {
+      const current = state.bakingClips[sourceClip.id];
+      if (!current) return state;
+      const prevIds = current.targetEffectClipIds ?? [];
+      if (prevIds.includes(effectClipId)) return state;
+      return {
+        bakingClips: {
+          ...state.bakingClips,
+          [sourceClip.id]: {
+            ...current,
+            targetEffectClipIds: [...prevIds, effectClipId],
+            artifact: current.artifact ?? artifact,
+          },
+        },
+      };
+    });
+    return { started: false, reused: true, sourceClipId: sourceClip.id };
+  }
+
+  // Ensure the global progress listener stays alive until this bake finishes.
+  if (!activeAutoBakeListeners.has(sourceClip.id)) {
+    activeAutoBakeListeners.set(sourceClip.id, store.initProgressListener());
+  }
+
+  const jobId = createClymatteJobId();
+  store.startBake(
+    sourceClip.id,
+    jobId,
+    sourceAsset.name || sourceClip.name || undefined,
+    artifact.clipHash,
+    { targetEffectClipId: effectClipId, artifact },
+  );
+
+  void bakeClymatteClip({
+    jobId,
+    clipId: sourceClip.id,
+    videoPath: sourceAsset.path,
+    clipHash: artifact.clipHash,
+    modelSignature: artifact.modelSignature,
+    startSecs: artifact.startUs / 1_000_000,
+    endSecs: artifact.endUs / 1_000_000,
+    fps: artifact.fpsNum / artifact.fpsDen,
+    width: artifact.width,
+    height: artifact.height,
+  }).catch((error) => {
+    useClymatteStore.getState().setBakeError({
+      jobId,
+      clipId: sourceClip.id,
+      progress: 0,
+      elapsedMs: 0,
+      stage: "error:invoke",
+    });
+    console.warn("[autoBakeBodyEffectClip] Background matte bake failed", error);
+  });
+
+  return { started: true, reused: false, sourceClipId: sourceClip.id };
+}
+
 export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
   bakingClips: {},
   bakedClips: {},
@@ -277,6 +517,9 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
             clipName,
             ...(target?.targetTextClipId
               ? { targetTextClipId: target.targetTextClipId }
+              : {}),
+            ...(target?.targetEffectClipId
+              ? { targetEffectClipIds: [target.targetEffectClipId] }
               : {}),
             ...(target?.artifact ? { artifact: target.artifact } : {}),
           },
@@ -341,6 +584,7 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
         clipHash: payload.clipHash ?? completedEntry?.clipHash,
         artifactPath: payload.artifactPath,
         targetTextClipId: completedEntry?.targetTextClipId,
+        targetEffectClipIds: completedEntry?.targetEffectClipIds,
         artifact: completedEntry?.artifact
           ? {
               ...completedEntry.artifact,
@@ -350,6 +594,8 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
           : undefined,
       };
       commitBakeToTargetTextClip(completion);
+      commitBakeToTargetEffectClips(completion);
+      releaseAutoBakeListener(payload.clipId);
       completionListeners.forEach((listener) => listener(completion));
     }
     return accepted;
@@ -368,10 +614,12 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
     });
     if (accepted && failedEntry) {
       commitBakeFailureToTargetTextClip(failedEntry, payload);
+      commitBakeFailureToTargetEffectClips(failedEntry, payload);
+      releaseAutoBakeListener(payload.clipId);
     }
     return accepted;
   },
-  cancelBake: (clipId, jobId) =>
+  cancelBake: (clipId, jobId) => {
     set((state) => {
       const current = state.bakingClips[clipId];
       if (jobId && current && current.jobId !== jobId) return state;
@@ -379,17 +627,22 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
       if (!current) return state;
       delete nextBaking[clipId];
       return { bakingClips: nextBaking };
-    }),
-  clearBake: (clipId, jobId) =>
+    });
+    releaseAutoBakeListener(clipId);
+  },
+  clearBake: (clipId, jobId) => {
     set((state) => {
       const current = state.bakingClips[clipId];
       if (jobId && current && current.jobId !== jobId) return state;
       const nextBaking = { ...state.bakingClips };
       delete nextBaking[clipId];
       return { bakingClips: nextBaking };
-    }),
+    });
+    releaseAutoBakeListener(clipId);
+  },
   invalidateAllBakes: () => {
     const clipIds = Object.keys(get().bakingClips);
+    for (const id of clipIds) releaseAutoBakeListener(id);
     set({ bakingClips: {} });
     return clipIds;
   },

@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "Live body segmentation is unavailable offline. Bake a local subject matte to continue.",
   "thumbnail.cutoutUnavailableRelease": "Subject cutout for thumbnails requires a local native segmenter in release builds. Thumbnail was generated without a cutout.",
   "thumbnail.cutoutUnavailable": "Subject cutout could not be generated for this thumbnail.",
-  "bodyEffects.captureUnavailableRelease": "Live body and pose capture require a local bundled model in release builds. Bake a subject matte to continue."
+  "bodyEffects.captureUnavailableRelease": "Live body and pose capture require a local bundled model in release builds. Bake a subject matte to continue.",
+  "effects.body.matteAnalyzing": "Analyzing subject… {{percent}}%",
+  "effects.body.matteReady": "Subject matte ready",
+  "effects.body.matteFailed": "Subject analysis failed",
+  "effects.body.matteMissingVideo": "Place above a video clip to analyze subject",
+  "effects.body.matteRetry": "Retry"
 }

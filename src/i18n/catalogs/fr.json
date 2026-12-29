@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "La segmentation corporelle en direct est indisponible hors ligne. Générez un masque local pour continuer.",
   "thumbnail.cutoutUnavailableRelease": "Le détourage de sujet pour les miniatures nécessite un segmenteur natif local en production. La miniature a été générée sans détourage.",
   "thumbnail.cutoutUnavailable": "Le détourage de sujet n’a pas pu être généré pour cette miniature.",
-  "bodyEffects.captureUnavailableRelease": "La capture corporelle et de posture en direct nécessite un modèle local intégré en production. Générez un masque de sujet pour continuer."
+  "bodyEffects.captureUnavailableRelease": "La capture corporelle et de posture en direct nécessite un modèle local intégré en production. Générez un masque de sujet pour continuer.",
+  "effects.body.matteAnalyzing": "Analyse du sujet… {{percent}}%",
+  "effects.body.matteReady": "Matte du sujet prêt",
+  "effects.body.matteFailed": "Échec de l'analyse du sujet",
+  "effects.body.matteMissingVideo": "Placez au-dessus d'un clip vidéo pour analyser le sujet",
+  "effects.body.matteRetry": "Réessayer"
 }

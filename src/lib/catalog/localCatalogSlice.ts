@@ -261,7 +261,7 @@ export const LOCAL_V2_BODY_EFFECTS: LocalV2BodyEffectPreset[] = [
       bfxBodyGlowEntry.params.map((p) => [p.key, p.default]),
     ),
     tags: ["v2", "body", "glow", "aura"],
-    intensity: { min: 0, max: 1, default: 0.8, step: 0.05 },
+    intensity: { min: 0, max: 100, default: 80, step: 5 },
     requirements: {
       minEngineVersion: "1.0.0",
       captureType: "silhouette_mask",

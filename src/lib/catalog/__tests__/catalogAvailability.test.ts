@@ -3,6 +3,7 @@ import type { Clip } from "@/types";
 import {
   findUnavailableProjectEffects,
   isCatalogItemVisibleInEditor,
+  isEffectUnavailable,
   normalizeCatalogArray,
 } from "../catalogAvailability";
 import { verifyExportDependencies } from "@/lib/export/exportPreflight";
@@ -179,6 +180,15 @@ describe("catalogAvailability (Phase A)", () => {
           reason: "missing-from-catalog",
         }),
       ]);
+
+      // When no restricting catalog map is passed, supported native body renderers are available.
+      expect(
+        isEffectUnavailable({
+          effectId: "bfx-body-glow",
+          renderer: "body_glow",
+          type: "effect",
+        }),
+      ).toBe(false);
     });
 
     it("keeps all 15 local filter presets available in release builds even with empty remote catalog", () => {

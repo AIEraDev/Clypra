@@ -831,6 +831,27 @@ describe("buildNativeVideoProjectRequest", () => {
     });
   });
 
+  it("keeps the base video layer visible in preview while a body_glow mask is still baking", () => {
+    const request = buildNativeVideoProjectRequest(
+      makeScene([makeVideoLayer({
+        effects: [{
+          effectId: "bfx-body-glow",
+          renderer: "body_glow",
+          type: "body_effect",
+          parameters: { glowColor: "#00ffff", glowRadius: 22, glowIntensity: 0.8 },
+          intensity: 0.8,
+          localTime: 0,
+        }],
+      })]),
+      [],
+    );
+
+    expect(request).not.toBeNull();
+    expect(request?.layers).toHaveLength(1);
+    expect(request?.layers[0].opacity).toBe(1);
+    expect(request?.layers[0].bodyEffect).toBeUndefined();
+  });
+
   it("maps body particles to the native mask-driven particle pass", () => {
     const request = buildNativeVideoProjectRequest(
       makeScene([makeVideoLayer({

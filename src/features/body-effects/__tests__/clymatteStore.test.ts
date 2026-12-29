@@ -228,4 +228,60 @@ describe("subject matte bake application contract", () => {
     expect(useClymatteStore.getState().bakingClips["video-other"]?.jobId).toBe("job-other");
     expect(useTimelineStore.getState().clips[0].subjectMatteSourceClipId).toBeUndefined();
   });
+
+  it("commits ready and failed matte status onto target body-effect clips without an open inspector", () => {
+    const fxClip = {
+      id: "fx-body-1",
+      kind: "body-effect",
+      trackId: "track-fx",
+      mediaId: "bfx-body-glow",
+      name: "Body Glow (v2)",
+      startTime: 0,
+      duration: 5,
+      trimIn: 0,
+      trimOut: 5,
+      renderer: "body_glow",
+      intensity: 0.8,
+      params: {
+        matteSourceClipId: "video-1",
+        matteArtifact: { ...artifact, status: "missing" },
+      },
+    } as any;
+
+    useTimelineStore.setState({ clips: [fxClip] });
+    useClymatteStore.getState().startBake("video-1", "job-fx-ready", "video", artifact.clipHash, {
+      targetEffectClipId: "fx-body-1",
+      artifact,
+    });
+    expect(complete("job-fx-ready")).toBe(true);
+    expect((useTimelineStore.getState().clips[0] as any).params.matteArtifact.status).toBe("ready");
+
+    useClymatteStore.getState().startBake("video-1", "job-fx-fail", "video", artifact.clipHash, {
+      targetEffectClipId: "fx-body-1",
+      artifact,
+    });
+    expect(
+      useClymatteStore.getState().setBakeError({
+        jobId: "job-fx-fail",
+        clipId: "video-1",
+        progress: 0,
+        elapsedMs: 10,
+        stage: "error:invoke",
+      }),
+    ).toBe(true);
+    expect((useTimelineStore.getState().clips[0] as any).params.matteArtifact.status).toBe("failed");
+  });
+
+  it("cancels an active auto-bake when its target body-effect clip is split", () => {
+    const cancelSpy = vi.fn().mockResolvedValue(true);
+    useTimelineStore.setState({ clips: [] });
+    useClymatteStore.getState().startBake("video-1", "job-split-fx", "video", artifact.clipHash, {
+      targetEffectClipId: "fx-body-1",
+      artifact,
+    });
+    const outcome = reconcileSubjectMatteOnSplit("fx-body-1", "fx-l", "fx-r", cancelSpy);
+    expect(outcome.cancelledSourceClipIds).toEqual(["video-1"]);
+    expect(cancelSpy).toHaveBeenCalledWith("video-1");
+    expect(useClymatteStore.getState().bakingClips["video-1"]).toBeUndefined();
+  });
 });

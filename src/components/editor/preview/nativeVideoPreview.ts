@@ -2385,18 +2385,10 @@ export function buildNativeVideoProjectRequest(
     }
   }
 
-  if (
-    activeMediaLayers.some(
-      (layer) =>
-        !layer.layerId.endsWith(":subject-cutout") &&
-        !layer.effects?.some(
-          (fx) => fx.intensity > 0.001 && fx.renderer === "body_cutout",
-        ) &&
-        getNativeBodyEffect(layer, rasterLayers) === null,
-    )
-  )
-    return null;
-
+  // While a body-effect segmentation mask is still baking/registering, keep
+  // the base video layer visible by omitting `bodyEffect` instead of returning
+  // `null` and blanking the preview canvas. Export remains strictly gated by
+  // `exportPreflight.ts` and `nativeRasterBridge.ts`.
   if (
     layers.some(
       (layer) => !Number.isFinite(layer.timeSecs) || layer.timeSecs < 0,

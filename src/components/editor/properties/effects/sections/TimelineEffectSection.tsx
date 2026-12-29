@@ -1,8 +1,11 @@
 import React, { useMemo } from "react";
-import { Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Sparkles } from "lucide-react";
 import { FilterIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
-import { VIDEO_EFFECT_PARAM_BOUNDS } from "@/features/video-effects/paramBounds";
+import {
+  VIDEO_EFFECT_PARAM_BOUNDS,
+  type VideoEffectParamBound,
+} from "@/features/video-effects/paramBounds";
 import {
   clampPackParams,
   resolvePackParamLabel,
@@ -16,6 +19,25 @@ import {
   isEffectUnavailable,
   isFilterUnavailable,
 } from "@/lib/catalog/catalogAvailability";
+import {
+  autoBakeBodyEffectClip,
+  useClymatteStore,
+} from "@/features/body-effects/bake/clymatteStore";
+import { cancelClymatteBake } from "@/features/body-effects/bake/clymatteClient";
+import { isBakedBodyEffectRenderer } from "@/core/render/subjectMatteLayering";
+import { useI18n } from "@/i18n";
+
+/** Local inspector parameter bounds for native body-effect renderers. */
+const BODY_EFFECT_PARAM_BOUNDS: Record<
+  string,
+  Record<string, VideoEffectParamBound>
+> = {
+  body_glow: {
+    glowIntensity: { type: "number", min: 0, max: 1 },
+    glowRadius: { type: "number", min: 0, max: 64 },
+    glowColor: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+  },
+};
 
 interface TimelineEffectSectionProps {
   selectedClip: Clip;
@@ -38,12 +60,15 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
   selectedClip,
   handleUpdate,
 }) => {
+  const { t } = useI18n();
+  const bakingClips = useClymatteStore((s) => s.bakingClips);
   const kind = selectedClip.kind;
   const isFilterClip = kind === "filter";
+  const isBodyEffectClip = kind === "body-effect";
   const title = isFilterClip ? "Filter Settings" : "Effect Settings";
   const subtitle = isFilterClip
     ? "Timeline Filter"
-    : kind === "body-effect"
+    : isBodyEffectClip
       ? "Body Effect"
       : "Video Effect";
   const Icon = isFilterClip ? FilterIcon : Sparkles;
@@ -59,10 +84,23 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
   );
   const paramBounds =
     !isFilterClip && !packManifest
-      ? VIDEO_EFFECT_PARAM_BOUNDS[renderer]
+      ? (VIDEO_EFFECT_PARAM_BOUNDS[renderer] ??
+          BODY_EFFECT_PARAM_BOUNDS[renderer])
       : undefined;
   const currentParams: Record<string, any> =
     ((selectedClip as any).params as Record<string, any>) || {};
+  const matteSourceClipId =
+    typeof currentParams.matteSourceClipId === "string"
+      ? currentParams.matteSourceClipId
+      : undefined;
+  const matteArtifact = currentParams.matteArtifact as
+    | { status?: string }
+    | undefined;
+  const activeBake = matteSourceClipId
+    ? bakingClips[matteSourceClipId]
+    : undefined;
+  const showBodyMatteStatus =
+    isBodyEffectClip && isBakedBodyEffectRenderer(renderer);
   const effectIdForCheck = String(
     (selectedClip as any).effectId || renderer || selectedClip.id,
   );
@@ -92,6 +130,77 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
             <p className="text-[10px] text-text-muted mt-0.5">{subtitle}</p>
           </div>
         </div>
+
+        {showBodyMatteStatus && (
+          <div className="rounded-lg border border-border-default/70 bg-surface-elevated/60 px-2.5 py-2 text-[11px]">
+            {activeBake ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-text-secondary">
+                    <Loader2 className="h-3 w-3 animate-spin text-accent" />
+                    {t("effects.body.matteAnalyzing", {
+                      percent: Math.round(activeBake.progress * 100),
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!matteSourceClipId) return;
+                      useClymatteStore
+                        .getState()
+                        .cancelBake(matteSourceClipId, activeBake.jobId);
+                      void cancelClymatteBake(matteSourceClipId).catch(
+                        () => undefined,
+                      );
+                    }}
+                    className="text-[10px] font-medium text-text-muted hover:text-text-primary cursor-pointer"
+                  >
+                    {t("common.actions.cancel")}
+                  </button>
+                </div>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-surface-raised">
+                  <div
+                    className="h-full bg-accent transition-all duration-150"
+                    style={{
+                      width: `${Math.max(4, Math.round(activeBake.progress * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : matteArtifact?.status === "ready" ||
+              matteArtifact?.status === "legacy" ? (
+              <div className="flex items-center gap-1.5 text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>{t("effects.body.matteReady")}</span>
+              </div>
+            ) : matteArtifact?.status === "failed" ? (
+              <div className="flex items-center justify-between gap-2 text-amber-300">
+                <span className="flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {t("effects.body.matteFailed")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void autoBakeBodyEffectClip(selectedClip.id)}
+                  className="text-[10px] font-semibold text-accent hover:underline cursor-pointer"
+                >
+                  {t("effects.body.matteRetry")}
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-text-muted">
+                <span>{t("effects.body.matteMissingVideo")}</span>
+                <button
+                  type="button"
+                  onClick={() => void autoBakeBodyEffectClip(selectedClip.id)}
+                  className="text-[10px] font-semibold text-accent hover:underline cursor-pointer shrink-0"
+                >
+                  {t("effects.body.matteRetry")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Compact inline intensity control */}
         <div className="flex items-center gap-2.5">
@@ -181,6 +290,32 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
           Object.entries(paramBounds)
             .filter(([key]) => key !== "intensity")
             .map(([key, bound]) => {
+              if (bound.type === "string" && key.toLowerCase().includes("color")) {
+                const rawColor =
+                  typeof currentParams[key] === "string" &&
+                  /^#[0-9a-fA-F]{6}$/.test(currentParams[key])
+                    ? currentParams[key]
+                    : "#00ffff";
+                return (
+                  <div key={key} className="flex items-center justify-between gap-2.5">
+                    <span className="text-[10px] text-text-muted select-none shrink-0 min-w-[72px] truncate">
+                      {key}
+                    </span>
+                    <input
+                      type="color"
+                      aria-label={key}
+                      value={rawColor}
+                      onChange={(e) =>
+                        handleUpdate("params", {
+                          ...currentParams,
+                          [key]: e.target.value,
+                        })
+                      }
+                      className="h-6 w-10 rounded border border-border-default bg-transparent cursor-pointer"
+                    />
+                  </div>
+                );
+              }
               if (bound.type !== "number") return null;
               const rawVal =
                 typeof currentParams[key] === "number"

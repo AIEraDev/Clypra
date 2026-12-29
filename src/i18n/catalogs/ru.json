@@ -1379,5 +1379,10 @@
   "bodyEffects.liveWorkerOffline": "Сегментация в реальном времени недоступна без сети. Создайте локальную маску объекта, чтобы продолжить.",
   "thumbnail.cutoutUnavailableRelease": "Вырезка объекта для миниатюр требует локального нативного сегментатора в релизной сборке. Миниатюра создана без вырезки.",
   "thumbnail.cutoutUnavailable": "Не удалось создать вырезку объекта для этой миниатюры.",
-  "bodyEffects.captureUnavailableRelease": "Живой захват тела и позы требует локальной модели в релизной сборке. Создайте маску объекта, чтобы продолжить."
+  "bodyEffects.captureUnavailableRelease": "Живой захват тела и позы требует локальной модели в релизной сборке. Создайте маску объекта, чтобы продолжить.",
+  "effects.body.matteAnalyzing": "Анализ объекта… {{percent}}%",
+  "effects.body.matteReady": "Маска объекта готова",
+  "effects.body.matteFailed": "Ошибка анализа объекта",
+  "effects.body.matteMissingVideo": "Поместите над видеоклипом для анализа объекта",
+  "effects.body.matteRetry": "Повторить"
 }

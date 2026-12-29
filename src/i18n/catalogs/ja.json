@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "オフラインではライブ人物セグメンテーションを利用できません。ローカルの被写体マットをベイクして続行してください。",
   "thumbnail.cutoutUnavailableRelease": "サムネイルの被写体切り抜きには、リリースビルドでローカルのネイティブセグメンターが必要です。切り抜きなしで生成されました。",
   "thumbnail.cutoutUnavailable": "このサムネイルの被写体切り抜きを生成できませんでした。",
-  "bodyEffects.captureUnavailableRelease": "ライブの人物・ポーズ検出にはリリースビルドでローカル同梱モデルが必要です。続行するには被写体マットをベイクしてください。"
+  "bodyEffects.captureUnavailableRelease": "ライブの人物・ポーズ検出にはリリースビルドでローカル同梱モデルが必要です。続行するには被写体マットをベイクしてください。",
+  "effects.body.matteAnalyzing": "被写体を解析中… {{percent}}%",
+  "effects.body.matteReady": "被写体マットの準備完了",
+  "effects.body.matteFailed": "被写体の解析に失敗しました",
+  "effects.body.matteMissingVideo": "ビデオクリップの上に配置して被写体を解析します",
+  "effects.body.matteRetry": "再試行"
 }

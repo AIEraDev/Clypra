@@ -10,6 +10,7 @@ import {
 } from "../catalogV2";
 import fxPixelate from "../entries/fx-pixelate.json";
 import bfxBodyGlow from "../entries/bfx-body-glow.json";
+import { LOCAL_V2_BODY_EFFECTS } from "../../localCatalogSlice";
 
 const entry = trCrossDissolve as CatalogEntryV2;
 
@@ -187,5 +188,8 @@ describe("Catalog v2 validator & admission rule", () => {
     ).toBe(true);
     expect(validateEntryParamsV2(bg, { glowColor: "red" }).valid).toBe(false);
     expect(validateEntryParamsV2(bg, { bogus: 1 }).valid).toBe(false);
+    // PlacementEngine expects 0-100 intensity scale (divides by 100 -> 0.8).
+    const bodyPreset = LOCAL_V2_BODY_EFFECTS.find((e) => e.id === "bfx-body-glow");
+    expect(bodyPreset?.intensity.default).toBe(80);
   });
 });

@@ -9,6 +9,7 @@
 
 import type { Clip, TransitionTimelineItem } from "@/types";
 import { NATIVE_SUPPORTED_EFFECT_RENDERERS } from "@/features/video-effects/components/RendererEffectsBrowser";
+import { BAKED_BODY_EFFECT_RENDERERS } from "@/core/render/subjectMatteLayering";
 
 export type CatalogKind = "filter" | "transition" | "video-effect" | "body-effect";
 
@@ -107,7 +108,14 @@ export function isEffectUnavailable(
   ) {
     return true;
   }
-  if (renderer && !supportedEffects.has(renderer)) {
+  if (
+    renderer &&
+    !supportedEffects.has(renderer) &&
+    !(
+      !options.supportedEffectRenderers &&
+      BAKED_BODY_EFFECT_RENDERERS.has(renderer)
+    )
+  ) {
     return true;
   }
   return false;

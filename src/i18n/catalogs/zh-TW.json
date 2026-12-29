@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "離線狀態下無法使用即時人物分割。請烘焙本地主體遮罩以繼續。",
   "thumbnail.cutoutUnavailableRelease": "正式版縮圖主體去背需要本地原生分割器。本次已以無去背方式產生縮圖。",
   "thumbnail.cutoutUnavailable": "無法為此縮圖產生主體去背。",
-  "bodyEffects.captureUnavailableRelease": "正式版即時人物與姿態捕捉需要本地內建模型。請先烘焙主體遮罩以繼續。"
+  "bodyEffects.captureUnavailableRelease": "正式版即時人物與姿態捕捉需要本地內建模型。請先烘焙主體遮罩以繼續。",
+  "effects.body.matteAnalyzing": "正在分析主體… {{percent}}%",
+  "effects.body.matteReady": "主體遮罩已就緒",
+  "effects.body.matteFailed": "主體分析失敗",
+  "effects.body.matteMissingVideo": "請放置在影片片段上方以分析主體",
+  "effects.body.matteRetry": "重試"
 }

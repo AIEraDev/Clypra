@@ -1375,5 +1375,10 @@
   "bodyEffects.liveWorkerOffline": "Die Live-Körpersegmentierung ist offline nicht verfügbar. Erstelle eine lokale Motiv-Maske, um fortzufahren.",
   "thumbnail.cutoutUnavailableRelease": "Der Motiv-Ausschnitt für Thumbnails erfordert in Release-Builds ein lokales natives Segmentierungsmodell. Das Thumbnail wurde ohne Ausschnitt erstellt.",
   "thumbnail.cutoutUnavailable": "Der Motiv-Ausschnitt konnte für dieses Thumbnail nicht erstellt werden.",
-  "bodyEffects.captureUnavailableRelease": "Live-Körper- und Posenerfassung erfordern in Release-Builds ein lokal gebündeltes Modell. Erstelle eine Motiv-Maske, um fortzufahren."
+  "bodyEffects.captureUnavailableRelease": "Live-Körper- und Posenerfassung erfordern in Release-Builds ein lokal gebündeltes Modell. Erstelle eine Motiv-Maske, um fortzufahren.",
+  "effects.body.matteAnalyzing": "Subjekt wird analysiert… {{percent}}%",
+  "effects.body.matteReady": "Subjekt-Matte bereit",
+  "effects.body.matteFailed": "Subjektanalyse fehlgeschlagen",
+  "effects.body.matteMissingVideo": "Über einem Videoclip platzieren, um das Subjekt zu analysieren",
+  "effects.body.matteRetry": "Erneut versuchen"
 }
