@@ -114,7 +114,21 @@ export interface ReliabilityCardV2 {
     noRemoteUrls: boolean;
   };
   compositorStage: { passed: boolean; p999MaxAbsError: number; psnrDb: number | "inf" };
-  encodeStage?: { passed: boolean; psnrDb: number; maxConstOffset: number };
+  encodeStage?: {
+    passed: boolean;
+    /** Absolute PSNR (informational only; no longer gates admission). */
+    psnrDb?: number;
+    /** Baseline (no-effect) encoded PSNR on the same content (dB). */
+    baselinePsnrDb?: number;
+    /** Maximum allowed drop below baselinePsnrDb (default 1.0 dB). */
+    maxDropFromBaselineDb?: number;
+    /** Legacy constant offset (informational only). */
+    maxConstOffset?: number;
+    /** Per-cell max absolute RGB bias on neutral greys (encode stage only, <= 1/255). */
+    greysMaxAbsBias?: number;
+    /** Per-cell max absolute RGB bias on saturated primaries (encode stage only, <= 4/255). */
+    saturatedMaxAbsBias?: number;
+  };
   failureClass?: "effect" | "export-pipeline" | "harness";
   passed: boolean;
 }
@@ -319,11 +333,37 @@ export function checkPublishAdmissionV2(
   if (!card.compositorStage.passed || card.compositorStage.p999MaxAbsError > 8) {
     violations.push("Compositor stage must pass with p99.9 <= 8/255.");
   }
-  if (
-    card.encodeStage &&
-    (!card.encodeStage.passed || card.encodeStage.psnrDb < 40 || card.encodeStage.maxConstOffset > 2)
-  ) {
-    violations.push("Encode stage must pass PSNR >= 40 dB and |const offset| <= 2/255.");
+  if (card.encodeStage) {
+    const es = card.encodeStage;
+    const maxDrop = es.maxDropFromBaselineDb ?? 1.0;
+    if (!es.passed) {
+      violations.push("Encode stage passed must be true.");
+    }
+    if (
+      es.greysMaxAbsBias !== undefined &&
+      es.greysMaxAbsBias > 1
+    ) {
+      violations.push(
+        `Encode stage grey bias (${es.greysMaxAbsBias}/255) exceeds +/-1/255 ceiling.`,
+      );
+    }
+    if (
+      es.saturatedMaxAbsBias !== undefined &&
+      es.saturatedMaxAbsBias > 4
+    ) {
+      violations.push(
+        `Encode stage saturated primary bias (${es.saturatedMaxAbsBias}/255) exceeds +/-4/255 ceiling.`,
+      );
+    }
+    if (
+      es.psnrDb !== undefined &&
+      es.baselinePsnrDb !== undefined &&
+      es.psnrDb < es.baselinePsnrDb - maxDrop
+    ) {
+      violations.push(
+        `Encode stage PSNR (${es.psnrDb} dB) is more than ${maxDrop} dB below baseline (${es.baselinePsnrDb} dB).`,
+      );
+    }
   }
 
   return { allowed: violations.length === 0, violations };

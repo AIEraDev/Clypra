@@ -350,6 +350,10 @@ jobs:
           # Tauri build while preserving mandatory timestamped signing.
           retryAttempts: 5
 
+      - name: Verify production binary excludes perf-driver & debug routes
+        shell: bash
+        run: node scripts/verify-no-debug-routes.mjs --search-dir src-tauri/target
+
   sync-updater-manifests:
     name: Sync latest.json and updater.json
     needs: publish-tauri
