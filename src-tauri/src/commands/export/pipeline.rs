@@ -110,6 +110,12 @@ pub(crate) fn export_video_scale_filter(codec: &str) -> Option<&'static str> {
     }
 }
 
+/// Optimal two-pass palette filter for GIF exports so neutral greys and
+/// saturated colors are preserved accurately instead of FFmpeg's coarse
+/// default palette (which shifts grey-128 by `[+16, +16, +42]`).
+pub(crate) const GIF_PALETTE_FILTER: &str =
+    "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
+
 pub(crate) fn apply_export_codec_args(
     cmd: &mut tokio::process::Command,
     config: &ExportConfig,

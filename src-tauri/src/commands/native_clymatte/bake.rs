@@ -467,7 +467,7 @@ impl ResumedBakeState {
 fn bake_dev_log_push_json(
     cat: crate::diagnostics::dev_log_categories::DevLogCategory,
     level: crate::diagnostics::dev_log_categories::DevLogLevel,
-    msg: &str,
+    msg: &'static str,
     fields: serde_json::Value,
 ) {
     crate::diagnostics::dev_log::push_json(cat, level, msg, fields);
@@ -478,7 +478,7 @@ fn bake_dev_log_push_json(
 fn bake_dev_log_push_json(
     _cat: crate::diagnostics::dev_log_categories::DevLogCategory,
     _level: crate::diagnostics::dev_log_categories::DevLogLevel,
-    _msg: &str,
+    _msg: &'static str,
     _fields: serde_json::Value,
 ) {}
 

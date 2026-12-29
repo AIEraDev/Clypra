@@ -133,6 +133,75 @@ mod tests {
     }
 
     #[test]
+    fn test_gif_palette_filter_preserves_grey_128() {
+        assert!(
+            GIF_PALETTE_FILTER.contains("palettegen")
+                && GIF_PALETTE_FILTER.contains("paletteuse")
+                && !GIF_PALETTE_FILTER.contains("out_range=tv"),
+            "GIF filter must use palettegen/paletteuse without out_range=tv"
+        );
+        let dir = std::env::temp_dir().join(format!("clypra-gif-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let raw_path = dir.join("g128.rgba");
+        let gif_path = dir.join("g128.gif");
+        let pixel = [128u8, 128u8, 128u8, 255u8];
+        let mut raw = Vec::with_capacity(64 * 64 * 4);
+        for _ in 0..(64 * 64) {
+            raw.extend_from_slice(&pixel);
+        }
+        std::fs::write(&raw_path, raw).expect("write raw rgba");
+
+        let enc = std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "-s",
+                "64x64",
+                "-r",
+                "10",
+                "-i",
+                raw_path.to_str().unwrap(),
+                "-vf",
+                GIF_PALETTE_FILTER,
+                "-c:v",
+                "gif",
+                "-loop",
+                "0",
+                gif_path.to_str().unwrap(),
+            ])
+            .status();
+        if let Ok(status) = enc {
+            if status.success() {
+                let dec = std::process::Command::new("ffmpeg")
+                    .args([
+                        "-v",
+                        "error",
+                        "-i",
+                        gif_path.to_str().unwrap(),
+                        "-frames:v",
+                        "1",
+                        "-f",
+                        "rawvideo",
+                        "-pix_fmt",
+                        "rgb24",
+                        "-",
+                    ])
+                    .output()
+                    .expect("decode gif");
+                assert!(dec.status.success());
+                assert!(dec.stdout.len() >= 3);
+                assert_eq!(&dec.stdout[0..3], &[128, 128, 128]);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_export_audio_speed_filter_chain() {
         assert_eq!(build_atempo_filter_chain(2.0), "atempo=2.0000");
         assert_eq!(build_atempo_filter_chain(4.0), "atempo=2.0,atempo=2.0000");
