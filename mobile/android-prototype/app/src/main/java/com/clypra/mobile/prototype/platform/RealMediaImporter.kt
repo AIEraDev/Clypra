@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import android.webkit.MimeTypeMap
 import com.clypra.mobile.prototype.model.MediaAsset
 import com.clypra.mobile.prototype.model.MediaKind
@@ -13,21 +14,60 @@ import java.util.UUID
 import kotlin.math.abs
 
 /**
- * Copies picked `content://` device media into app-private storage so Rust FFmpeg
- * receives a real POSIX path, and probes real duration/dimensions/aspect ratio.
+ * Copies picked `content://` or shared `file://` device media into app-private storage
+ * so Rust FFmpeg receives a real POSIX path, and probes real duration/dimensions/aspect ratio.
  */
 object RealMediaImporter {
+    private const val TAG = "RealMediaImporter"
+    private val HEX_HASH_REGEX = Regex("^[a-fA-F0-9]{16,}$")
+    private val NUMERIC_ID_REGEX = Regex("^\\d{6,}$")
+
+    fun suggestProjectName(rawName: String?, kind: MediaKind): String {
+        val fallback = when (kind) {
+            MediaKind.VIDEO -> "Shared Video"
+            MediaKind.IMAGE -> "Shared Photo"
+            MediaKind.AUDIO -> "Shared Audio"
+        }
+        val stem = rawName
+            ?.substringBeforeLast('.')
+            ?.replace(Regex("[_\\-]+"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            .orEmpty()
+        if (stem.isEmpty()) return fallback
+        val compact = stem.replace(" ", "")
+        if (HEX_HASH_REGEX.matches(compact) || NUMERIC_ID_REGEX.matches(compact)) {
+            return fallback
+        }
+        if (stem.startsWith("Imported ", ignoreCase = true) && stem.length <= 16) {
+            return fallback
+        }
+        return if (stem.length > 32) stem.take(32).trimEnd() else stem
+    }
+
     fun importUris(context: Context, uris: List<Uri>): List<MediaAsset> {
         val mediaDir = File(context.filesDir, "media").apply { mkdirs() }
         val results = mutableListOf<MediaAsset>()
+        val uniqueUris = uris.distinct()
 
-        for (uri in uris) {
+        for (uri in uniqueUris) {
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            if (scheme != "content" && scheme != "file") {
+                Log.w(TAG, "Skipping unsupported URI scheme: $scheme")
+                continue
+            }
+            var outFile: File? = null
             runCatching {
                 val resolver = context.contentResolver
                 val mime = resolver.getType(uri).orEmpty()
-                val displayName = queryDisplayName(context, uri) ?: "Imported_${UUID.randomUUID().toString().take(6)}"
+                val displayName = queryDisplayName(context, uri)
+                    ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    ?: "Imported_${UUID.randomUUID().toString().take(6)}"
                 val extFromMime = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-                val ext = extFromMime ?: displayName.substringAfterLast('.', missingDelimiterValue = "mp4").lowercase()
+                val ext = (extFromMime ?: displayName.substringAfterLast('.', missingDelimiterValue = "mp4"))
+                    .lowercase()
+                    .filter { it.isLetterOrDigit() }
+                    .ifBlank { "mp4" }
 
                 val kind = when {
                     mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "heic") -> MediaKind.IMAGE
@@ -36,21 +76,32 @@ object RealMediaImporter {
                 }
 
                 val safeBase = UUID.randomUUID().toString().replace("-", "").take(12)
-                val outFile = File(mediaDir, "${safeBase}.$ext")
-                resolver.openInputStream(uri)?.use { input ->
-                    outFile.outputStream().use { output ->
+                val dest = File(mediaDir, "${safeBase}.$ext")
+                outFile = dest
+                val inputStream = resolver.openInputStream(uri)
+                    ?: run {
+                        Log.w(TAG, "openInputStream returned null for $uri")
+                        return@runCatching
+                    }
+                inputStream.use { input ->
+                    dest.outputStream().use { output ->
                         input.copyTo(output)
                     }
-                } ?: return@runCatching
+                }
+                if (!dest.exists() || dest.length() <= 0L) {
+                    dest.delete()
+                    Log.w(TAG, "Copied file was empty for $uri")
+                    return@runCatching
+                }
 
                 val (durationSec, aspectLabel) = when (kind) {
                     MediaKind.IMAGE -> {
                         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeFile(outFile.absolutePath, opts)
+                        BitmapFactory.decodeFile(dest.absolutePath, opts)
                         3.0 to classifyAspect(opts.outWidth, opts.outHeight)
                     }
-                    MediaKind.VIDEO -> probeVideo(outFile)
-                    MediaKind.AUDIO -> probeAudioDuration(outFile) to "Audio"
+                    MediaKind.VIDEO -> probeVideo(dest)
+                    MediaKind.AUDIO -> probeAudioDuration(dest) to "Audio"
                 }
 
                 val seed = when (kind) {
@@ -61,7 +112,7 @@ object RealMediaImporter {
 
                 results.add(
                     MediaAsset(
-                        id = outFile.absolutePath,
+                        id = dest.absolutePath,
                         name = displayName,
                         kind = kind,
                         durationSec = durationSec.coerceAtLeast(0.5),
@@ -70,6 +121,9 @@ object RealMediaImporter {
                         isCorrupt = false
                     )
                 )
+            }.onFailure { err ->
+                outFile?.let { if (it.exists() && it.length() <= 0L) it.delete() }
+                Log.w(TAG, "Failed to import URI $uri: ${err.message}")
             }
         }
         return results

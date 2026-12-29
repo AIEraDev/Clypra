@@ -517,6 +517,10 @@ final class VideoExportEngine: ObservableObject {
             }
             videoComp.renderSize = renderSize
             videoComp.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+            // Enforce explicit BT.709 SDR color tagging matching Desktop & Android export contracts.
+            videoComp.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+            videoComp.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+            videoComp.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
 
             let expectAudio = !audioMixParams.isEmpty
             let targetMbps = ExportPreflight.targetVideoBitrateMbps(config: config)

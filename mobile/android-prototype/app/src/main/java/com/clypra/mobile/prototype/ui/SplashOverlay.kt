@@ -84,7 +84,7 @@ half4 main(float2 fragCoord) {
  */
 @Composable
 fun CinemaFrameSpliceSplash(store: PrototypeStore) {
-    var visible by remember { mutableStateOf(true) }
+    var visible by remember { mutableStateOf(!store.skipInitialSplash) }
     val haptic = LocalHapticFeedback.current
 
     val spliceProgress = remember { Animatable(0f) }
@@ -101,6 +101,10 @@ fun CinemaFrameSpliceSplash(store: PrototypeStore) {
     }
 
     LaunchedEffect(store.splashReplayTrigger) {
+        if (store.skipInitialSplash && store.splashReplayTrigger == 0) {
+            visible = false
+            return@LaunchedEffect
+        }
         visible = true
         spliceProgress.snapTo(0f)
         lockPulse.snapTo(0f)

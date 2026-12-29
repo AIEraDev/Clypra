@@ -104,6 +104,10 @@ struct CinemaFrameSpliceSplash: View {
 
     @MainActor
     private func playChoreography() async {
+        if store.skipInitialSplash && store.splashReplayTrigger == 0 {
+            visible = false
+            return
+        }
         visible = true
         spliceProgress = 0
         lockPulse = 0
