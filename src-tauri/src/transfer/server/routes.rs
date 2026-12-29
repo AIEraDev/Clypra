@@ -161,12 +161,12 @@ pub async fn get_staged_files(
     Json(files).into_response()
 }
 
-/// Streams a staged file to the mobile device for direct download.
-pub async fn download_staged_file(
-    State(state): State<AppState>,
-    Path(file_id): Path<String>,
-    Query(query): Query<StagedFileQuery>,
+async fn serve_staged_file(
+    state: AppState,
+    file_id: String,
+    query: StagedFileQuery,
     headers: HeaderMap,
+    disposition: &str,
 ) -> Response {
     if !is_authorized(&headers, query.token.as_deref(), &state.service) {
         return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
@@ -236,7 +236,7 @@ pub async fn download_staged_file(
     };
 
     let filename_header = format!(
-        "attachment; filename=\"{}\"",
+        "{disposition}; filename=\"{}\"",
         file.file_name.replace('"', "")
     );
 
@@ -258,6 +258,16 @@ pub async fn download_staged_file(
     })
 }
 
+/// Streams a staged file to the mobile device for direct download.
+pub async fn download_staged_file(
+    State(state): State<AppState>,
+    Path(file_id): Path<String>,
+    Query(query): Query<StagedFileQuery>,
+    headers: HeaderMap,
+) -> Response {
+    serve_staged_file(state, file_id, query, headers, "attachment").await
+}
+
 /// Streams a staged file to the mobile device for inline viewing / playing in browser without download prompt.
 pub async fn view_staged_file(
     State(state): State<AppState>,
@@ -265,53 +275,7 @@ pub async fn view_staged_file(
     Query(query): Query<StagedFileQuery>,
     headers: HeaderMap,
 ) -> Response {
-    if !is_authorized(&headers, query.token.as_deref(), &state.service) {
-        return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
-    }
-
-    let file = match state.service.staged_files.get(&file_id) {
-        Some(f) => f.clone(),
-        None => return (StatusCode::NOT_FOUND, "File not found in staged list").into_response(),
-    };
-
-    let path = std::path::PathBuf::from(&file.file_path);
-    if !path.exists() {
-        return (StatusCode::NOT_FOUND, "File missing from disk").into_response();
-    }
-
-    let opened = match tokio::fs::File::open(&path).await {
-        Ok(f) => f,
-        Err(e) => {
-            log::error!("[Transfer] Failed to open staged file {:?}: {e}", path);
-            return (StatusCode::INTERNAL_SERVER_ERROR, "Cannot open file").into_response();
-        }
-    };
-
-    let stream = ReaderStream::new(opened);
-    let body = Body::from_stream(stream);
-
-    let mime = if file.mime_type.is_empty() {
-        "application/octet-stream".to_string()
-    } else {
-        file.mime_type.clone()
-    };
-
-    let filename_header = format!("inline; filename=\"{}\"", file.file_name.replace('"', ""));
-
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, mime)
-        .header(header::CONTENT_DISPOSITION, filename_header)
-        .header(header::CONTENT_LENGTH, file.size.to_string())
-        .header(header::ACCEPT_RANGES, "bytes")
-        .body(body)
-        .unwrap_or_else(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Response construction failed",
-            )
-                .into_response()
-        })
+    serve_staged_file(state, file_id, query, headers, "inline").await
 }
 
 #[cfg(test)]
