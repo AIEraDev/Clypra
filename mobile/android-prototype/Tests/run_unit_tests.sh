@@ -5,7 +5,10 @@ APP_JAVA="$SCRIPT_DIR/../app/src/main/java/com/clypra/mobile/prototype"
 KOTLIN_JAR="$(find "$HOME/.gradle/caches" -name "kotlin-compiler-embeddable-2.1.20.jar" | head -n 1)"
 STDLIB_JAR="$(find "$HOME/.gradle/caches" -name "kotlin-stdlib-2.1.20.jar" | head -n 1)"
 TROVE_JAR="$(find "$HOME/.gradle/caches" -name "trove4j-*.jar" | head -n 1 || true)"
-ANNOT_JAR="$(find "$HOME/.gradle/caches" -name "annotations-*.jar" | head -n 1 || true)"
+ANNOT_JAR="$(find "$HOME/.gradle/caches" -path "*/org.jetbrains/annotations/*" -name "annotations-*.jar" | sort | tail -n 1 || true)"
+if [ -z "$ANNOT_JAR" ]; then
+  ANNOT_JAR="$(find "$HOME/.gradle/caches" -name "annotations-*.jar" | grep -v "com.google.android\|com.android.tools" | head -n 1 || true)"
+fi
 REFLECT_JAR="$(find "$HOME/.gradle/caches" -name "kotlin-reflect-2*.jar" | head -n 1 || true)"
 SCRIPT_RT="$(find "$HOME/.gradle/caches" -name "kotlin-script-runtime-2.1.20.jar" | head -n 1 || true)"
 DAEMON_JAR="$(find "$HOME/.gradle/caches" -name "kotlin-daemon-embeddable-2.1.20.jar" | head -n 1 || true)"
