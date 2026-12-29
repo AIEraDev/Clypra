@@ -1332,7 +1332,11 @@ final class PrototypeStore: ObservableObject {
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if let cid = editingClipId, activeProject?.clips.contains(where: { $0.id == cid }) == true {
+        if let cid = editingClipId, let existing = activeProject?.clips.first(where: { $0.id == cid }), let proj = activeProject {
+            guard !TimelineRules.isTrackLocked(existing.trackId, tracks: proj.tracks) else {
+                showToast("Track is locked")
+                return
+            }
             executeCommand("Edit Text") { tracks, clips in
                 let updated = clips.map { c -> Clip in
                     guard c.id == cid else { return c }
@@ -1486,9 +1490,17 @@ final class PrototypeStore: ObservableObject {
         revisionId: String? = nil,
         contentHash: String? = nil
     ) {
+        guard let proj = activeProject else { return }
+        if !applyStyleToAll, let cid = clipId, let target = proj.clips.first(where: { $0.id == cid }) {
+            guard !TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) else {
+                showToast("Track is locked")
+                return
+            }
+        }
+        let lockedIds = Set(proj.tracks.filter { $0.locked }.map(\.id))
         executeCommand(applyStyleToAll ? "Style All Captions" : "Edit Caption") { tracks, clips in
             let updated = clips.map { c -> Clip in
-                guard c.kind == .caption else { return c }
+                guard c.kind == .caption, !lockedIds.contains(c.trackId) else { return c }
                 var copy = c
                 if c.id == clipId, let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
                     copy.textContent = t
@@ -1509,7 +1521,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func splitCaptionCue(clipId: String) {
-        guard let target = activeProject?.clips.first(where: { $0.id == clipId && $0.kind == .caption }) else { return }
+        guard let proj = activeProject, let target = proj.clips.first(where: { $0.id == clipId && $0.kind == .caption }) else { return }
+        guard !TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let words = target.textContent.split(separator: " ").map(String.init)
         let midWord = max(1, words.count / 2)
         let halfDur = max(0.4, target.durationSec * 0.5)
@@ -1539,11 +1555,17 @@ final class PrototypeStore: ObservableObject {
     }
 
     func mergeCaptionWithNext(clipId: String) {
-        guard let clips = activeProject?.clips else { return }
+        guard let proj = activeProject else { return }
+        let clips = proj.clips
         let sorted = clips.filter { $0.kind == .caption }.sorted { $0.startTimeSec < $1.startTimeSec }
         guard let idx = sorted.firstIndex(where: { $0.id == clipId }), idx + 1 < sorted.count else { return }
         let cur = sorted[idx]
         let nxt = sorted[idx + 1]
+        guard !TimelineRules.isTrackLocked(cur.trackId, tracks: proj.tracks) &&
+              !TimelineRules.isTrackLocked(nxt.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let mergedText = "\(cur.textContent) \(nxt.textContent)".trimmingCharacters(in: .whitespacesAndNewlines)
         let mergedEnd = max(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec)
         executeCommand("Merge Captions") { tracks, all in
@@ -1565,9 +1587,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func shiftAllCaptions(deltaSec: Double) {
+        guard let proj = activeProject else { return }
+        let lockedIds = Set(proj.tracks.filter { $0.locked }.map(\.id))
         executeCommand("Shift Captions") { tracks, clips in
             let updated = clips.map { c -> Clip in
-                guard c.kind == .caption else { return c }
+                guard c.kind == .caption, !lockedIds.contains(c.trackId) else { return c }
                 var copy = c
                 copy.startTimeSec = max(0.0, c.startTimeSec + deltaSec)
                 return copy
@@ -1578,6 +1602,12 @@ final class PrototypeStore: ObservableObject {
     }
 
     func deleteCaptionCue(clipId: String) {
+        guard let proj = activeProject else { return }
+        if let target = proj.clips.first(where: { $0.id == clipId }),
+           TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) {
+            showToast("Track is locked")
+            return
+        }
         executeCommand("Delete Caption") { tracks, clips in
             if selectedClipId == clipId { selectedClipId = nil }
             return (tracks, clips.filter { $0.id != clipId })

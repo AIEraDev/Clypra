@@ -9,6 +9,15 @@ import CryptoKit
 /// neon multi-glow, shadows, bristles, drips, and skew — into trimmed transparent PNGs
 /// cached in both RAM and disk.
 @MainActor
+private final class WeakScriptMessageProxy: NSObject, WKScriptMessageHandler {
+    private weak var target: WKScriptMessageHandler?
+    init(target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+@MainActor
 final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static let shared = StudioTextEffectRenderer()
 
@@ -266,7 +275,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
     private func ensureWebView() {
         if webView != nil { return }
         let cfg = WKWebViewConfiguration()
-        cfg.userContentController.add(self, name: "clypraHost")
+        cfg.userContentController.add(WeakScriptMessageProxy(target: self), name: "clypraHost")
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 720), configuration: cfg)
         wv.isOpaque = false
         wv.backgroundColor = .clear
@@ -280,6 +289,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // Recover cleanly from WebKit content-process termination under iOS memory pressure.
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "clypraHost")
         isReady = false
         self.webView = nil
         pendingQueue.removeAll()
