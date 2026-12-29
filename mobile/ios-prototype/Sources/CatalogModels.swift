@@ -537,6 +537,7 @@ enum RemoteCatalogClient {
         }
     }
 
+    private static let specCacheLock = NSLock()
     private static var effectSpecCache: [String: TextEffectRenderSpec] = [:]
 
     private static func parseHexColor(_ raw: String?) -> UInt32? {
@@ -554,7 +555,7 @@ enum RemoteCatalogClient {
     /// (mirrors desktop `TextEffectsApi.getFullEffect`).
     static func fetchTextEffectSpec(category: String, id: String, revisionId: String?) async -> TextEffectRenderSpec? {
         let key = "\(category):\(id):\(revisionId ?? "latest")"
-        if let hit = effectSpecCache[key] { return hit }
+        if let hit = specCacheLock.withLock({ effectSpecCache[key] }) { return hit }
         let urls: [String] = [
             revisionId.flatMap { $0.isEmpty || $0 == "live-v1" ? nil : "\(baseUrl)/text-effects/\(category)/\(id)/revisions/\($0)" },
             "\(baseUrl)/text-effects/\(category)/\(id)"
@@ -599,7 +600,7 @@ enum RemoteCatalogClient {
             spec.letterSpacing = Float((obj["letterSpacing"] as? NSNumber)?.doubleValue ?? 0)
             spec.fontWeight = (obj["fontWeight"] as? NSNumber)?.intValue ?? 800
             spec.rawJson = String(data: data, encoding: .utf8)
-            effectSpecCache[key] = spec
+            specCacheLock.withLock { effectSpecCache[key] = spec }
             return spec
         }
         return nil
@@ -611,7 +612,7 @@ enum RemoteCatalogClient {
     /// `/text-templates/{category}/{id}/revisions/{rev}` (fallback `/text-templates/{category}/{id}`).
     static func fetchTextTemplateSpec(category: String, id: String, revisionId: String?) async -> String? {
         let key = "\(category):\(id):\(revisionId ?? "latest")"
-        if let hit = templateSpecCache[key] { return hit }
+        if let hit = specCacheLock.withLock({ templateSpecCache[key] }) { return hit }
         let urls: [String] = [
             revisionId.flatMap { $0.isEmpty || $0 == "live-v1" ? nil : "\(baseUrl)/text-templates/\(category)/\(id)/revisions/\($0)" },
             "\(baseUrl)/text-templates/\(category)/\(id)"
@@ -627,7 +628,7 @@ enum RemoteCatalogClient {
                   let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let jsonStr = String(data: data, encoding: .utf8),
                   TextTemplateMeta.parse(rawJson: jsonStr) != nil else { continue }
-            templateSpecCache[key] = jsonStr
+            specCacheLock.withLock { templateSpecCache[key] = jsonStr }
             return jsonStr
         }
         return nil
@@ -689,10 +690,10 @@ enum RemoteCatalogClient {
     static func fetchCaptionStyleSpec(id: String, revisionId: String?) async -> String? {
         let rev = (revisionId?.isEmpty == false) ? revisionId! : "latest"
         let key = "\(id):\(rev)"
-        if let hit = captionSpecCache[key] { return hit }
+        if let hit = specCacheLock.withLock({ captionSpecCache[key] }) { return hit }
         if let disk = captionSpecFile(id: id, revisionId: rev),
            let cached = try? String(contentsOf: disk, encoding: .utf8), !cached.isEmpty {
-            captionSpecCache[key] = cached
+            specCacheLock.withLock { captionSpecCache[key] = cached }
             return cached
         }
         guard rev != "live-v1", rev != "latest",
@@ -704,7 +705,7 @@ enum RemoteCatalogClient {
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let jsonStr = String(data: data, encoding: .utf8), !jsonStr.isEmpty else { return nil }
-        captionSpecCache[key] = jsonStr
+        specCacheLock.withLock { captionSpecCache[key] = jsonStr }
         if let disk = captionSpecFile(id: id, revisionId: rev) {
             try? jsonStr.write(to: disk, atomically: true, encoding: .utf8)
         }

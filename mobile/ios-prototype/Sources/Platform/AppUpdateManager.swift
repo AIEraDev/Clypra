@@ -95,7 +95,10 @@ final class AppUpdateManager: ObservableObject {
             ?? (root["storeUrl"] as? String)
             ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard rawUrl.lowercased().hasPrefix("https://"), let url = URL(string: rawUrl) else {
+        guard let url = URL(string: rawUrl),
+              url.scheme?.lowercased() == "https",
+              let host = url.host,
+              !host.isEmpty else {
             return nil
         }
 
@@ -130,8 +133,10 @@ final class AppUpdateManager: ObservableObject {
             }
 
             guard let data else {
-                self.updateInfo = nil
-                self.status = .upToDate
+                if !silent {
+                    self.updateInfo = nil
+                    self.status = .error("Could not check for updates — check your connection.")
+                }
                 return
             }
 

@@ -17,6 +17,7 @@ final class CameraBoothController: NSObject, ObservableObject {
     private var configured = false
     private var timer: Timer?
     private var startedAt: Date?
+    var discardPendingRecording: Bool = false
 
     @Published var permissionState: PermissionState = .undetermined
     @Published var isRecording: Bool = false
@@ -202,6 +203,11 @@ extension CameraBoothController: AVCaptureFileOutputRecordingDelegate {
             self.isRecording = false
             self.timer?.invalidate()
             self.timer = nil
+            if self.discardPendingRecording {
+                self.discardPendingRecording = false
+                try? FileManager.default.removeItem(at: outputFileURL)
+                return
+            }
             if let error {
                 let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'")
                 ClypraEngineHost.devLog(category: "capture", level: "error", msg: "capture_error", fieldsJson: "{\"err\":\"\(safe)\"}")
@@ -470,6 +476,7 @@ struct CaptureView: View {
         .onDisappear { camera.stopSession() }
         .alert("Discard recording?", isPresented: $showDiscardConfirm) {
             Button("Discard & Exit", role: .destructive) {
+                camera.discardPendingRecording = camera.isRecording
                 camera.stopSession()
                 if let url = camera.recordedURL {
                     try? FileManager.default.removeItem(at: url)

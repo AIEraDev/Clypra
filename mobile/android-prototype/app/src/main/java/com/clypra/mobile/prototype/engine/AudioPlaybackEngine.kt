@@ -49,6 +49,8 @@ object AudioPlaybackEngine {
     @Volatile private var activeTrackSessionId: Long = -1L
     @Volatile private var baseTimelineSec: Double = 0.0
     @Volatile private var lastReportedSec: Double = 0.0
+    @Volatile private var audioTimelineEndSec: Double = 0.0
+    @Volatile private var streamCompleted: Boolean = false
 
     fun start(
         project: Project,
@@ -118,6 +120,8 @@ object AudioPlaybackEngine {
                     activeTrackSessionId = sid
                     baseTimelineSec = anchorTimelineSec
                     lastReportedSec = anchorTimelineSec
+                    audioTimelineEndSec = timelineEnd
+                    streamCompleted = false
                     active.set(true)
                     runCatching { audioTrack.play() }.isSuccess
                 }
@@ -186,6 +190,10 @@ object AudioPlaybackEngine {
                 if (!writeChunkSafely(pcm, 0)) break
                 cursorTimeline += nextDur
             }
+            if (sessionSeq.get() == sid) {
+                audioTimelineEndSec = cursorTimeline
+                streamCompleted = true
+            }
         }
     }
 
@@ -237,7 +245,13 @@ object AudioPlaybackEngine {
                             if (idx + 1 < decoded.size) decoded[idx + 1] = (decoded[idx + 1] * env * rPan).coerceIn(-1f, 1f)
                         }
                     }
-                    return decoded
+                    if (decoded.size >= totalSamples) {
+                        return if (decoded.size == totalSamples) decoded else decoded.copyOf(totalSamples)
+                    }
+                    // Zero-pad short tail decodes so chunk timeline duration never drifts early.
+                    val padded = FloatArray(totalSamples)
+                    System.arraycopy(decoded, 0, padded, 0, decoded.size)
+                    return padded
                 }
             }
         }
@@ -289,6 +303,9 @@ object AudioPlaybackEngine {
                 val frames = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
                 if (frames == 0L) null else {
                     val candidate = baseTimelineSec + frames.toDouble() / SAMPLE_RATE.toDouble()
+                    if (streamCompleted && candidate >= audioTimelineEndSec - 0.03) {
+                        return null
+                    }
                     if (candidate >= lastReportedSec) {
                         lastReportedSec = candidate
                         candidate

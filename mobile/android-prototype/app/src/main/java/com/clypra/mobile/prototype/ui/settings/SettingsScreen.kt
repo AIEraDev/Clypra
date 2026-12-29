@@ -890,8 +890,15 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                         MobileUpdateStatus.DOWNLOADED -> {
                                             AppUpdateManager.openStoreOrInstall(context)?.let { store.showToast(it) }
                                         }
-                                        MobileUpdateStatus.AVAILABLE, MobileUpdateStatus.ERROR -> {
+                                        MobileUpdateStatus.AVAILABLE -> {
                                             AppUpdateManager.retryDownload(context)
+                                        }
+                                        MobileUpdateStatus.ERROR -> {
+                                            if (updInfo != null) {
+                                                AppUpdateManager.retryDownload(context)
+                                            } else {
+                                                AppUpdateManager.check(context, silent = false, autoDownload = true)
+                                            }
                                         }
                                         MobileUpdateStatus.DOWNLOADING, MobileUpdateStatus.CHECKING -> Unit
                                         else -> {

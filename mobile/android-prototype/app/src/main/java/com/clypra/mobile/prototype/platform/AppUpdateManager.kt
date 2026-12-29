@@ -146,11 +146,11 @@ object AppUpdateManager {
                 val version = currentVersion()
                 val rawJson = fetchTextIfOk(PRIMARY_URL) ?: fetchTextIfOk(FALLBACK_URL)
                 if (rawJson == null) {
-                    cleanupStaleDownloads(appCtx, keepVersion = null)
                     mainHandler.post {
-                        status = if (silent) MobileUpdateStatus.UP_TO_DATE else MobileUpdateStatus.UP_TO_DATE
-                        updateInfo = null
-                        errorMessage = null
+                        if (!silent) {
+                            status = MobileUpdateStatus.ERROR
+                            errorMessage = "Could not check for updates — check your connection."
+                        }
                     }
                     return@execute
                 }

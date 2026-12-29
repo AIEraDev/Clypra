@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 store.scenario.isOnline,
                 store.themeTransitionStyle
             ) {
+                if (!store.autoSaveEnabled) return@LaunchedEffect
                 delay(450L)
                 ProjectPersistence.save(
                     this@MainActivity,
@@ -291,7 +292,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         val store = appStore ?: return super.onKeyDown(keyCode, event)
-        if (store.activeProjectId != null) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        val typingInField = currentFocus is android.widget.EditText || imm?.isAcceptingText == true
+        if (store.activeProjectId != null && !typingInField) {
             val isCtrlOrMeta = event?.isCtrlPressed == true || event?.isMetaPressed == true
             when (keyCode) {
                 android.view.KeyEvent.KEYCODE_SPACE -> {
@@ -348,18 +351,19 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
                 return@LaunchedEffect
             }
             val engine = com.clypra.mobile.app.ClypraEngine()
-            val startNs = System.nanoTime()
-            val startPlayhead = store.playheadSec
-            var highestPlayhead = startPlayhead
-            var lastNs = startNs
+            var wallAnchorNs = System.nanoTime()
+            var wallAnchorSec = store.playheadSec
+            var highestPlayhead = wallAnchorSec
+            var lastNs = wallAnchorNs
+            var audioWasDriving = false
             store.activeProject?.let { proj ->
                 com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(
                     proj,
-                    startPlayhead,
+                    wallAnchorSec,
                     currentPlayhead = { store.playheadSec }
                 )
             }
-            engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", startPlayhead))
+            engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", wallAnchorSec))
             try {
                 while (store.isPlaying) {
                     delay(16L)
@@ -369,9 +373,36 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
                     if (dtMs > 50.0) {
                         engine.devLog("playback", "warn", "late_tick", String.format(java.util.Locale.US, "{\"dt_ms\":%.1f}", dtMs))
                     }
+                    // Detect manual seek/scrub while playing (especially backward) and re-anchor clock + audio.
+                    if (store.playheadSec < highestPlayhead - 0.08) {
+                        wallAnchorSec = store.playheadSec
+                        wallAnchorNs = nowNs
+                        highestPlayhead = wallAnchorSec
+                        audioWasDriving = false
+                        store.activeProject?.let { proj ->
+                            com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(
+                                proj,
+                                wallAnchorSec,
+                                currentPlayhead = { store.playheadSec }
+                            )
+                        }
+                        continue
+                    }
                     val maxDur = store.activeProject?.totalDurationSec ?: 0.0
-                    val rawNext = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
-                        ?: (startPlayhead + (nowNs - startNs) / 1_000_000_000.0)
+                    val audioNow = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
+                    val rawNext = if (audioNow != null) {
+                        audioWasDriving = true
+                        wallAnchorSec = audioNow
+                        wallAnchorNs = nowNs
+                        audioNow
+                    } else {
+                        if (audioWasDriving) {
+                            audioWasDriving = false
+                            wallAnchorSec = highestPlayhead
+                            wallAnchorNs = nowNs
+                        }
+                        wallAnchorSec + (nowNs - wallAnchorNs) / 1_000_000_000.0
+                    }
                     val next = maxOf(highestPlayhead, rawNext)
                     highestPlayhead = next
                     if (next >= maxDur) {

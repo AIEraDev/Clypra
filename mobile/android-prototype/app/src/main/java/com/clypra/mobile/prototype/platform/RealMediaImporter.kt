@@ -70,9 +70,13 @@ object RealMediaImporter {
                     .ifBlank { "mp4" }
 
                 val kind = when {
-                    mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "heic") -> MediaKind.IMAGE
+                    mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "heic", "heif") -> MediaKind.IMAGE
                     mime.startsWith("audio/") || ext in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac") -> MediaKind.AUDIO
-                    else -> MediaKind.VIDEO
+                    mime.startsWith("video/") || ext in setOf("mp4", "mov", "m4v", "webm", "mkv", "avi", "3gp") -> MediaKind.VIDEO
+                    else -> {
+                        Log.w(TAG, "Skipping unsupported media MIME='$mime' ext='$ext' for $uri")
+                        return@runCatching
+                    }
                 }
 
                 val safeBase = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -122,7 +126,8 @@ object RealMediaImporter {
                     )
                 )
             }.onFailure { err ->
-                outFile?.let { if (it.exists() && it.length() <= 0L) it.delete() }
+                // Always delete incomplete/partial copies on failure so corrupt media never leaks in filesDir/media.
+                outFile?.let { if (it.exists()) it.delete() }
                 Log.w(TAG, "Failed to import URI $uri: ${err.message}")
             }
         }
