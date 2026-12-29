@@ -252,7 +252,7 @@ fun ClypraTheme(
                 ctx = ctx.baseContext
             }
             val window = (ctx as? android.app.Activity)?.window ?: return@SideEffect
-            val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
