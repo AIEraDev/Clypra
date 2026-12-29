@@ -316,8 +316,10 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
     } catch {}
   }, []);
 
+  const scanInFlightRef = useRef(false);
   const triggerSubnetScan = useCallback(async () => {
-    if (!isTauri || isScanning) return;
+    if (!isTauri || scanInFlightRef.current) return;
+    scanInFlightRef.current = true;
     setIsScanning(true);
     try {
       const found =
@@ -326,9 +328,10 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
     } catch (err) {
       console.warn("[Transfer] Scan error:", err);
     } finally {
+      scanInFlightRef.current = false;
       setIsScanning(false);
     }
-  }, [isScanning]);
+  }, []);
 
   const handleChangeDirectory = async () => {
     if (!isTauri) return;
@@ -463,51 +466,54 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
   useEffect(() => {
     if (!isOpen || !isTauri) return;
 
+    let cancelled = false;
+    const localUnlistens: (() => void)[] = [];
+
+    const register = async (event: string, handler: (payload: any) => void) => {
+      const unlisten = await listenEvent(event, handler);
+      if (cancelled) {
+        unlisten();
+      } else {
+        localUnlistens.push(unlisten);
+      }
+    };
+
     const setup = async () => {
-      const unlistenIncoming = await listenEvent(
-        "clypra://transfer-incoming",
-        (payload: any) => {
-          setConsentRequest({
-            sessionId: payload.sessionId,
-            senderAlias: payload.senderAlias,
-            files: payload.files || [],
-          });
-          // Switch to receive tab so user sees consent immediately
-          setActiveTab("receive");
-        },
-      );
+      await register("clypra://transfer-incoming", (payload: any) => {
+        setConsentRequest({
+          sessionId: payload.sessionId,
+          senderAlias: payload.senderAlias,
+          files: payload.files || [],
+        });
+        // Switch to receive tab so user sees consent immediately
+        setActiveTab("receive");
+      });
 
-      const unlistenProgress = await listenEvent(
-        "clypra://transfer-progress",
-        (payload: ProgressEvent) => {
-          setProgress((prev) => ({
-            ...prev,
-            [payload.sessionId]: {
-              received: payload.bytesReceived,
-              total: payload.totalBytes,
-            },
-          }));
-        },
-      );
+      await register("clypra://transfer-progress", (payload: ProgressEvent) => {
+        setProgress((prev) => ({
+          ...prev,
+          [payload.sessionId]: {
+            received: payload.bytesReceived,
+            total: payload.totalBytes,
+          },
+        }));
+      });
 
-      const unlistenComplete = await listenEvent(
-        "clypra://transfer-complete",
-        (payload: CompleteEvent) => {
-          setSessions((prev) =>
-            prev.map((s) =>
-              s.sessionId === payload.sessionId
-                ? {
-                    ...s,
-                    state: "Complete",
-                    receivedFiles: payload.filePaths,
-                  }
-                : s,
-            ),
-          );
-        },
-      );
+      await register("clypra://transfer-complete", (payload: CompleteEvent) => {
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.sessionId === payload.sessionId
+              ? {
+                  ...s,
+                  state: "Complete",
+                  receivedFiles: payload.filePaths,
+                }
+              : s,
+          ),
+        );
+      });
 
-      const unlistenCancelled = await listenEvent(
+      await register(
         "clypra://transfer-cancelled",
         (payload: { sessionId: string }) => {
           setSessions((prev) =>
@@ -520,7 +526,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
         },
       );
 
-      const unlistenOutProgress = await listenEvent(
+      await register(
         "clypra://transfer-outbound-progress",
         (payload: OutboundProgressEvent) => {
           setOutboundProgress({
@@ -531,30 +537,23 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
         },
       );
 
-      const unlistenOutComplete = await listenEvent(
-        "clypra://transfer-outbound-complete",
-        () => {
-          setOutboundStatus("✅ Sent successfully to remote device!");
-          setTimeout(() => {
-            setOutboundProgress(null);
-            setOutboundStatus(null);
-          }, 4000);
-        },
-      );
+      await register("clypra://transfer-outbound-complete", () => {
+        setOutboundStatus("✅ Sent successfully to remote device!");
+        setTimeout(() => {
+          setOutboundProgress(null);
+          setOutboundStatus(null);
+        }, 4000);
+      });
 
-      unlistenRefs.current = [
-        unlistenIncoming,
-        unlistenProgress,
-        unlistenComplete,
-        unlistenCancelled,
-        unlistenOutProgress,
-        unlistenOutComplete,
-      ];
+      if (!cancelled) {
+        unlistenRefs.current = localUnlistens;
+      }
     };
 
-    setup();
+    void setup();
     return () => {
-      unlistenRefs.current.forEach((u) => u());
+      cancelled = true;
+      localUnlistens.forEach((u) => u());
       unlistenRefs.current = [];
     };
   }, [isOpen]);

@@ -285,30 +285,64 @@ pub const UPLOAD_PAGE: &str = r#"<!DOCTYPE html>
       }
       emptyDownload.style.display = 'none';
       if (downloadTipNote) downloadTipNote.style.display = 'block';
-      downloadList.innerHTML = files.map(f => {
+      downloadList.textContent = '';
+      files.forEach(f => {
         const isVideo = f.mimeType && f.mimeType.startsWith('video/');
         const isImg = f.mimeType && f.mimeType.startsWith('image/');
         const icon = isVideo ? '🎬' : (isImg ? '🖼️' : '📄');
-        return `
-          <div class="download-item">
-            <div class="file-icon">${icon}</div>
-            <div class="file-info">
-              <div class="file-name" title="${f.fileName}">${f.fileName}</div>
-              <div class="file-meta">${fmtSize(f.size)}</div>
-            </div>
-            <div style="display:flex; gap:6px; align-items:center;">
-              ${(isVideo || isImg) ? `
-                <a href="/api/transfer/view/${encodeURIComponent(f.id)}${tokenParam}" target="_blank" class="btn-download" style="background:var(--card-inner); border:1px solid var(--border); color:var(--text); text-decoration:none; padding:7px 10px;">
-                  View 👁️
-                </a>
-              ` : ''}
-              <a href="/api/transfer/download/${encodeURIComponent(f.id)}${tokenParam}" download="${f.fileName}" class="btn-download" style="text-decoration:none; padding:7px 10px;">
-                Save ⬇️
-              </a>
-            </div>
-          </div>
-        `;
-      }).join('');
+        const safeName = String(f.fileName ?? '');
+
+        const item = document.createElement('div');
+        item.className = 'download-item';
+
+        const iconEl = document.createElement('div');
+        iconEl.className = 'file-icon';
+        iconEl.textContent = icon;
+
+        const info = document.createElement('div');
+        info.className = 'file-info';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'file-name';
+        nameEl.title = safeName;
+        nameEl.textContent = safeName;
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'file-meta';
+        metaEl.textContent = fmtSize(f.size);
+
+        info.appendChild(nameEl);
+        info.appendChild(metaEl);
+
+        const actions = document.createElement('div');
+        actions.style.display = 'flex';
+        actions.style.gap = '6px';
+        actions.style.alignItems = 'center';
+
+        if (isVideo || isImg) {
+          const viewLink = document.createElement('a');
+          viewLink.href = '/api/transfer/view/' + encodeURIComponent(f.id) + tokenParam;
+          viewLink.target = '_blank';
+          viewLink.rel = 'noopener noreferrer';
+          viewLink.className = 'btn-download';
+          viewLink.style.cssText = 'background:var(--card-inner); border:1px solid var(--border); color:var(--text); text-decoration:none; padding:7px 10px;';
+          viewLink.textContent = 'View 👁️';
+          actions.appendChild(viewLink);
+        }
+
+        const saveLink = document.createElement('a');
+        saveLink.href = '/api/transfer/download/' + encodeURIComponent(f.id) + tokenParam;
+        saveLink.setAttribute('download', safeName);
+        saveLink.className = 'btn-download';
+        saveLink.style.cssText = 'text-decoration:none; padding:7px 10px;';
+        saveLink.textContent = 'Save ⬇️';
+        actions.appendChild(saveLink);
+
+        item.appendChild(iconEl);
+        item.appendChild(info);
+        item.appendChild(actions);
+        downloadList.appendChild(item);
+      });
     } catch(e) {
       console.warn('Failed to load files:', e);
     }
@@ -329,23 +363,27 @@ pub const UPLOAD_PAGE: &str = r#"<!DOCTYPE html>
   let selectedFiles = [];
 
   function renderSelectedFiles() {
-    selectedFileList.innerHTML = '';
+    selectedFileList.textContent = '';
     selectedFiles.forEach((f, idx) => {
       const div = document.createElement('div');
       div.className = 'selected-item';
-      div.innerHTML = `
-        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">${f.name} (${fmtSize(f.size)})</span>
-        <button class="remove-btn" data-idx="${idx}">&times;</button>
-      `;
-      selectedFileList.appendChild(div);
-    });
 
-    selectedFileList.querySelectorAll('.remove-btn').forEach(b => {
-      b.onclick = (e) => {
-        const i = parseInt(e.target.dataset.idx);
-        selectedFiles.splice(i, 1);
+      const label = document.createElement('span');
+      label.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;';
+      label.textContent = `${f.name} (${fmtSize(f.size)})`;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'remove-btn';
+      removeBtn.type = 'button';
+      removeBtn.textContent = '×';
+      removeBtn.onclick = () => {
+        selectedFiles.splice(idx, 1);
         renderSelectedFiles();
       };
+
+      div.appendChild(label);
+      div.appendChild(removeBtn);
+      selectedFileList.appendChild(div);
     });
 
     sendBtn.disabled = selectedFiles.length === 0;
@@ -577,9 +615,25 @@ pub const UPLOAD_PAGE: &str = r#"<!DOCTYPE html>
 </body>
 </html>"#;
 
+fn sanitize_css_value(raw: &str, default: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains(['<', '>', ';', '{', '}', '\n', '\r'])
+        || trimmed.to_ascii_lowercase().contains("url(")
+        || trimmed.to_ascii_lowercase().contains("expression(")
+    {
+        default.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 pub fn render_upload_page(theme: &HashMap<String, String>) -> String {
     let get_val = |k: &str, default: &str| -> String {
-        theme.get(k).cloned().unwrap_or_else(|| default.to_string())
+        theme
+            .get(k)
+            .map(|v| sanitize_css_value(v, default))
+            .unwrap_or_else(|| default.to_string())
     };
 
     UPLOAD_PAGE

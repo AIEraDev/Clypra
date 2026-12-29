@@ -544,20 +544,27 @@ pub async fn post_upload(
 
 pub async fn post_cancel(
     State(state): State<AppState>,
+    ConnectInfo(peer_addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Query(params): Query<SessionQuery>,
 ) -> StatusCode {
     let session_id = &params.session_id;
-    if let Some(mut s) = state.service.sessions.get_mut(session_id) {
-        s.state = SessionState::Cancelled;
+    let peer_ip = peer_addr.ip().to_string();
+    let authorized = {
+        let Some(session) = state.service.sessions.get(session_id) else {
+            return StatusCode::NOT_FOUND;
+        };
+        session.sender_ip == peer_ip || is_authorized(&headers, None, &state.service)
+    };
+    if !authorized {
+        return StatusCode::FORBIDDEN;
     }
+    state.service.cancel_session(session_id);
     let _ = state.app_handle.emit(
         "clypra://transfer-cancelled",
         CancelledEventPayload {
             session_id: session_id.clone(),
         },
     );
-    if let Some((_, tx)) = state.service.consent_senders.remove(session_id) {
-        let _ = tx.send(false);
-    }
     StatusCode::NO_CONTENT
 }

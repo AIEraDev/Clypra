@@ -136,9 +136,10 @@ impl TransferService {
         }
 
         for id in to_remove {
+            let prefix = format!("{id}:");
             self.sessions.remove(&id);
             self.consent_senders.remove(&id);
-            self.file_tokens.retain(|key, _| !key.starts_with(&id));
+            self.file_tokens.retain(|key, _| !key.starts_with(&prefix));
             self.discard_partials(&id);
         }
 
@@ -150,12 +151,27 @@ impl TransferService {
                 .map(|e| e.key().clone())
                 .collect();
             for id in excess {
+                let prefix = format!("{id}:");
                 self.sessions.remove(&id);
                 self.consent_senders.remove(&id);
-                self.file_tokens.retain(|key, _| !key.starts_with(&id));
+                self.file_tokens.retain(|key, _| !key.starts_with(&prefix));
                 self.discard_partials(&id);
             }
         }
+    }
+
+    /// Cancels a session, revokes its file tokens, rejects any pending consent,
+    /// and removes unfinished partial uploads using an exact `{session_id}:` prefix.
+    pub fn cancel_session(&self, session_id: &str) {
+        if let Some((_, tx)) = self.consent_senders.remove(session_id) {
+            let _ = tx.send(false);
+        }
+        if let Some(mut s) = self.sessions.get_mut(session_id) {
+            s.state = SessionState::Cancelled;
+        }
+        let prefix = format!("{session_id}:");
+        self.file_tokens.retain(|key, _| !key.starts_with(&prefix));
+        self.discard_partials(session_id);
     }
 
     /// Deletes unfinished resumable uploads belonging to an ended session.
