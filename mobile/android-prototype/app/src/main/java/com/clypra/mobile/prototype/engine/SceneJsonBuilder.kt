@@ -43,10 +43,18 @@ object SceneJsonBuilder {
             }
             .sortedBy { trackOrder[it.trackId] ?: 0 }
 
+        val activeTransition = findActiveTransition(project, timeSec, catalogRepo)
+        val effectiveVisuals = if (activeTransition != null) {
+            val ids = setOf(activeTransition.outgoingClip.id, activeTransition.incomingClip.id)
+            (activeVisuals + listOf(activeTransition.outgoingClip, activeTransition.incomingClip))
+                .distinctBy { it.id }
+                .sortedBy { trackOrder[it.trackId] ?: 0 }
+        } else activeVisuals
+
         val layersJson = buildString {
             append("[")
             var emitted = 0
-            activeVisuals.forEach { clip ->
+            effectiveVisuals.forEach { clip ->
                 val serialized = serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades, useProxy, liveTransforms[clip.id])
                 if (serialized != null) {
                     if (emitted > 0) append(",")
@@ -56,6 +64,17 @@ object SceneJsonBuilder {
             }
             append("]")
         }
+
+        val transitionJson = if (activeTransition != null) {
+            String.format(
+                Locale.US,
+                ""","transition":{"outgoingLayer":"%s","incomingLayer":"%s","transitionType":"%s","progress":%.4f,"feather":0.08,"intensity":1.0}""",
+                activeTransition.outgoingClip.id,
+                activeTransition.incomingClip.id,
+                activeTransition.transitionKey.replace("\\", "\\\\").replace("\"", "\\\""),
+                activeTransition.progress
+            )
+        } else ""
 
         return """{
             "contractVersion":2,
@@ -68,7 +87,7 @@ object SceneJsonBuilder {
                 "canvasWidth":${project.width},
                 "canvasHeight":${project.height},
                 "clearColor":[0.003,0.004,0.006,1.0],
-                "videoLayers":$layersJson
+                "videoLayers":$layersJson$transitionJson
             },
             "outputWidth":${outSpec.width},
             "outputHeight":${outSpec.height},
@@ -181,6 +200,8 @@ object SceneJsonBuilder {
         var blurStr = 0f
         var blurRad = 0f
         var glow = 0f
+        var hueRotate = 0f
+        var pixelateSize = 0f
         val (activeFilterPreset, t) = TimelineRules.effectiveFilter(clip, project.tracks, project.clips, timeSec)
 
         if (t > 0.001f) {
@@ -192,6 +213,7 @@ object SceneJsonBuilder {
                 filterParams["temperature"]?.let { temp += it.toFloat() * t }
                 filterParams["sepia"]?.let { sepia = max(sepia, it.toFloat() * t) }
                 filterParams["grayscale"]?.let { gray = max(gray, it.toFloat() * t) }
+                filterParams["hueRotate"]?.let { hueRotate += it.toFloat() * t }
                 filterParams["vignette"]?.let { vig = max(vig, it.toFloat() * t) }
             } else {
                 when (activeFilterPreset) {
@@ -219,11 +241,16 @@ object SceneJsonBuilder {
                 temp += it.toFloat() * 0.35f
                 glow = max(glow, it.toFloat() * 0.45f)
             }
+            (effectParams["pixelateSize"] ?: effectParams["pixelate_size"])?.let { raw ->
+                val intensity = (effectParams["intensity"]?.toFloat() ?: 1.0f).coerceIn(0f, 1f)
+                pixelateSize = max(pixelateSize, if (intensity > 0f) 1f + (raw.toFloat() - 1f) * intensity else 0f)
+            }
         } else {
             when (clip.effectKind) {
                 "Blur" -> { blurStr = 1.0f; blurRad = 10.0f }
                 "Glow" -> { glow = 0.55f }
                 "Grain" -> { grain = 0.22f }
+                "Pixelate", "fx-pixelate" -> { pixelateSize = 16.0f }
             }
         }
 
@@ -236,8 +263,53 @@ object SceneJsonBuilder {
 
         return String.format(
             Locale.US,
-            """{"exposure":%.3f,"contrast":%.3f,"saturation":%.3f,"temperature":%.3f,"tint":%.3f,"brightness":%.3f,"sepia":%.3f,"grayscale":%.3f,"hueRotate":0,"vignette":%.3f,"grainIntensity":%.3f,"blurStrength":%.3f,"blurRadius":%.3f,"glowStrength":%.3f%s}""",
-            exp, con, sat, temp, tint, bright, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
+            """{"exposure":%.3f,"contrast":%.3f,"saturation":%.3f,"temperature":%.3f,"tint":%.3f,"brightness":%.3f,"sepia":%.3f,"grayscale":%.3f,"hueRotate":%.3f,"vignette":%.3f,"grainIntensity":%.3f,"blurStrength":%.3f,"blurRadius":%.3f,"glowStrength":%.3f,"pixelateSize":%.3f%s}""",
+            exp, con, sat, temp, tint, bright, sepia, gray, hueRotate, vig, grain, blurStr, blurRad, glow, pixelateSize, lutJson
         )
+    }
+
+    private data class ActiveTransitionWindow(
+        val outgoingClip: Clip,
+        val incomingClip: Clip,
+        val transitionKey: String,
+        val progress: Float
+    )
+
+    private fun findActiveTransition(
+        project: Project,
+        timeSec: Double,
+        catalogRepo: CatalogRepository?
+    ): ActiveTransitionWindow? {
+        val videoClips = project.clips
+            .filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) }
+            .sortedBy { it.startTimeSec }
+        for (i in 0 until videoClips.size - 1) {
+            val a = videoClips[i]
+            val trRaw = a.transitionAfter?.trim().orEmpty()
+            if (trRaw.isEmpty() || trRaw == "None") continue
+            val b = videoClips.subList(i + 1, videoClips.size)
+                .firstOrNull { it.trackId == a.trackId } ?: continue
+            val joinTime = a.startTimeSec + a.durationSec
+            if (abs(b.startTimeSec - joinTime) > 0.25) continue
+            val item = catalogRepo?.fetch(CatalogKind.TRANSITION, false, includeBuiltIn = false)
+                ?.items?.firstOrNull { it.title == trRaw || it.id == trRaw }
+            val dur = (item?.durationSec ?: 0.6).coerceIn(0.1, min(a.durationSec, b.durationSec))
+            val half = dur * 0.5
+            if (timeSec < joinTime - half || timeSec > joinTime + half) continue
+            val linearT = ((timeSec - (joinTime - half)) / dur).toFloat().coerceIn(0f, 1f)
+            val easedT = if (item?.easing?.contains("linear", ignoreCase = true) == true) {
+                linearT
+            } else {
+                // smooth easeInOut matching Cross Dissolve (v2)
+                linearT * linearT * (3f - 2f * linearT)
+            }
+            return ActiveTransitionWindow(
+                outgoingClip = a,
+                incomingClip = b,
+                transitionKey = item?.renderer ?: item?.id ?: trRaw,
+                progress = easedT
+            )
+        }
+        return null
     }
 }

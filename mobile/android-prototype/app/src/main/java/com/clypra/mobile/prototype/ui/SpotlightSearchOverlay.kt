@@ -926,7 +926,7 @@ private fun catalogIconRes(kind: CatalogKind): Int = when (kind) {
     CatalogKind.TEXT_ANIMATION, CatalogKind.MEDIA_ANIMATION -> ClypraIcons.Layers
     CatalogKind.STICKER -> ClypraIcons.StickersTab
     CatalogKind.FILTER -> ClypraIcons.FiltersTab
-    CatalogKind.VIDEO_EFFECT -> ClypraIcons.EffectsTab
+    CatalogKind.VIDEO_EFFECT, CatalogKind.BODY_EFFECT -> ClypraIcons.EffectsTab
     CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab
     CatalogKind.AUDIO -> ClypraIcons.AudioTab
     CatalogKind.STOCK_CLIP -> ClypraIcons.Video

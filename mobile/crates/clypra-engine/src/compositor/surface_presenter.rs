@@ -219,4 +219,50 @@ impl NativeSurfacePresenter {
         frame.present();
         Ok(())
     }
+
+    pub fn present_transition(
+        &mut self,
+        gpu: &GpuContext,
+        composer: &MultiTrackCompositor,
+        from_view: &wgpu::TextureView,
+        to_view: &wgpu::TextureView,
+        uniforms: &crate::compositor::TransitionUniforms,
+        clear_color: wgpu::Color,
+    ) -> Result<(), EngineError> {
+        let frame = match self.surface.get_current_texture() {
+            Ok(frame) => frame,
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                self.surface.configure(&gpu.device, &self.config);
+                self.surface.get_current_texture().map_err(|e| {
+                    EngineError::new(
+                        EngineErrorCode::SurfaceLost,
+                        format!("Failed to acquire swapchain texture after reconfigure: {e}"),
+                    )
+                })?
+            }
+            Err(e) => {
+                return Err(EngineError::new(
+                    EngineErrorCode::RenderFailed,
+                    format!("Swapchain acquire failed: {e}"),
+                ));
+            }
+        };
+
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        composer
+            .composite_transition(
+                &gpu.device,
+                &gpu.queue,
+                &view,
+                from_view,
+                to_view,
+                uniforms,
+                Some(clear_color),
+            )
+            .map_err(|e| EngineError::new(EngineErrorCode::RenderFailed, e))?;
+        frame.present();
+        Ok(())
+    }
 }

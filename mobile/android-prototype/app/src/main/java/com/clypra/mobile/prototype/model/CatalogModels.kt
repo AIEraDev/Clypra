@@ -22,6 +22,7 @@ enum class CatalogKind(val displayName: String) {
     STICKER("Stickers"),
     FILTER("Filters & LUTs"),
     VIDEO_EFFECT("Video Effects"),
+    BODY_EFFECT("Body Effects"),
     TRANSITION("Transitions"),
     AUDIO("Audio Library"),
     STOCK_CLIP("Stock Clips")
@@ -258,6 +259,7 @@ object RemoteCatalogClient {
         CatalogKind.TRANSITION -> "$BASE_URL/transitions/manifest"
         CatalogKind.STICKER -> "$BASE_URL/stickers"
         CatalogKind.VIDEO_EFFECT -> "$BASE_URL/video-effects/manifest"
+        CatalogKind.BODY_EFFECT -> "$BASE_URL/body-effects/manifest"
         CatalogKind.AUDIO -> "$BASE_URL/audio/music"
         CatalogKind.TEXT_TEMPLATE -> "$BASE_URL/text-templates/lower-third"
         CatalogKind.TEXT_EFFECT -> "$BASE_URL/text-effects/neon"
@@ -1121,6 +1123,34 @@ object RemoteCatalogClient {
                                 revisionId = obj.optString("revisionId", "live-v1").ifEmpty { "live-v1" },
                                 contentHash = "api:$id",
                                 colorSeedHex = colorForEffect(cat, renderer),
+                                isBuiltIn = false,
+                                isFromApi = true,
+                                renderer = renderer,
+                                params = params
+                            )
+                        )
+                    }
+                }
+            }
+            CatalogKind.BODY_EFFECT -> {
+                val arr = root.optJSONArray("body-effects") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                        val name = obj.optString("name").takeIf { it.isNotEmpty() } ?: continue
+                        val cat = obj.optString("category", "Glow")
+                        val renderer = obj.optString("renderer").ifEmpty { null }
+                        val params = extractDoubleMap(obj.optJSONObject("params"))
+                        add(
+                            CatalogItem(
+                                id = id,
+                                kind = CatalogKind.BODY_EFFECT,
+                                category = cat.replaceFirstChar { it.titlecase(Locale.US) },
+                                title = name,
+                                revisionId = obj.optString("revisionId", "live-v1").ifEmpty { "live-v1" },
+                                contentHash = "api:$id",
+                                colorSeedHex = 0xFF0E7490,
                                 isBuiltIn = false,
                                 isFromApi = true,
                                 renderer = renderer,

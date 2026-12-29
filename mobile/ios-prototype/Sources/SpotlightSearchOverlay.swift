@@ -418,7 +418,7 @@ struct SpotlightSearchOverlay: View {
         case .textAnimation, .mediaAnimation: return .layers
         case .sticker: return .stickersTab
         case .filter: return .filtersTab
-        case .videoEffect: return .effectsTab
+        case .videoEffect, .bodyEffect: return .effectsTab
         case .transition: return .transitionsTab
         case .audio: return .audioTab
         case .stockClip: return .video

@@ -1,7 +1,6 @@
 import Foundation
 
 // Minimal stubs so production pure-Foundation files compile standalone without the dylib or UI.
-struct CatalogItem { var tags: [String] = [] }
 enum ClypraEngineHost {
     static func devLog(category: String, level: String = "info", msg: String, fieldsJson: String = "{}") {}
 }
@@ -622,6 +621,52 @@ struct MobileUnitTests {
             fileExists: { _ in true }
         )
         expect(!cleanReport.warnings.contains { $0.id == "unavailable-effects" }, "clean export emits no unavailable-effects warning")
+
+        // Body FX, Video Effects, Transitions, and Filters API manifest parsing (iOS)
+        expect(RemoteCatalogClient.endpoint(for: .bodyEffect) == "\(RemoteCatalogClient.baseUrl)/body-effects/manifest", "bodyEffect endpoint matches /body-effects/manifest")
+        expect(RemoteCatalogClient.endpoint(for: .videoEffect) == "\(RemoteCatalogClient.baseUrl)/video-effects/manifest", "videoEffect endpoint matches /video-effects/manifest")
+        expect(RemoteCatalogClient.endpoint(for: .transition) == "\(RemoteCatalogClient.baseUrl)/transitions/manifest", "transition endpoint matches /transitions/manifest")
+        expect(RemoteCatalogClient.endpoint(for: .filter) == "\(RemoteCatalogClient.baseUrl)/filters/manifest", "filter endpoint matches /filters/manifest")
+
+        let bodyJson = ##"{"body-effects":[{"id":"bfx-body-glow","name":"Body Glow","category":"glow","renderer":"body_glow","params":{"glowColor":"#00ffff","glowIntensity":0.8,"glowRadius":22}}]}"##.data(using: .utf8)!
+        let bodyItems = RemoteCatalogClient.parse(kind: .bodyEffect, data: bodyJson)
+        expect(bodyItems.count == 1, "parses bfx-body-glow from body-effects manifest")
+        expect(bodyItems.first?.id == "bfx-body-glow" && bodyItems.first?.renderer == "body_glow", "body-effect id and renderer preserved")
+        expectNear(bodyItems.first?.params["glowIntensity"] ?? -1, 0.8, 0.001, "body-effect glowIntensity parsed")
+        expectNear(bodyItems.first?.params["glowRadius"] ?? -1, 22.0, 0.001, "body-effect glowRadius parsed")
+
+        let fxJson = #"{"video-effects":[{"id":"fx-pixelate","name":"Pixelate","category":"stylize","renderer":"pixelate","params":{"intensity":1,"pixelateSize":16}}]}"#.data(using: .utf8)!
+        let fxItems = RemoteCatalogClient.parse(kind: .videoEffect, data: fxJson)
+        expect(fxItems.count == 1 && fxItems.first?.id == "fx-pixelate", "parses fx-pixelate from video-effects manifest")
+        expectNear(fxItems.first?.params["pixelateSize"] ?? -1, 16.0, 0.001, "fx-pixelate pixelateSize parsed")
+
+        let trJson = #"{"transitions":[{"id":"tr-cross-dissolve","name":"Cross Dissolve","category":"dissolve","renderer":"cross-dissolve","duration":0.6,"easing":"ease-in-out"}]}"#.data(using: .utf8)!
+        let trItems = RemoteCatalogClient.parse(kind: .transition, data: trJson)
+        expect(trItems.count == 1 && trItems.first?.id == "tr-cross-dissolve", "parses tr-cross-dissolve from transitions manifest")
+        expectNear(trItems.first?.durationSec ?? -1, 0.6, 0.001, "tr-cross-dissolve duration parsed")
+        expect(trItems.first?.easing == "ease-in-out" && trItems.first?.renderer == "cross-dissolve", "tr-cross-dissolve easing and renderer parsed")
+
+        let fltJson = #"{"filters":[{"id":"filter-cinematic-teal","name":"Cinematic Teal","category":"cinematic","gradingParams":{"contrast":1.15,"saturation":0.9,"hueRotate":5}}]}"#.data(using: .utf8)!
+        let fltItems = RemoteCatalogClient.parse(kind: .filter, data: fltJson)
+        expect(fltItems.count == 1 && fltItems.first?.id == "filter-cinematic-teal", "parses filter-cinematic-teal from filters manifest")
+        expectNear(fltItems.first?.params["hueRotate"] ?? -1, 5.0, 0.001, "filter hueRotate parsed")
+
+        // Verify repository param lookup, availability guards, and empty-manifest clearing
+        let repo = CatalogRepository()
+        repo.mergeRemote(.videoEffect, items: fxItems)
+        repo.mergeRemote(.bodyEffect, items: bodyItems)
+        repo.mergeRemote(.transition, items: trItems)
+        repo.mergeRemote(.filter, items: fltItems)
+        expect(repo.resolveParams(kind: .videoEffect, nameOrId: "fx-pixelate")?["pixelateSize"] == 16.0, "repo resolves fx-pixelate params by id")
+        expect(repo.resolveParams(kind: .filter, nameOrId: "Cinematic Teal")?["hueRotate"] == 5.0, "repo resolves filter hueRotate by title")
+        expect(repo.resolveParams(kind: .bodyEffect, nameOrId: "bfx-body-glow")?["glowRadius"] == 22.0, "repo resolves bfx-body-glow params by id")
+        expect(!repo.isAppliedPresetUnavailable(kind: .videoEffect, nameOrId: "fx-pixelate"), "loaded fx-pixelate is marked available")
+        expect(!repo.isAppliedPresetUnavailable(kind: .transition, nameOrId: "tr-cross-dissolve"), "loaded tr-cross-dissolve is marked available")
+        expect(repo.isAppliedPresetUnavailable(kind: .videoEffect, nameOrId: "missing-v1-fx"), "missing effect is marked unavailable")
+
+        // Empty manifest clears stale items cleanly
+        repo.mergeRemote(.bodyEffect, items: [])
+        expect(repo.fetch(.bodyEffect, isOnline: false, includeBuiltIn: false).items.isEmpty, "empty body-effects manifest returns empty list")
 
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }

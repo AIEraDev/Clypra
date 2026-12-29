@@ -6,6 +6,7 @@ import UIKit
 struct TemplatesHubView: View {
     @ObservedObject var store: PrototypeStore
     @State private var selectedKind: CatalogKind = .textTemplate
+    @State private var showSavedOnly: Bool = false
     @State private var previewItem: CatalogItem? = nil
     @State private var searchBtnCenter: CGPoint = .zero
 
@@ -22,12 +23,16 @@ struct TemplatesHubView: View {
             (.sticker, "Stickers"),
             (.filter, "Filters"),
             (.videoEffect, "Effects"),
+            (.bodyEffect, "Body FX"),
             (.transition, "Transitions"),
             (.audio, "Audio")
         ]
         let res = store.catalogRepo.fetch(selectedKind, isOnline: store.scenario.isOnline, includeBuiltIn: false)
-        let isFetchingThisKind = store.catalogFetchingKind == selectedKind
-        let didFailThisKind = store.catalogFailedKinds.contains(selectedKind)
+        let displayedItems: [CatalogItem] = showSavedOnly
+            ? store.catalogRepo.allCachedApiItems().filter { store.isBookmarked($0) }
+            : res.items
+        let isFetchingThisKind = !showSavedOnly && store.catalogFetchingKind == selectedKind
+        let didFailThisKind = !showSavedOnly && store.catalogFailedKinds.contains(selectedKind)
         let useItem: (CatalogItem) -> Void = { item in
             if let first = store.projects.first { store.openProject(first.id) }
             else { store.createProject(name: item.title, aspectRatio: store.defaultAspect, openPickerAfter: false) }
@@ -46,7 +51,7 @@ struct TemplatesHubView: View {
                         .tint(p.accentPrimary)
                         .padding(.leading, 4)
                 } else {
-                    Text("\(res.items.count)")
+                    Text("\(displayedItems.count)")
                         .font(ClypraFont.sans(12, weight: .medium))
                         .foregroundColor(p.textMuted)
                         .padding(.leading, 2)
@@ -76,9 +81,22 @@ struct TemplatesHubView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
+                    Button { showSavedOnly.toggle() } label: {
+                        Text(showSavedOnly ? "★ Saved" : "☆ Saved")
+                            .font(ClypraFont.sans(12.5, weight: showSavedOnly ? .semibold : .medium))
+                            .foregroundColor(showSavedOnly ? p.accentOnPrimary : p.textMuted)
+                            .padding(.horizontal, 12).frame(height: 34)
+                            .background(showSavedOnly ? p.accentPrimary : p.surfaceRaised)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
                     ForEach(kinds, id: \.0) { kind, label in
-                        let active = selectedKind == kind
-                        Button { selectedKind = kind } label: {
+                        let active = !showSavedOnly && selectedKind == kind
+                        Button {
+                            showSavedOnly = false
+                            selectedKind = kind
+                        } label: {
                             Text(label)
                                 .font(ClypraFont.sans(12.5, weight: active ? .semibold : .medium))
                                 .foregroundColor(active ? p.bgCanvas : p.textMuted)
@@ -94,23 +112,38 @@ struct TemplatesHubView: View {
             .padding(.bottom, 14)
 
             ScrollView(showsIndicators: false) {
-                if res.items.isEmpty {
-                    LibraryEmptyStateView(
-                        kind: selectedKind,
-                        isLoading: isFetchingThisKind,
-                        isOffline: !store.scenario.isOnline,
-                        didFail: didFailThisKind,
-                        palette: p,
-                        onRetry: {
-                            Task { await store.refreshCatalog(selectedKind, force: true) }
+                if displayedItems.isEmpty {
+                    if showSavedOnly {
+                        VStack(spacing: 8) {
+                            Text("No saved bookmarks yet")
+                                .font(ClypraFont.sans(15, weight: .bold))
+                                .foregroundColor(p.textPrimary)
+                            Text("Tap the bookmark star on any Library item to save it here.")
+                                .font(ClypraFont.sans(12))
+                                .foregroundColor(p.textMuted)
+                                .multilineTextAlignment(.center)
                         }
-                    )
-                    .padding(.top, 56)
-                    .padding(.bottom, 100)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 72)
+                        .padding(.bottom, 100)
+                    } else {
+                        LibraryEmptyStateView(
+                            kind: selectedKind,
+                            isLoading: isFetchingThisKind,
+                            isOffline: !store.scenario.isOnline,
+                            didFail: didFailThisKind,
+                            palette: p,
+                            onRetry: {
+                                Task { await store.refreshCatalog(selectedKind, force: true) }
+                            }
+                        )
+                        .padding(.top, 56)
+                        .padding(.bottom, 100)
+                    }
                 } else {
                     VStack(spacing: 10) {
                         // Compact featured hero banner — side-by-side layout prevents artwork/text overlap
-                        if let featured = res.items.first {
+                        if !showSavedOnly, let featured = displayedItems.first {
                             let base = Color(hex: featured.colorSeedHex)
                             let hasThumb = !(featured.thumbnailUrl?.isEmpty ?? true)
                             Button { previewItem = featured } label: {
@@ -180,11 +213,13 @@ struct TemplatesHubView: View {
                         }
 
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                            ForEach(res.items) { item in
+                            ForEach(displayedItems, id: \.id) { item in
                                 TemplateGridCardView(
                                     item: item,
                                     cached: store.catalogRepo.isCached(item.id),
                                     isOffline: res.isFromOfflineCache,
+                                    isBookmarked: store.isBookmarked(item),
+                                    onToggleBookmark: { store.toggleBookmark(item) },
                                     palette: p,
                                     onPreview: { previewItem = item },
                                     onUse: { useItem(item) }
@@ -206,6 +241,8 @@ struct TemplatesHubView: View {
                 item: item,
                 cached: store.catalogRepo.isCached(item.id),
                 isOffline: res.isFromOfflineCache,
+                isBookmarked: store.isBookmarked(item),
+                onToggleBookmark: { store.toggleBookmark(item) },
                 palette: p,
                 onUse: {
                     previewItem = nil
@@ -332,6 +369,8 @@ private struct LibraryItemPreviewSheetView: View {
     let item: CatalogItem
     let cached: Bool
     let isOffline: Bool
+    let isBookmarked: Bool
+    let onToggleBookmark: () -> Void
     let palette: ClypraPalette
     let onUse: () -> Void
     let onClose: () -> Void
@@ -410,6 +449,16 @@ private struct LibraryItemPreviewSheetView: View {
                     }
                     .buttonStyle(.plain)
 
+                    Button(action: onToggleBookmark) {
+                        Text(isBookmarked ? "★" : "☆")
+                            .font(ClypraFont.sans(18, weight: .bold))
+                            .foregroundColor(isBookmarked ? palette.accentPrimary : palette.textPrimary)
+                            .frame(width: 46, height: 46)
+                            .background(isBookmarked ? palette.accentPrimary.opacity(0.16) : palette.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+
                     Button(action: onUse) {
                         Text("Use in Project")
                             .font(ClypraFont.sans(14, weight: .semibold))
@@ -443,6 +492,8 @@ private struct TemplateGridCardView: View {
     let item: CatalogItem
     let cached: Bool
     let isOffline: Bool
+    let isBookmarked: Bool
+    let onToggleBookmark: () -> Void
     let palette: ClypraPalette
     let onPreview: () -> Void
     let onUse: () -> Void
@@ -485,6 +536,15 @@ private struct TemplateGridCardView: View {
 
                     VStack {
                         HStack {
+                            Button(action: onToggleBookmark) {
+                                Text(isBookmarked ? "★" : "☆")
+                                    .font(ClypraFont.sans(13, weight: .bold))
+                                    .foregroundColor(isBookmarked ? Color(hex: 0xFFD166) : Color.white.opacity(0.9))
+                                    .frame(width: 26, height: 26)
+                                    .background(Color.black.opacity(0.52))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
                             Spacer()
                             Circle()
                                 .fill(cached ? palette.success : Color.white.opacity(0.45))
@@ -557,7 +617,7 @@ private struct TemplateGridCardView: View {
                 }
                 Rectangle().fill(Color.white.opacity(0.85)).frame(width: 1.5)
             }
-        case .sticker, .videoEffect, .transition:
+        case .sticker, .videoEffect, .bodyEffect, .transition:
             let icon: ClypraIconName = item.kind == .sticker ? .stickersTab : (item.kind == .transition ? .transitionsTab : .effectsTab)
             RoundedRectangle(cornerRadius: 14)
                 .fill(Color.white.opacity(0.16))

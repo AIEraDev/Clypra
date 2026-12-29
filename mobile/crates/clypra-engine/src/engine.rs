@@ -60,6 +60,7 @@ pub struct Engine {
 
 #[cfg(feature = "ffmpeg")]
 struct DecodedLayerView {
+    layer_id: String,
     view: wgpu::TextureView,
     opacity: f32,
     z_index: i32,
@@ -824,6 +825,22 @@ impl Engine {
                 is_premultiplied: false,
             })
             .collect();
+        #[cfg(feature = "ffmpeg")]
+        let active_transition = scene.as_ref().and_then(|s| s.project.transition.as_ref());
+        #[cfg(feature = "ffmpeg")]
+        let transition_pair = active_transition.and_then(|tr| {
+            let from = decoded_layers.iter().find(|l| l.layer_id == tr.outgoing_layer)?;
+            let to = decoded_layers.iter().find(|l| l.layer_id == tr.incoming_layer)?;
+            let aspect = (w as f32).max(1.0) / (h as f32).max(1.0);
+            Some((from, to, transition_uniforms_from_snapshot(tr, aspect)))
+        });
+        #[cfg(feature = "ffmpeg")]
+        if let Some((from, to, uniforms)) = transition_pair {
+            presenter.present_transition(&gpu, &composer, &from.view, &to.view, &uniforms, clear)?;
+        } else {
+            presenter.present_layers(&gpu, &composer, &composite_layers, clear)?;
+        }
+        #[cfg(not(feature = "ffmpeg"))]
         presenter.present_layers(&gpu, &composer, &composite_layers, clear)?;
         drop(state);
 
@@ -942,6 +959,7 @@ impl Engine {
                         img_guard.push(item);
                     }
                     layer_textures.push(DecodedLayerView {
+                        layer_id: layer.layer_id.clone(),
                         view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
@@ -1004,6 +1022,7 @@ impl Engine {
                     img_guard.push((resolved_path.clone(), tex_view.clone()));
                 }
                 layer_textures.push(DecodedLayerView {
+                    layer_id: layer.layer_id.clone(),
                     view: tex_view,
                     opacity: layer.opacity,
                     z_index: layer.z_index,
@@ -1077,6 +1096,7 @@ impl Engine {
                         )
                     };
                     layer_textures.push(DecodedLayerView {
+                        layer_id: layer.layer_id.clone(),
                         view: cached_view.clone(),
                         opacity: layer.opacity,
                         z_index: layer.z_index,
@@ -1175,6 +1195,7 @@ impl Engine {
                         canvas_h,
                     );
                     layer_textures.push(DecodedLayerView {
+                        layer_id: layer.layer_id.clone(),
                         view: tex_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
@@ -1320,6 +1341,7 @@ impl Engine {
                         spec_x, spec_y, spec_w, spec_h, spec_rot, canvas_w, canvas_h,
                     );
                     layer_textures.push(DecodedLayerView {
+                        layer_id: layer.layer_id.clone(),
                         view: rgba_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
@@ -1459,12 +1481,59 @@ fn color_grade_from_snapshot(
         out.blur_strength = g.blur_strength;
         out.lut_intensity = g.lut_intensity.clamp(0.0, 1.0);
         out.blur_radius = g.blur_radius;
+        out.pixelate_size = g.pixelate_size.max(0.0);
         if g.glow_strength > 0.0 {
             out.glow_color_strength = [1.0, 0.96, 0.88, g.glow_strength];
             out.glow_params = [8.0, 0.0, 0.0, 0.0];
         }
     }
     out
+}
+
+#[cfg(any(feature = "ffmpeg", test))]
+fn transition_uniforms_from_snapshot(
+    t: &clypra_engine_api::TransitionSnapshot,
+    aspect_ratio: f32,
+) -> crate::compositor::TransitionUniforms {
+    let key = t.transition_type.trim().to_ascii_lowercase();
+    let transition_type = match key.as_str() {
+        "cross-dissolve" | "cross_dissolve" | "crossdissolve" | "dissolve"
+        | "tr-cross-dissolve" | "cross-dissolve-smooth" => 0,
+        "wipe" | "directional-wipe" | "directional_wipe" => 1,
+        "zoom-blur" | "zoom_blur" => 2,
+        "iris" | "iris-wipe" => 3,
+        "slide-left" | "slide_left" => 4,
+        "slide-right" | "slide_right" => 5,
+        "slide-up" | "slide_up" => 6,
+        "slide-down" | "slide_down" => 7,
+        "fade-through-color" | "dip-to-black" | "dip-to-white" => 8,
+        "blur-fade" | "blur_fade" => 9,
+        "glitch" | "glitch-cut" => 10,
+        "rgb-split" | "rgb_split" => 11,
+        "film-burn" | "film_burn" => 12,
+        "light-leak" | "light_leak" => 13,
+        "whip-pan" | "whip_pan" | "whip-pan-fast" => 14,
+        "clock-wipe" | "clock_wipe" => 15,
+        "zoom-in" | "zoom_in" => 19,
+        "zoom-out" | "zoom_out" => 20,
+        _ => 0,
+    };
+    let fade_color = t.fade_color.unwrap_or(if key == "dip-to-white" {
+        [1.0, 1.0, 1.0, 1.0]
+    } else {
+        [0.0, 0.0, 0.0, 1.0]
+    });
+    crate::compositor::TransitionUniforms {
+        progress: t.progress.clamp(0.0, 1.0),
+        transition_type,
+        feather: t.feather.clamp(0.0, 1.0),
+        angle_rad: 0.0,
+        blur_strength: (0.25 * t.intensity.clamp(0.0, 2.0)).max(0.0),
+        _pad0: aspect_ratio.max(0.01),
+        _pad1: 0.0,
+        _pad2: 0.0,
+        fade_color,
+    }
 }
 
 #[cfg(any(feature = "ffmpeg", test))]
@@ -1640,6 +1709,7 @@ mod transform_tests {
             blur_strength: 1.0,
             blur_radius: 10.0,
             glow_strength: 0.55,
+            pixelate_size: 16.0,
             lut_path: Some("builtin:teal-orange".to_string()),
             lut_intensity: 0.72,
         };
@@ -1652,6 +1722,26 @@ mod transform_tests {
         assert!((u.lut_intensity - 0.72).abs() < 1e-6);
         assert!((u.blur_radius - 10.0).abs() < 1e-6);
         assert!((u.glow_color_strength[3] - 0.55).abs() < 1e-6);
+        assert!((u.pixelate_size - 16.0).abs() < 1e-6);
+
+        let tr = clypra_engine_api::TransitionSnapshot {
+            outgoing_layer: "a".to_string(),
+            incoming_layer: "b".to_string(),
+            transition_type: "tr-cross-dissolve".to_string(),
+            progress: 0.42,
+            feather: 0.08,
+            intensity: 1.0,
+            fade_color: None,
+        };
+        let tu = transition_uniforms_from_snapshot(&tr, 9.0 / 16.0);
+        assert_eq!(tu.transition_type, 0);
+        assert!((tu.progress - 0.42).abs() < 1e-6);
+        assert!((tu._pad0 - 9.0 / 16.0).abs() < 1e-6);
+        let wipe = clypra_engine_api::TransitionSnapshot {
+            transition_type: "directional-wipe".to_string(),
+            ..tr.clone()
+        };
+        assert_eq!(transition_uniforms_from_snapshot(&wipe, 1.0).transition_type, 1);
     }
 
     #[test]
