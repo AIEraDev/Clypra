@@ -477,15 +477,17 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Create placeholder dist/index.html for generate_context!
+        shell: bash
+        run: |
+          mkdir -p dist
+          echo '<!doctype html><title>Clypra</title>' > dist/index.html
+
       - name: Check production feature set (no perf-driver, no devlog)
         working-directory: src-tauri
-        shell: bash
         env:
           CLYPRA_DEVLOG_BUILD: ""
-        run: |
-          mkdir -p ../dist
-          echo '<!doctype html><title>Clypra</title>' > ../dist/index.html
-          cargo check --release --no-default-features --features custom-protocol
+        run: cargo check --release --no-default-features --features custom-protocol
 
   build-check:
     name: Build & Packaging Check
