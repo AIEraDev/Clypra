@@ -1335,17 +1335,29 @@ mod tests {
         }
         // Also compare with explicit BT.709 matrix conversion (`scale=out_color_matrix=bt709:out_range=tv`).
         let bt709_mp4 = temp_dir.join("body_glow_export_bt709.mp4");
-        let mut enc709 = Command::new("ffmpeg")
-            .args([
-                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
-                "-i", "pipe:0",
-                "-vf", "scale=out_color_matrix=bt709:out_range=tv",
-                "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        let mut enc709_cmd = Command::new("ffmpeg");
+        enc709_cmd.args([
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
+            "-i", "pipe:0",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+            "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        ]);
+        if cfg!(target_os = "macos") {
+            enc709_cmd.args([
                 "-c:v", "h264_videotoolbox", "-b:v", &prod_bitrate.to_string(),
                 "-maxrate", &(prod_bitrate * 10 / 7).to_string(),
                 "-bufsize", &(prod_bitrate * 2).to_string(),
-                "-allow_sw", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y",
-            ])
+                "-allow_sw", "1",
+            ]);
+        } else {
+            enc709_cmd.args([
+                "-c:v", "libx264", "-preset", "ultrafast", "-b:v", &prod_bitrate.to_string(),
+                "-maxrate", &(prod_bitrate * 10 / 7).to_string(),
+                "-bufsize", &(prod_bitrate * 2).to_string(),
+            ]);
+        }
+        let mut enc709 = enc709_cmd
+            .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y"])
             .arg(&bt709_mp4)
             .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
             .spawn().unwrap();
