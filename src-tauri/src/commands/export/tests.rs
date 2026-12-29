@@ -792,4 +792,104 @@ mod tests {
             "pipe drainers must prevent >64KB stderr deadlock"
         );
     }
+
+    #[test]
+    fn build_atempo_filter_chain_guards_non_finite_and_invalid_speeds() {
+        for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 0.0, -2.0] {
+            assert_eq!(build_atempo_filter_chain(bad), "atempo=1.0000");
+        }
+        assert_eq!(build_atempo_filter_chain(4.0), "atempo=2.0,atempo=2.0000");
+        assert_eq!(build_atempo_filter_chain(0.25), "atempo=0.5,atempo=0.5000");
+    }
+
+    #[test]
+    fn validate_compositor_export_config_rejects_non_finite_speed_and_fades() {
+        let base_clip = ExportAudioClip {
+            path: "/tmp/a.wav".to_string(),
+            start_time: 0.0,
+            duration: 2.0,
+            volume: 1.0,
+            trim_in: 0.0,
+            speed: Some(1.0),
+            preserve_pitch: None,
+            reverse: None,
+            fade_in: None,
+            fade_out: None,
+            fade_in_curve: None,
+            fade_out_curve: None,
+            eq_low: None,
+            eq_mid: None,
+            eq_high: None,
+            pan: None,
+            noise_suppression: None,
+            de_esser: None,
+            voice_changer: None,
+            volume_keyframes: None,
+            channel_map: None,
+            channel_mode: None,
+            downmix: None,
+        };
+        let make_cfg = |clip: ExportAudioClip| ExportConfig {
+            width: 320,
+            height: 240,
+            frame_rate: 30.0,
+            total_frames: 60,
+            output_path: "/tmp/out.mp4".to_string(),
+            codec: "h264".to_string(),
+            preset: "medium".to_string(),
+            crf: 20,
+            pixel_format: "yuv420p".to_string(),
+            audio_clips: Some(vec![clip]),
+        };
+
+        assert!(validate_compositor_export_config(&make_cfg(base_clip.clone())).is_ok());
+
+        for bad_speed in [f64::INFINITY, f64::NAN, 0.0, -1.0, 101.0] {
+            let mut c = base_clip.clone();
+            c.speed = Some(bad_speed);
+            assert!(
+                validate_compositor_export_config(&make_cfg(c)).is_err(),
+                "expected invalid speed {bad_speed} to fail validation"
+            );
+        }
+
+        let mut bad_fade_in = base_clip.clone();
+        bad_fade_in.fade_in = Some(-0.1);
+        assert!(validate_compositor_export_config(&make_cfg(bad_fade_in)).is_err());
+
+        let mut bad_fade_out = base_clip;
+        bad_fade_out.fade_out = Some(f64::INFINITY);
+        assert!(validate_compositor_export_config(&make_cfg(bad_fade_out)).is_err());
+    }
+
+    #[test]
+    fn apply_export_codec_args_omits_bt709_tv_tags_for_gif() {
+        let cfg = ExportConfig {
+            width: 320,
+            height: 240,
+            frame_rate: 15.0,
+            total_frames: 30,
+            output_path: "/tmp/out.gif".to_string(),
+            codec: "gif".to_string(),
+            preset: "medium".to_string(),
+            crf: 20,
+            pixel_format: "yuv420p".to_string(),
+            audio_clips: None,
+        };
+        let encoder = crate::commands::native_export::SelectedEncoder {
+            codec_name: "gif".to_string(),
+            hw_type: crate::commands::native_export::HwAccelType::Software,
+            hwaccel_flag: None,
+        };
+        let mut cmd = tokio::process::Command::new("ffmpeg");
+        apply_export_codec_args(&mut cmd, &cfg, &encoder).expect("gif codec args");
+        let args: Vec<String> = cmd
+            .as_std()
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(!args.contains(&"bt709".to_string()), "gif must not receive bt709 tags: {args:?}");
+        assert!(!args.contains(&"tv".to_string()), "gif must not receive tv range tag: {args:?}");
+        assert!(args.contains(&"gif".to_string()));
+    }
 }

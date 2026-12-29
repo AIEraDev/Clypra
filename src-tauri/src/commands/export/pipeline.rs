@@ -85,6 +85,21 @@ pub(crate) fn validate_compositor_export_config(config: &ExportConfig) -> Result
                     return Err(format!("Invalid audio clip pan: {}", pan));
                 }
             }
+            if let Some(speed) = clip.speed {
+                if !speed.is_finite() || !(0.01..=100.0).contains(&speed) {
+                    return Err(format!("Invalid audio clip speed: {}", speed));
+                }
+            }
+            if let Some(fade_in) = clip.fade_in {
+                if !fade_in.is_finite() || fade_in < 0.0 {
+                    return Err(format!("Invalid audio clip fade_in: {}", fade_in));
+                }
+            }
+            if let Some(fade_out) = clip.fade_out {
+                if !fade_out.is_finite() || fade_out < 0.0 {
+                    return Err(format!("Invalid audio clip fade_out: {}", fade_out));
+                }
+            }
         }
     }
     Ok(())
@@ -162,11 +177,14 @@ pub(crate) fn apply_export_codec_args(
     let gop_size = (config.frame_rate * 2.0).round() as i32;
     let target_bitrate = calculate_export_bitrate(config.width, config.height, &config.codec);
 
-    // Color space tagging across all encoders to eliminate QuickTime gamma shift
-    cmd.arg("-color_range").arg("tv");
-    cmd.arg("-colorspace").arg("bt709");
-    cmd.arg("-color_primaries").arg("bt709");
-    cmd.arg("-color_trc").arg("bt709");
+    // Color space tagging across YUV encoders to eliminate QuickTime gamma shift.
+    // RGB/palette codecs (such as `gif`) must never receive BT.709 TV-range tags.
+    if config.codec != "gif" {
+        cmd.arg("-color_range").arg("tv");
+        cmd.arg("-colorspace").arg("bt709");
+        cmd.arg("-color_primaries").arg("bt709");
+        cmd.arg("-color_trc").arg("bt709");
+    }
 
     if config.codec == "vp9" || config.codec == "webm" {
         cmd.arg("-c:v").arg("libvpx-vp9");

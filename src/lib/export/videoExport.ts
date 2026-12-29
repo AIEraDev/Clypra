@@ -499,7 +499,7 @@ export async function exportVideo(
         { mode: "frameStep", quality: "full", useProxy: false },
       );
       if (nativeRequest) {
-        for (const vLayer of nativeRequest.project.videoLayers) {
+        for (const vLayer of nativeRequest.project?.videoLayers ?? []) {
           const logKey = `${vLayer.layerId}:${vLayer.videoPath}`;
           if (!loggedExportSourceKeys.has(logKey)) {
             loggedExportSourceKeys.add(logKey);
