@@ -25,7 +25,17 @@ enum SceneJsonBuilder {
                 (project.totalDurationSec > 0 && abs(timeSec - project.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - project.totalDurationSec) < 0.05))
         }.sorted { (trackOrder[$0.trackId] ?? 0) < (trackOrder[$1.trackId] ?? 0) }
 
-        let layers = activeVisuals.compactMap { clip -> String? in
+        let activeTransition = Self.findActiveTransition(project: project, timeSec: timeSec, catalogRepo: catalogRepo)
+        var effectiveVisuals = activeVisuals
+        if let tr = activeTransition {
+            var seen = Set(effectiveVisuals.map { $0.id })
+            for c in [tr.outgoingClip, tr.incomingClip] {
+                if seen.insert(c.id).inserted { effectiveVisuals.append(c) }
+            }
+            effectiveVisuals.sort { (trackOrder[$0.trackId] ?? 0) < (trackOrder[$1.trackId] ?? 0) }
+        }
+
+        let layers = effectiveVisuals.compactMap { clip -> String? in
             let z = trackOrder[clip.trackId] ?? 0
             let clipLocalSec = max(0, timeSec - clip.startTimeSec)
             let localSec = clip.kind == .image ? 0.0 : max(0, clipLocalSec + clip.trimStartSec)
@@ -80,8 +90,19 @@ enum SceneJsonBuilder {
             )
         }.joined(separator: ",")
 
+        let transitionJson: String
+        if let tr = activeTransition {
+            let safeKey = tr.transitionKey.replacingOccurrences(of: "\"", with: "\\\"")
+            transitionJson = String(
+                format: ",\"transition\":{\"outgoingLayer\":\"%@\",\"incomingLayer\":\"%@\",\"transitionType\":\"%@\",\"progress\":%.4f,\"feather\":0.08,\"intensity\":1.0}",
+                tr.outgoingClip.id, tr.incomingClip.id, safeKey, tr.progress
+            )
+        } else {
+            transitionJson = ""
+        }
+
         return """
-        {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]},"outputWidth":\(outSpec.width),"outputHeight":\(outSpec.height),"quality":"\(outSpec.tier)","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
+        {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]\(transitionJson)},"outputWidth":\(outSpec.width),"outputHeight":\(outSpec.height),"quality":"\(outSpec.tier)","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
         """
     }
 
@@ -113,6 +134,8 @@ enum SceneJsonBuilder {
         var blurStr: Float = 0
         var blurRad: Float = 0
         var glow: Float = 0
+        var hueRotate: Float = 0
+        var pixelateSize: Float = 0
         let resolvedFilter = TimelineRules.effectiveFilter(for: clip, tracks: project.tracks, clips: project.clips, at: timeSec)
         let activeFilterPreset = resolvedFilter.preset
         let t = resolvedFilter.intensity
@@ -122,6 +145,7 @@ enum SceneJsonBuilder {
             if let fp = catalogRepo?.resolveParams(kind: .filter, nameOrId: activeFilterPreset) {
                 if let v = fp["exposure"] { exp += Float(v) * t }
                 if let v = fp["contrast"] { con *= 1.0 + (Float(v) - 1.0) * t }
+                if let v = fp["hueRotate"] { hueRotate += Float(v) * t }
                 if let v = fp["saturation"] { sat *= 1.0 + (Float(v) - 1.0) * t }
                 if let v = fp["temperature"] { temp += Float(v) * t }
                 if let v = fp["sepia"] { sepia = max(sepia, Float(v) * t) }
@@ -163,11 +187,16 @@ enum SceneJsonBuilder {
                 temp += Float(leak) * 0.35
                 glow = max(glow, Float(leak) * 0.45)
             }
+            if let rawPix = ep["pixelateSize"] ?? ep["pixelate_size"] {
+                let intensity = max(0, min(1, Float(ep["intensity"] ?? 1.0)))
+                pixelateSize = max(pixelateSize, intensity > 0 ? 1.0 + (Float(rawPix) - 1.0) * intensity : 0)
+            }
         } else {
             switch clip.effectKind {
             case "Blur": blurStr = 1.0; blurRad = 10.0
             case "Glow": glow = 0.55
             case "Grain": grain = 0.22
+            case "Pixelate", "fx-pixelate": pixelateSize = 16.0
             default: break
             }
         }
@@ -184,9 +213,46 @@ enum SceneJsonBuilder {
         }
 
         return String(
-            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":%.3f,\"brightness\":%.3f,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f%@}",
-            exp, con, sat, temp, tint, bright, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
+            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":%.3f,\"brightness\":%.3f,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":%.3f,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f,\"pixelateSize\":%.3f%@}",
+            exp, con, sat, temp, tint, bright, sepia, gray, hueRotate, vig, grain, blurStr, blurRad, glow, pixelateSize, lutJson
         )
+    }
+
+    private struct ActiveTransitionWindow {
+        let outgoingClip: Clip
+        let incomingClip: Clip
+        let transitionKey: String
+        let progress: Float
+    }
+
+    private static func findActiveTransition(project: Project, timeSec: Double, catalogRepo: CatalogRepository?) -> ActiveTransitionWindow? {
+        let visuals = project.clips
+            .filter { $0.kind == .video || $0.kind == .image }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+        guard visuals.count >= 2 else { return nil }
+        for i in 0..<(visuals.count - 1) {
+            let a = visuals[i]
+            let trRaw = (a.transitionAfter ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if trRaw.isEmpty || trRaw == "None" { continue }
+            guard let b = visuals[(i + 1)...].first(where: { $0.trackId == a.trackId }) else { continue }
+            let joinTime = a.startTimeSec + a.durationSec
+            if abs(b.startTimeSec - joinTime) > 0.25 { continue }
+            let item = catalogRepo?.fetch(.transition, isOnline: false, includeBuiltIn: false)
+                .items.first(where: { $0.title == trRaw || $0.id == trRaw })
+            let dur = max(0.1, min(min(a.durationSec, b.durationSec), item?.durationSec ?? 0.6))
+            let half = dur * 0.5
+            if timeSec < joinTime - half || timeSec > joinTime + half { continue }
+            let linearT = Float(max(0, min(1, (timeSec - (joinTime - half)) / dur)))
+            let isLinear = item?.easing?.lowercased().contains("linear") == true
+            let easedT = isLinear ? linearT : linearT * linearT * (3 - 2 * linearT)
+            return ActiveTransitionWindow(
+                outgoingClip: a,
+                incomingClip: b,
+                transitionKey: item?.renderer ?? item?.id ?? trRaw,
+                progress: easedT
+            )
+        }
+        return nil
     }
 }
 

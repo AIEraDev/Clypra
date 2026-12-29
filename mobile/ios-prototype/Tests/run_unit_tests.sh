@@ -5,6 +5,7 @@ IOS_SRC="$SCRIPT_DIR/../Sources"
 OUT="/tmp/clypra-ios-unit-tests"
 swiftc \
   "$IOS_SRC/ProjectModels.swift" \
+  "$IOS_SRC/CatalogModels.swift" \
   "$IOS_SRC/Logic/ProjectQueryLogic.swift" \
   "$IOS_SRC/Editor/TimelineRules.swift" \
   "$IOS_SRC/SubtitleTools.swift" \

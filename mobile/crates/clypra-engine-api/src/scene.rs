@@ -95,6 +95,8 @@ pub struct ColorGradeSnapshot {
     #[serde(default)]
     pub glow_strength: f32,
     #[serde(default)]
+    pub pixelate_size: f32,
+    #[serde(default)]
     pub lut_path: Option<String>,
     #[serde(default = "default_one")]
     pub lut_intensity: f32,

@@ -162,6 +162,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
     var selectedKind by remember { mutableStateOf(CatalogKind.TEXT_TEMPLATE) }
+    var showSavedOnly by remember { mutableStateOf(false) }
     var previewItem by remember { mutableStateOf<CatalogItem?>(null) }
     var searchBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
 
@@ -174,14 +175,22 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
         CatalogKind.STICKER to "Stickers",
         CatalogKind.FILTER to "Filters",
         CatalogKind.VIDEO_EFFECT to "Effects",
+        CatalogKind.BODY_EFFECT to "Body FX",
         CatalogKind.TRANSITION to "Transitions",
         CatalogKind.AUDIO to "Audio"
     )
     val fetchResult = remember(selectedKind, store.scenario.isOnline, store.catalogRevision) {
         store.catalogRepo.fetch(selectedKind, store.scenario.isOnline, includeBuiltIn = false)
     }
-    val isFetchingThisKind = store.catalogFetchingKind == selectedKind
-    val didFailThisKind = selectedKind in store.catalogFailedKinds
+    val displayedItems = remember(showSavedOnly, fetchResult.items, store.bookmarkedCatalogKeys, store.favoriteFilterIds, store.catalogRevision) {
+        if (showSavedOnly) {
+            store.catalogRepo.allCachedApiItems().filter { store.isBookmarked(it) }
+        } else {
+            fetchResult.items
+        }
+    }
+    val isFetchingThisKind = !showSavedOnly && store.catalogFetchingKind == selectedKind
+    val didFailThisKind = !showSavedOnly && selectedKind in store.catalogFailedKinds
     val scope = rememberCoroutineScope()
     LaunchedEffect(selectedKind, store.scenario.isOnline) {
         store.refreshCatalog(selectedKind)
@@ -226,7 +235,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                 )
             } else {
                 Text(
-                    "${fetchResult.items.size}",
+                    "${displayedItems.size}",
                     color = palette.textMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -267,22 +276,47 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
 
         Spacer(Modifier.height(4.dp))
 
-        // Scrollable 8-catalog pill strip
+        // Scrollable catalog pill strip with Saved bookmarks toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            Surface(
+                color = if (showSavedOnly) palette.accentPrimary else palette.surfaceRaised,
+                shape = RoundedCornerShape(ClypraRadius.pill),
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(ClypraRadius.pill))
+                    .clickable { showSavedOnly = !showSavedOnly }
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        if (showSavedOnly) "★ Saved" else "☆ Saved",
+                        color = if (showSavedOnly) palette.accentOnPrimary else palette.textMuted,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (showSavedOnly) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
             kinds.forEach { (kind, label) ->
-                val active = selectedKind == kind
+                val active = !showSavedOnly && selectedKind == kind
                 Surface(
                     color = if (active) palette.textPrimary else palette.surfaceRaised,
                     shape = RoundedCornerShape(ClypraRadius.pill),
                     modifier = Modifier
                         .height(34.dp)
                         .clip(RoundedCornerShape(ClypraRadius.pill))
-                        .clickable { selectedKind = kind }
+                        .clickable {
+                            showSavedOnly = false
+                            selectedKind = kind
+                        }
                 ) {
                     Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -299,20 +333,33 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
 
         Spacer(Modifier.height(14.dp))
 
-        val featured = fetchResult.items.firstOrNull()
-        if (fetchResult.items.isEmpty()) {
-            LibraryEmptyState(
-                kind = selectedKind,
-                isLoading = isFetchingThisKind,
-                isOffline = !store.scenario.isOnline,
-                didFail = didFailThisKind,
-                onRetry = {
-                    scope.launch { store.refreshCatalog(selectedKind, force = true) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 56.dp, bottom = 104.dp)
-            )
+        val featured = if (showSavedOnly) null else displayedItems.firstOrNull()
+        if (displayedItems.isEmpty()) {
+            if (showSavedOnly) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 72.dp, bottom = 104.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("No saved bookmarks yet", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Tap the bookmark star on any Library item to save it here.", color = palette.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            } else {
+                LibraryEmptyState(
+                    kind = selectedKind,
+                    isLoading = isFetchingThisKind,
+                    isOffline = !store.scenario.isOnline,
+                    didFail = didFailThisKind,
+                    onRetry = {
+                        scope.launch { store.refreshCatalog(selectedKind, force = true) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 56.dp, bottom = 104.dp)
+                )
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
@@ -435,11 +482,13 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                     }
                 }
 
-                items(fetchResult.items, key = { it.id }) { item ->
+                items(displayedItems, key = { "${it.kind.name}:${it.id}" }) { item ->
                     TemplatePreviewCard(
                         item = item,
                         cached = store.catalogRepo.isCached(item.id),
                         isOffline = fetchResult.isFromOfflineCache,
+                        isBookmarked = store.isBookmarked(item),
+                        onToggleBookmark = { store.toggleBookmark(item) },
                         onClick = { previewItem = item },
                         onUse = { useItem(item) }
                     )
@@ -453,6 +502,8 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
             item = item,
             cached = store.catalogRepo.isCached(item.id),
             isOffline = fetchResult.isFromOfflineCache,
+            isBookmarked = store.isBookmarked(item),
+            onToggleBookmark = { store.toggleBookmark(item) },
             onDismiss = { previewItem = null },
             onUse = {
                 previewItem = null
@@ -599,6 +650,8 @@ private fun LibraryItemPreviewModalSheet(
     item: CatalogItem,
     cached: Boolean,
     isOffline: Boolean,
+    isBookmarked: Boolean,
+    onToggleBookmark: () -> Unit,
     onDismiss: () -> Unit,
     onUse: () -> Unit
 ) {
@@ -714,6 +767,21 @@ private fun LibraryItemPreviewModalSheet(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isBookmarked) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised)
+                        .clickable(onClick = onToggleBookmark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (isBookmarked) "★" else "☆",
+                        color = if (isBookmarked) palette.accentPrimary else palette.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Box(
+                    modifier = Modifier
                         .weight(1f)
                         .height(46.dp)
                         .clip(RoundedCornerShape(12.dp))
@@ -755,6 +823,8 @@ private fun TemplatePreviewCard(
     item: CatalogItem,
     cached: Boolean,
     isOffline: Boolean,
+    isBookmarked: Boolean,
+    onToggleBookmark: () -> Unit,
     onClick: () -> Unit,
     onUse: () -> Unit
 ) {
@@ -887,6 +957,25 @@ private fun TemplatePreviewCard(
                             }
                         }
                     }
+                }
+
+                // Bookmark toggle top-left
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.52f))
+                        .clickable(onClick = onToggleBookmark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (isBookmarked) "★" else "☆",
+                        color = if (isBookmarked) Color(0xFFFFD166) else Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 // Built-in / cached status dot top-right
