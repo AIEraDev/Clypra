@@ -7,11 +7,46 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Mobile release version (e.g. 0.2.0)"
-        required: true
+        description: "Mobile release version (defaults to mobile/VERSION or tag)"
+        required: false
+        type: string
+      build_number:
+        description: "Monotonic store build number / Android versionCode (defaults to GITHUB_RUN_NUMBER)"
+        required: false
+        type: string
+      android_track:
+        description: "Google Play track (internal, alpha, beta, production, or none)"
+        required: false
+        type: choice
+        default: "internal"
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+          - none
+      play_status:
+        description: "Google Play release status (use draft until app completes initial Play review)"
+        required: false
+        type: choice
+        default: "draft"
+        options:
+          - draft
+          - completed
+      ios_destination:
+        description: "iOS deployment target (testflight or none)"
+        required: false
+        type: choice
+        default: "testflight"
+        options:
+          - testflight
+          - none
+      android_store_url:
+        description: "Optional Google Play HTTPS URL for mobile-latest.json"
+        required: false
         type: string
       ios_store_url:
-        description: "Optional iOS App Store or TestFlight HTTPS URL"
+        description: "Optional iOS App Store or TestFlight HTTPS URL for mobile-latest.json"
         required: false
         type: string
       notes:
@@ -23,8 +58,8 @@ permissions:
   contents: write
 
 jobs:
-  publish-mobile-manifest:
-    name: Build Android APK & Publish mobile-latest.json
+  android-release:
+    name: Build Android APK/AAB & Deploy to Google Play
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -41,8 +76,45 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-mobile-release-${{ hashFiles('mobile/android-prototype/**/*.gradle*', 'mobile/android-prototype/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-mobile-release-
+
       - name: Test mobile manifest generator
         run: node --test mobile/scripts/generate-mobile-manifest.test.mjs
+
+      - name: Determine release version, tag & build number
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VER="${INPUT_VERSION#v}"
+          elif [[ "$GITHUB_REF_NAME" == mobile-v* ]]; then
+            VER="${GITHUB_REF_NAME#mobile-v}"
+          else
+            VER="$(tr -d '[:space:]' < mobile/VERSION)"
+            VER="${VER#v}"
+          fi
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "::error::Invalid semantic version: $VER"
+            exit 1
+          fi
+          BUILD_NUM="${INPUT_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
+          if ! [[ "$BUILD_NUM" =~ ^[0-9]+$ ]] || [ "$BUILD_NUM" -lt 1 ]; then
+            echo "::error::Invalid build number: $BUILD_NUM (must be a positive integer)"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=mobile-v$VER" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "Version=$VER Tag=mobile-v$VER BuildNumber=$BUILD_NUM"
 
       - name: Decode Android release keystore
         env:
@@ -59,19 +131,25 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Build signed Android Release APK
+      - name: Build signed Android Release APK & AAB
         working-directory: mobile/android-prototype
         env:
+          ANDROID_VERSION_CODE: ${{ steps.meta.outputs.build_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease lintVitalRelease --console=plain
+        run: ./gradlew assembleRelease bundleRelease lintVitalRelease --console=plain
 
-      - name: Verify APK signature
+      - name: Verify APK signature & AAB presence
         run: |
           APK="mobile/android-prototype/app/build/outputs/apk/release/app-release.apk"
+          AAB="mobile/android-prototype/app/build/outputs/bundle/release/app-release.aab"
           if [ ! -f "$APK" ]; then
             echo "::error::Expected signed APK at $APK"
+            exit 1
+          fi
+          if [ ! -f "$AAB" ]; then
+            echo "::error::Expected signed AAB at $AAB"
             exit 1
           fi
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
@@ -86,28 +164,18 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/clypra-release.jks"
 
-      - name: Determine release version & tag
-        id: meta
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ -n "$INPUT_VERSION" ]; then
-            VER="${INPUT_VERSION#v}"
-          else
-            VER="${GITHUB_REF_NAME#mobile-v}"
-          fi
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-          echo "tag=mobile-v$VER" >> "$GITHUB_OUTPUT"
-
-      - name: Rename APK and generate mobile-latest.json
+      - name: Stage APK/AAB and generate mobile-latest.json
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           TAG: ${{ steps.meta.outputs.tag }}
+          ANDROID_STORE_URL: ${{ inputs.android_store_url }}
           IOS_STORE_URL: ${{ inputs.ios_store_url }}
           NOTES: ${{ inputs.notes }}
         run: |
           cp mobile/android-prototype/app/build/outputs/apk/release/app-release.apk \
              "clypra-android-${VERSION}.apk"
+          cp mobile/android-prototype/app/build/outputs/bundle/release/app-release.aab \
+             "clypra-android-${VERSION}.aab"
 
           ARGS=(
             --version "$VERSION"
@@ -116,24 +184,228 @@ jobs:
             --notes "${NOTES:-Clypra Mobile v${VERSION}}"
             --out mobile-latest.json
           )
+          if [ -n "$ANDROID_STORE_URL" ]; then
+            ARGS+=(--android-store-url "$ANDROID_STORE_URL")
+          fi
           if [ -n "$IOS_STORE_URL" ]; then
             ARGS+=(--ios-store-url "$IOS_STORE_URL")
           fi
           node mobile/scripts/generate-mobile-manifest.mjs "${ARGS[@]}"
           cat mobile-latest.json
 
-      - name: Upload APK and mobile-latest.json to GitHub Release
+      - name: Upload APK, AAB and mobile-latest.json to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
+          NOTES: ${{ inputs.notes }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "Clypra Mobile v${VERSION}" \
-              --notes "${{ inputs.notes || 'Clypra Mobile release' }}"
+              --notes "${NOTES:-Clypra Mobile release v${VERSION}}"
           fi
           gh release upload "$TAG" \
             "clypra-android-${VERSION}.apk" \
+            "clypra-android-${VERSION}.aab" \
             mobile-latest.json \
             --clobber
+
+      - name: Check Google Play API credentials
+        id: play_check
+        env:
+          ANDROID_TRACK: ${{ inputs.android_track || 'internal' }}
+          PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ "$ANDROID_TRACK" = "none" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Google Play upload because android_track is 'none'."
+          elif [ -z "$PLAY_SA_JSON" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret is not configured. Skipping Google Play upload (GitHub Release artifacts uploaded)."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload AAB to Google Play
+        if: steps.play_check.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.clypra.mobile.prototype
+          releaseFiles: clypra-android-${{ steps.meta.outputs.version }}.aab
+          track: ${{ inputs.android_track || 'internal' }}
+          status: ${{ inputs.play_status || 'draft' }}
+
+  ios-release:
+    name: Build iOS IPA & Upload to TestFlight
+    runs-on: macos-latest
+    if: ${{ inputs.ios_destination != 'none' }}
+    steps:
+      - name: Check App Store Connect credentials
+        id: asc_check
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$API_KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$API_KEY_P8" ] || [ -z "$TEAM_ID" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::One or more App Store Connect secrets (APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_API_KEY_P8, APPLE_TEAM_ID) are missing. Skipping iOS build & TestFlight upload."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.asc_check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      - name: Determine release version & build number
+        if: steps.asc_check.outputs.enabled == 'true'
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VER="${INPUT_VERSION#v}"
+          elif [[ "$GITHUB_REF_NAME" == mobile-v* ]]; then
+            VER="${GITHUB_REF_NAME#mobile-v}"
+          else
+            VER="$(tr -d '[:space:]' < mobile/VERSION)"
+            VER="${VER#v}"
+          fi
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "::error::Invalid semantic version: $VER"
+            exit 1
+          fi
+          BUILD_NUM="${INPUT_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
+          if ! [[ "$BUILD_NUM" =~ ^[0-9]+$ ]] || [ "$BUILD_NUM" -lt 1 ]; then
+            echo "::error::Invalid build number: $BUILD_NUM (must be a positive integer)"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Cache static iOS FFmpeg build
+        if: steps.asc_check.outputs.enabled == 'true'
+        uses: actions/cache@v4
+        with:
+          path: mobile/.ffmpeg-cache/ios-arm64
+          key: ffmpeg-ios-arm64-${{ hashFiles('mobile/scripts/build-ffmpeg-ios.sh') }}
+
+      - name: Setup Rust toolchain (aarch64-apple-ios)
+        if: steps.asc_check.outputs.enabled == 'true'
+        run: |
+          rustup target add aarch64-apple-ios
+
+      - name: Cache Rust iOS cargo build
+        if: steps.asc_check.outputs.enabled == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            mobile/target
+          key: cargo-ios-arm64-${{ hashFiles('mobile/Cargo.toml', 'mobile/Cargo.lock', 'mobile/crates/**/Cargo.toml') }}
+          restore-keys: cargo-ios-arm64-
+
+      - name: Build Rust staticlib (libclypra_engine_ffi.a) for iOS device
+        if: steps.asc_check.outputs.enabled == 'true'
+        run: bash mobile/scripts/build-ios.sh release iphoneos
+
+      - name: Install XcodeGen
+        if: steps.asc_check.outputs.enabled == 'true'
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        if: steps.asc_check.outputs.enabled == 'true'
+        working-directory: mobile/ios-prototype
+        run: xcodegen generate
+
+      - name: Write App Store Connect API key
+        if: steps.asc_check.outputs.enabled == 'true'
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${API_KEY_ID}.p8"
+          printf '%s\n' "$API_KEY_P8" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Archive iOS app
+        if: steps.asc_check.outputs.enabled == 'true'
+        working-directory: mobile/ios-prototype
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild archive \
+            -project Clypra.xcodeproj \
+            -scheme Clypra \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Clypra.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$API_KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CLYPRA_VERSION="$VERSION" \
+            CLYPRA_BUILD_NUMBER="$BUILD_NUMBER"
+
+      - name: Export signed IPA
+        if: steps.asc_check.outputs.enabled == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          EXPORT_PLIST="$RUNNER_TEMP/ExportOptions.plist"
+          sed "s/__APPLE_TEAM_ID__/${TEAM_ID}/g" mobile/ios-prototype/ExportOptions.plist > "$EXPORT_PLIST"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Clypra.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$EXPORT_PLIST" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}"
+          ls -lh "$RUNNER_TEMP/export"
+
+      - name: Upload IPA artifact
+        if: steps.asc_check.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: clypra-ios-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.build_number }}
+          path: ${{ runner.temp }}/export/*.ipa
+          retention-days: 14
+
+      - name: Upload IPA to TestFlight
+        if: steps.asc_check.outputs.enabled == 'true'
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          cp "$ASC_KEY_PATH" "$HOME/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8"
+          IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' | head -n 1)"
+          if [ -z "$IPA" ]; then
+            echo "::error::No .ipa found in $RUNNER_TEMP/export"
+            exit 1
+          fi
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$IPA" \
+            --apiKey "$API_KEY_ID" \
+            --apiIssuer "$ISSUER_ID"
+
+      - name: Remove temporary App Store Connect API key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+          rm -f "$HOME/.appstoreconnect/private_keys"/AuthKey_*.p8

@@ -18,7 +18,7 @@ android {
         applicationId = "com.clypra.mobile.prototype"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
+        versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
         versionName = sharedVersion
     }
 
