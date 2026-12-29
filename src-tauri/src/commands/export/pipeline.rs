@@ -110,6 +110,48 @@ pub(crate) fn export_video_scale_filter(codec: &str) -> Option<&'static str> {
     }
 }
 
+/// Optimal two-pass palette filter for GIF exports so neutral greys and
+/// saturated colors are preserved accurately instead of FFmpeg's coarse
+/// default palette (which shifts grey-128 by `[+16, +16, +42]`).
+pub(crate) const GIF_PALETTE_FILTER: &str =
+    "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
+
+/// Upper bound on estimated uncompressed RGBA bytes buffered by
+/// `split+palettegen` (`frames * width * height * 4`).
+///
+/// Measured on macOS with FFmpeg `split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`:
+/// - 10 s 720p@15 fps (150 frames, 553 MB RGBA): peak RSS 615.7 MiB (1.17x), 6.50 s
+/// - 30 s 1080p@15 fps (450 frames, 3.73 GB RGBA): peak RSS 3.64 GiB (1.05x), 44.42 s
+/// Capping at 1 GB keeps peak RSS near ~1.1 GB and avoids OOM on long/high-res GIFs.
+pub(crate) const GIF_PALETTE_MAX_RGBA_BYTES: u64 = 1_000_000_000;
+
+/// Returns `Some(GIF_PALETTE_FILTER)` when estimated buffered RGBA bytes fit
+/// within `GIF_PALETTE_MAX_RGBA_BYTES`, or `None` to fall back to FFmpeg's
+/// streaming default GIF encoder without risking OOM.
+pub(crate) fn select_gif_video_filter(
+    width: u32,
+    height: u32,
+    total_frames: u64,
+) -> Option<&'static str> {
+    let estimated_bytes = total_frames
+        .saturating_mul(u64::from(width))
+        .saturating_mul(u64::from(height))
+        .saturating_mul(4);
+    if estimated_bytes <= GIF_PALETTE_MAX_RGBA_BYTES {
+        Some(GIF_PALETTE_FILTER)
+    } else {
+        log::warn!(
+            "[export] Skipping GIF palettegen/paletteuse to avoid OOM: estimated {} RGBA bytes exceeds {} byte guard ({}x{}, {} frames); falling back to streaming GIF encoder",
+            estimated_bytes,
+            GIF_PALETTE_MAX_RGBA_BYTES,
+            width,
+            height,
+            total_frames
+        );
+        None
+    }
+}
+
 pub(crate) fn apply_export_codec_args(
     cmd: &mut tokio::process::Command,
     config: &ExportConfig,

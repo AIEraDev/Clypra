@@ -192,7 +192,6 @@ export function isCatalogItemVisibleInEditor(
   const allowUnvalidated = isDev && Boolean(options.allowUnvalidated);
   const status = String(item.validationStatus ?? item.status ?? "").toLowerCase();
 
-  if (LOCAL_FILTER_PRESET_IDS.has(item.id)) return true;
   if (item.validated === true) return true;
   if (status === "validated") return true;
   if (status === "published" && item.published !== false) return true;

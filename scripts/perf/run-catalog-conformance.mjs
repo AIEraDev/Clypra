@@ -796,16 +796,259 @@ function parseArgs(argv) {
     else if (k === "--matte-diag") args.matteDiag = true;
     else if (k === "--audit-params") args.auditParams = true;
     else if (k === "--colour-ladder") args.colourLadder = true;
+    else if (k === "--filters-local") args.filtersLocal = true;
     else if (k === "--export-fidelity-4k-1px") args.checker4k = true;
     else if (k.startsWith("--")) args[k.slice(2)] = argv[++i];
   }
   return args;
 }
 
+const LOCAL_FILTER_IDS = [
+  "filter-cinematic-teal",
+  "filter-bleach",
+  "filter-crisp",
+  "filter-sepia",
+  "filter-retro",
+  "filter-aged",
+  "filter-bw-classic",
+  "filter-high-contrast",
+  "filter-soft-bw",
+  "filter-vivid",
+  "filter-warm",
+  "filter-cool",
+  "filter-cool-blue",
+  "filter-moody",
+  "filter-purple-haze",
+];
+
+function makeColourLadderChartPng(outPath, W = 1920, H = 1080) {
+  const cols = 7;
+  const rows = 2;
+  const cellW = Math.floor(W / cols);
+  const cellH = Math.floor(H / rows);
+  const raw = Buffer.alloc(W * H * 3);
+  const centers = [];
+  for (let i = 0; i < COLOUR_LADDER.length; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x0 = col * cellW;
+    const x1 = col === cols - 1 ? W : (col + 1) * cellW;
+    const y0 = row * cellH;
+    const y1 = row === rows - 1 ? H : (row + 1) * cellH;
+    const rgb = COLOUR_LADDER[i].rgb;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const idx = (y * W + x) * 3;
+        raw[idx] = rgb[0];
+        raw[idx + 1] = rgb[1];
+        raw[idx + 2] = rgb[2];
+      }
+    }
+    centers.push({
+      name: COLOUR_LADDER[i].name,
+      rgb,
+      isGrey: COLOUR_LADDER[i].name.startsWith("gray-"),
+      x: Math.floor((x0 + x1) / 2),
+      y: Math.floor((y0 + y1) / 2),
+    });
+  }
+  execFileSync("ffmpeg", [
+    "-y", "-v", "error",
+    "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`, "-i", "pipe:0",
+    "-frames:v", "1", outPath,
+  ], { input: raw });
+  return centers;
+}
+
+function samplePatches(frameRgb, W, centers) {
+  return centers.map((c) => {
+    const idx = (c.y * W + c.x) * 3;
+    const got = [frameRgb[idx], frameRgb[idx + 1], frameRgb[idx + 2]];
+    const dRGB = [got[0] - c.rgb[0], got[1] - c.rgb[1], got[2] - c.rgb[2]];
+    const maxAbs = Math.max(Math.abs(dRGB[0]), Math.abs(dRGB[1]), Math.abs(dRGB[2]));
+    return { name: c.name, isGrey: c.isGrey, expected: c.rgb, got, dRGB, maxAbs };
+  });
+}
+
+function maxPatchDiff(samplesA, samplesB) {
+  let max = 0;
+  for (let i = 0; i < samplesA.length; i++) {
+    for (let ch = 0; ch < 3; ch++) {
+      max = Math.max(max, Math.abs(samplesA[i].got[ch] - samplesB[i].got[ch]));
+    }
+  }
+  return max;
+}
+
+function buildFilterBatchProject(id, chartPath, chartSize, W, H, fps, entries) {
+  const clipDur = 0.2;
+  const totalDur = Number((entries.length * clipDur).toFixed(4));
+  return {
+    id,
+    name: id,
+    created_at: 1700000000000,
+    modified_at: 1700000000000,
+    aspect_ratio: "16:9",
+    canvas_width: W,
+    canvas_height: H,
+    frame_rate: fps,
+    duration: totalDur,
+    timeline_schema_version: 1,
+    audio_model_version: 1,
+    caption_model_version: 2,
+    caption_tracks: [],
+    transcripts: {},
+    transitions: [],
+    gaps: [],
+    markers: [],
+    main_video_track_id: "track-v1",
+    media_assets: [{
+      id: "a-chart",
+      name: path.basename(chartPath),
+      path: chartPath,
+      type: "image",
+      size: chartSize,
+      duration: totalDur,
+      width: W,
+      height: H,
+    }],
+    tracks: [{ id: "track-v1", type: "video", name: "V1", muted: false, locked: false, visible: true, height: 80 }],
+    clips: entries.map((e, idx) => ({
+      id: `clip-${idx}`,
+      kind: "image",
+      trackId: "track-v1",
+      mediaId: "a-chart",
+      name: e.filterId ?? "baseline",
+      startTime: Number((idx * clipDur).toFixed(4)),
+      duration: clipDur,
+      trimIn: 0,
+      trimOut: clipDur,
+      ...(e.filterId ? { filter: { id: e.filterId, name: e.filterId, intensity: e.intensity } } : {}),
+    })),
+    text_effects: [],
+    text_templates: [],
+  };
+}
+
+async function runLocalFiltersConformance(binaryPath, repoRoot, workDir, outDir) {
+  const W = 1920, H = 1080, fps = 30, framesPerClip = 6;
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  const chartPath = path.join(workDir, "colour-ladder-14patch.png");
+  const centers = makeColourLadderChartPng(chartPath, W, H);
+  const chartSize = fs.statSync(chartPath).size;
+
+  const conditions = [
+    { key: "baseline", entries: [{ filterId: null, intensity: 0 }] },
+    { key: "neutral", entries: LOCAL_FILTER_IDS.map((id) => ({ filterId: id, intensity: 0.0 })) },
+    { key: "clampLow", entries: LOCAL_FILTER_IDS.map((id) => ({ filterId: id, intensity: -1.0 })) },
+    { key: "active", entries: LOCAL_FILTER_IDS.map((id) => ({ filterId: id, intensity: 1.0 })) },
+    { key: "clampHigh", entries: LOCAL_FILTER_IDS.map((id) => ({ filterId: id, intensity: 2.0 })) },
+  ];
+
+  const sampled = {};
+  for (const cond of conditions) {
+    const projPath = path.join(workDir, `filters-${cond.key}.json`);
+    const outMp4 = path.join(workDir, `filters-${cond.key}.mp4`);
+    fs.writeFileSync(
+      projPath,
+      JSON.stringify(buildFilterBatchProject(`filters-${cond.key}`, chartPath, chartSize, W, H, fps, cond.entries)),
+    );
+    const exp = await runExport(binaryPath, repoRoot, projPath, outMp4, W, H, fps);
+    if (!exp.exists || !exp.body?.ok) {
+      throw new Error(`Filter conformance export failed for ${cond.key}: ${JSON.stringify(exp)}`);
+    }
+    sampled[cond.key] = cond.entries.map((_e, idx) => {
+      const fIdx = Math.min(Math.max(0, (exp.body.totalFrames ?? 1) - 1), idx * framesPerClip + 3);
+      const rgb = decodeBt709Rgb(outMp4, fIdx);
+      return samplePatches(rgb, W, centers);
+    });
+    console.log(`FILTER_BATCH_${cond.key}: totalFrames=${exp.body.totalFrames} totalTimeMs=${exp.body.totalTimeMs}`);
+  }
+
+  const baseSamples = sampled.baseline[0];
+  const results = [];
+  for (let i = 0; i < LOCAL_FILTER_IDS.length; i++) {
+    const id = LOCAL_FILTER_IDS[i];
+    const sNeutral = sampled.neutral[i];
+    const sLow = sampled.clampLow[i];
+    const sActive = sampled.active[i];
+    const sHigh = sampled.clampHigh[i];
+
+    const greyMaxDelta = Math.max(...sNeutral.filter((p) => p.isGrey).map((p) => p.maxAbs));
+    const satMaxDelta = Math.max(...sNeutral.filter((p) => !p.isGrey).map((p) => p.maxAbs));
+    const colourLadderPassed = greyMaxDelta <= 1 && satMaxDelta <= 4;
+
+    const neutralVsBaselineMax = maxPatchDiff(sNeutral, baseSamples);
+    const clampLowVsNeutralMax = maxPatchDiff(sLow, sNeutral);
+    const clampHighVsOneMax = maxPatchDiff(sHigh, sActive);
+    const activeVsBaselineMax = maxPatchDiff(sActive, baseSamples);
+
+    const passed =
+      colourLadderPassed &&
+      neutralVsBaselineMax <= 1 &&
+      clampLowVsNeutralMax <= 1 &&
+      clampHighVsOneMax <= 1 &&
+      activeVsBaselineMax > 0;
+
+    const row = {
+      id,
+      greyMaxDelta,
+      satMaxDelta,
+      colourLadderPassed,
+      neutralVsBaselineMax,
+      clampLowVsNeutralMax,
+      clampHighVsOneMax,
+      activeVsBaselineMax,
+      passed,
+      patchesNeutral: sNeutral,
+    };
+    results.push(row);
+    console.log(`FILTER_${id}:`, JSON.stringify({
+      greyMaxDelta,
+      satMaxDelta,
+      colourLadderPassed,
+      neutralVsBaselineMax,
+      clampLowVsNeutralMax,
+      clampHighVsOneMax,
+      activeVsBaselineMax,
+      passed,
+    }));
+  }
+
+  const report = {
+    schemaVersion: 1,
+    path: "real-wgpu-export (/debug/run_export) + BT.709 accurate_rnd+full_chroma_int decode",
+    validatedAt: new Date().toISOString().slice(0, 10),
+    resolution: `${W}x${H}@${fps}fps`,
+    tolerances: { greyMaxAbs: 1, saturatedMaxAbs: 4, neutralVsBaselineMax: 1, clampMax: 1 },
+    previewVsExport: {
+      note: "Preview and export share buildNativeFrameRequest + MultiTrackCompositor (multi_track_blend.wgsl); dedicated GPU readback parity verified separately when run.",
+    },
+    baselinePatches: baseSamples,
+    filters: results,
+    passedCount: results.filter((r) => r.passed).length,
+    totalCount: results.length,
+  };
+  const reportJson = JSON.stringify(report, null, 2) + "\n";
+  const reportSha = createHash("sha256").update(reportJson).digest("hex");
+  const reportPath = path.join(outDir, "local-filters-conformance-v1.json");
+  fs.writeFileSync(reportPath, reportJson);
+  console.log("LOCAL_FILTERS_REPORT:", reportPath);
+  console.log("LOCAL_FILTERS_SHA256:", reportSha);
+  console.log("LOCAL_FILTERS_PASSED:", `${report.passedCount}/${report.totalCount}`);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const repoRoot = process.cwd();
   const binaryPath = path.resolve(args.binary ?? "src-tauri/target/release/clypra");
+  if (args.filtersLocal) {
+    const workDir = path.resolve(args["work-dir"] ?? path.join(os.tmpdir(), "clypra-conformance-filters"));
+    const outDir = path.resolve(args["out-dir"] ?? "src/lib/catalog/v2/cards");
+    await runLocalFiltersConformance(binaryPath, repoRoot, workDir, outDir);
+    return;
+  }
   if (args.colourLadder) {
     const workDir = path.resolve(args["work-dir"] ?? path.join(os.tmpdir(), "clypra-conformance-colour"));
     await runColourLadder(binaryPath, repoRoot, workDir);

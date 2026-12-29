@@ -155,7 +155,13 @@ pub async fn start_video_export(
         // explicitly with Rec.709 limited-range matrix to match `-colorspace bt709 -color_range tv`
         // tags (FFmpeg swscale defaults to BT.601 otherwise, shifting greens on saturated colours).
         cmd.arg("-map").arg("0:v");
-        if let Some(vf) = export_video_scale_filter(&config.codec) {
+        if config.codec == "gif" {
+            if let Some(vf) =
+                select_gif_video_filter(config.width, config.height, config.total_frames as u64)
+            {
+                cmd.arg("-vf").arg(vf);
+            }
+        } else if let Some(vf) = export_video_scale_filter(&config.codec) {
             cmd.arg("-vf").arg(vf);
         }
     }

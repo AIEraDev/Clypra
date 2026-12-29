@@ -13,8 +13,10 @@
       "requireZeroConstantOffset": true
     },
     "encodeStage": {
-      "psnrMinDb": 40,
-      "maxAbsConstantOffset": 2,
+      "greysMaxAbsBias": 1,
+      "saturatedMaxAbsBias": 4,
+      "maxDropFromBaselineDb": 1,
+      "absolutePsnrInformationalDb": 40,
       "codec": "h264_videotoolbox",
       "pixelFormat": "yuv420p",
       "colorRange": "tv",

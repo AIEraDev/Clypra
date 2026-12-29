@@ -7,6 +7,10 @@ import {
   normalizeCatalogArray,
 } from "../catalogAvailability";
 import { verifyExportDependencies } from "@/lib/export/exportPreflight";
+import {
+  LOCAL_FILTER_PRESETS,
+  deriveLocalFilterStatus,
+} from "../localCatalogSlice";
 import { FiltersApi } from "@/features/filters/api/filtersApi";
 import { TransitionsApi } from "@/features/transitions/api/transitionsApi";
 import { VideoEffectsApi } from "@/features/video-effects/api/videoEffectsApi";
@@ -48,13 +52,36 @@ describe("catalogAvailability (Phase A)", () => {
       expect(isCatalogItemVisibleInEditor({ id: "e", status: "local-validated" })).toBe(false);
       expect(isCatalogItemVisibleInEditor({ id: "f", status: "draft" })).toBe(false);
       expect(isCatalogItemVisibleInEditor({ id: "g" })).toBe(false);
-      // All 15 local built-in filter presets stay visible even in release builds.
+      // All 15 local built-in filter presets stay visible in release builds
+      // ONLY because their committed real-WGPU conformance card passes.
+      const vividPreset = LOCAL_FILTER_PRESETS.find((p) => p.id === "filter-vivid")!;
+      expect(vividPreset.status).toBe("local-validated");
+      expect(vividPreset.validated).toBe(true);
+      expect(
+        isCatalogItemVisibleInEditor(vividPreset, { isDev: false, allowUnvalidated: false }),
+      ).toBe(true);
+      // A local filter preset missing from or failing the card falls back to draft and is hidden in release.
+      const missingCard = deriveLocalFilterStatus("filter-vivid", new Map());
+      expect(missingCard).toEqual({ status: "draft", validated: false, published: false });
       expect(
         isCatalogItemVisibleInEditor(
-          { id: "filter-vivid", status: "local-validated" },
+          { id: "filter-vivid", ...missingCard },
           { isDev: false, allowUnvalidated: false },
         ),
+      ).toBe(false);
+      expect(
+        isCatalogItemVisibleInEditor(
+          { id: "filter-vivid", ...missingCard },
+          { isDev: true, allowUnvalidated: true },
+        ),
       ).toBe(true);
+      const failingCard = deriveLocalFilterStatus(
+        "filter-vivid",
+        new Map([["filter-vivid", { id: "filter-vivid", passed: false }]]),
+      );
+      expect(failingCard).toEqual({ status: "draft", validated: false, published: false });
+      expect(LOCAL_FILTER_PRESETS).toHaveLength(15);
+      expect(LOCAL_FILTER_PRESETS.every((p) => p.status === "local-validated" && p.validated)).toBe(true);
       // Draft v2 slice items stay hidden in release builds.
       expect(
         isCatalogItemVisibleInEditor(

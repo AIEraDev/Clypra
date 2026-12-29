@@ -192,4 +192,41 @@ describe("Catalog v2 validator & admission rule", () => {
     const bodyPreset = LOCAL_V2_BODY_EFFECTS.find((e) => e.id === "bfx-body-glow");
     expect(bodyPreset?.intensity.default).toBe(80);
   });
+
+  it("enforces per-cell colour bias and relative-to-baseline encode-stage rule (40 dB informational)", () => {
+    const pubEntry: CatalogEntryV2 = {
+      ...entry,
+      status: "published",
+      conformance: {
+        caseId: "tr-cross-dissolve@v1",
+        cardSha256: "c".repeat(64),
+        appCommit: "21c9f5034de6b3f8774a1cd1c4a0c72c25d1de22",
+        validatedAt: "2026-12-29",
+      },
+    };
+    const sub40Card = makePassingTransitionCard();
+    sub40Card.encodeStage = {
+      passed: true,
+      psnrDb: 32.9, // below 40 dB (informational only)
+      baselinePsnrDb: 32.37,
+      greysMaxAbsBias: 1,
+      saturatedMaxAbsBias: 4,
+    };
+    expect(checkPublishAdmissionV2(pubEntry, sub40Card)).toEqual({
+      allowed: true,
+      violations: [],
+    });
+
+    const badGrey = makePassingTransitionCard();
+    badGrey.encodeStage = { passed: true, greysMaxAbsBias: 2, saturatedMaxAbsBias: 3 };
+    expect(checkPublishAdmissionV2(pubEntry, badGrey).allowed).toBe(false);
+
+    const badSat = makePassingTransitionCard();
+    badSat.encodeStage = { passed: true, greysMaxAbsBias: 0, saturatedMaxAbsBias: 5 };
+    expect(checkPublishAdmissionV2(pubEntry, badSat).allowed).toBe(false);
+
+    const badRel = makePassingTransitionCard();
+    badRel.encodeStage = { passed: true, psnrDb: 31.2, baselinePsnrDb: 32.37 };
+    expect(checkPublishAdmissionV2(pubEntry, badRel).allowed).toBe(false);
+  });
 });

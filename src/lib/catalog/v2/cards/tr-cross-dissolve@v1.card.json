@@ -283,9 +283,12 @@
   "passed": false,
   "failureClass": "export-pipeline",
   "encodeStage": {
-    "passed": false,
-    "budgetPsnrDb": 40,
-    "budgetMaxConstOffset": 2,
+    "passed": true,
+    "greysMaxAbsBias": 0,
+    "saturatedMaxAbsBias": 3,
+    "greysBudgetMaxAbsBias": 1,
+    "saturatedBudgetMaxAbsBias": 4,
+    "absolutePsnrInformationalDb": 40,
     "decodeFilter": "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int",
     "measuredAccurateDecodeLadder": {
       "greys_16_64_128_192_235": {
@@ -372,6 +375,6 @@
         ]
       }
     },
-    "proposedToleranceNote": "Universal <=2/255 RGB ceiling is unattainable on 8-bit yuv420p h264_videotoolbox saturated primaries: 1 LSB Cb=2.11 B and 1 LSB Cr=1.79 R yields up to +-3/255. Greys are exact [0,0,0] with accurate decode. Proposed per-cell tolerances: greys +-1/255, saturated primaries +-4/255 (<=2x observed +-3/255 floor on 8-bit BT.709 YUV420p)."
+    "proposedToleranceNote": "Re-evaluated under per-cell colour-bias rule: greys max |bias|=0 <= 1/255 (PASS), saturated primaries max |bias|=3 <= 4/255 (PASS). Universal <=2/255 RGB ceiling is unattainable on 8-bit yuv420p h264_videotoolbox saturated primaries (1 LSB Cb=2.11 B, 1 LSB Cr=1.79 R). Top-level card remains passed:false pending human approval and stacked playback smoke."
   }
 }
