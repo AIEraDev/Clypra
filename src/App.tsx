@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/Tooltip";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
 import { CommandPaletteModal } from "@/components/ui/modals/CommandPaletteModal";
+import type { IncomingTransferConsentRequest } from "@/components/ui/TransferPanel";
 import type { Project, AspectRatio } from "@/types";
 import type { FrameRate } from "@/store/settingsTypes";
 import { validateAndMigrateProjectPayload } from "@/types/serialization";
@@ -66,6 +67,8 @@ const App = () => {
     useProjectStore();
   const [isLoading, setIsLoading] = useState(true);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [pendingTransferConsent, setPendingTransferConsent] =
+    useState<IncomingTransferConsentRequest | null>(null);
   const {
     showSettingsModal,
     toggleSettingsModal,
@@ -89,6 +92,38 @@ const App = () => {
   const runAutomatedBenchRef = useRef<
     ((config: BenchRunConfig) => Promise<void>) | null
   >(null);
+  // Always listen for incoming LocalSend v2 mobile transfers so Desktop pops
+  // the Accept/Decline sheet even when TransferPanel is currently closed.
+  useEffect(() => {
+    if (!platform.isTauri()) return;
+    let active = true;
+    let unlistenFn: (() => void) | null = null;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<IncomingTransferConsentRequest>(
+          "clypra://transfer-incoming",
+          (e) => {
+            if (!active || !e.payload?.sessionId) return;
+            setPendingTransferConsent({
+              sessionId: e.payload.sessionId,
+              senderAlias: e.payload.senderAlias,
+              files: e.payload.files || [],
+            });
+            setTransferModal(true);
+          },
+        ),
+      )
+      .then((unsub) => {
+        if (!active) unsub();
+        else unlistenFn = unsub;
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      unlistenFn?.();
+    };
+  }, [setTransferModal]);
+
   const hasRunAutomatedBenchRef = useRef(false);
 
   useEffect(() => {
@@ -1430,6 +1465,8 @@ const App = () => {
       <AccountModal isOpen={showAccountModal} onClose={toggleAccountModal} />
       <TransferPanel
         isOpen={showTransferModal}
+        pendingConsentRequest={pendingTransferConsent}
+        onPendingConsentConsumed={() => setPendingTransferConsent(null)}
         onClose={() => setTransferModal(false)}
         onImportFiles={async (paths) => {
           if (!useProjectStore.getState().project) {

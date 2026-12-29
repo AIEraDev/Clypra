@@ -222,12 +222,21 @@ function QRCodeSVG({
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
+export interface IncomingTransferConsentRequest {
+  sessionId: string;
+  senderAlias: string;
+  files: { id: string; name: string; size: number }[];
+}
+
 interface TransferPanelProps {
   isOpen: boolean;
   onClose: () => void;
   onImportFiles: (filePaths: string[]) => void;
   /** Optional initial active tab */
   initialTab?: "send" | "receive" | "guide";
+  /** Pending incoming consent captured globally before TransferPanel mounted */
+  pendingConsentRequest?: IncomingTransferConsentRequest | null;
+  onPendingConsentConsumed?: () => void;
 }
 
 // ── Main Component ────────────────────────────────────────────────────────────
@@ -237,6 +246,8 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
   onClose,
   onImportFiles,
   initialTab = "send",
+  pendingConsentRequest = null,
+  onPendingConsentConsumed,
 }) => {
   const transferSaveDirectory = useSettingsStore(
     (s) => s.transferSaveDirectory,
@@ -438,6 +449,14 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       void syncThemeToTransferService();
     }
   }, [uiTheme, fontFamily, isOpen]);
+
+  // ── Consume globally captured incoming transfer consent ─────────────────────
+  useEffect(() => {
+    if (!isOpen || !pendingConsentRequest) return;
+    setConsentRequest(pendingConsentRequest);
+    setActiveTab("receive");
+    onPendingConsentConsumed?.();
+  }, [isOpen, pendingConsentRequest, onPendingConsentConsumed]);
 
   // ── Event listeners ─────────────────────────────────────────────────────────
 
