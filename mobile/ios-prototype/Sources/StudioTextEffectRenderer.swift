@@ -9,7 +9,7 @@ import CryptoKit
 /// neon multi-glow, shadows, bristles, drips, and skew — into trimmed transparent PNGs
 /// cached in both RAM and disk.
 @MainActor
-final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
+final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static let shared = StudioTextEffectRenderer()
 
     private let ramCache = NSCache<NSString, UIImage>()
@@ -271,10 +271,22 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
+        wv.navigationDelegate = self
         if let url = Bundle.main.url(forResource: "engine-host", withExtension: "html", subdirectory: "text-effect-engine") {
             wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
         webView = wv
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // Recover cleanly from WebKit content-process termination under iOS memory pressure.
+        isReady = false
+        self.webView = nil
+        pendingQueue.removeAll()
+        pendingMeta.removeAll()
+        let callbacks = inFlight.values.flatMap { $0 }
+        inFlight.removeAll()
+        for cb in callbacks { cb(nil) }
     }
 
     private func jsQuote(_ s: String) -> String {

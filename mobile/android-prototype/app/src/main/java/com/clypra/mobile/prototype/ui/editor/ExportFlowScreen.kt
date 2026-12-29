@@ -289,6 +289,8 @@ fun ExportFlowScreen(store: PrototypeStore) {
                 context = context,
                 project = proj,
                 config = store.exportConfig,
+                isOnline = store.scenario.isOnline,
+                unavailableEffects = store.catalogRepo.unavailableAppliedItems(proj),
                 onProgress = { p, lbl ->
                     store.exportProgress = p
                     store.exportStageLabel = lbl

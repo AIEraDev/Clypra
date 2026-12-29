@@ -1338,6 +1338,8 @@ struct ExportFlowView: View {
             VideoExportEngine.shared.exportProject(
                 proj,
                 config: store.exportConfig,
+                isOnline: store.scenario.isOnline,
+                unavailableEffects: store.catalogRepo.unavailableAppliedItems(for: proj),
                 onProgress: { prog, label in
                     store.exportProgress = Double(prog)
                     store.exportStageLabel = label

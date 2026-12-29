@@ -172,6 +172,8 @@ final class VideoExportEngine: ObservableObject {
     func exportProject(
         _ project: Project,
         config: ExportConfig,
+        isOnline: Bool = true,
+        unavailableEffects: [String] = [],
         onProgress: @escaping @MainActor (Float, String) -> Void,
         onComplete: @escaping @MainActor (URL, Int64) -> Void,
         onFailure: @escaping @MainActor (String) -> Void,
@@ -192,8 +194,13 @@ final class VideoExportEngine: ObservableObject {
             }
         }
 
-        let devSnapshot = Self.inspectDevice(isOnline: true)
-        let preflight = ExportPreflight.evaluate(project: project, config: config, device: devSnapshot)
+        let devSnapshot = Self.inspectDevice(isOnline: isOnline)
+        let preflight = ExportPreflight.evaluate(
+            project: project,
+            config: config,
+            device: devSnapshot,
+            unavailableEffects: unavailableEffects
+        )
         if let firstBlocker = preflight.blockers.first {
             fail(firstBlocker.code, firstBlocker.detail)
             return

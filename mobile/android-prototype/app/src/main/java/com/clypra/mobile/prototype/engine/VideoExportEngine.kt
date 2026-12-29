@@ -235,7 +235,9 @@ object VideoExportEngine {
         onProgress: (Float, String) -> Unit,
         onComplete: (File, Long) -> Unit,
         onFailure: (String) -> Unit,
-        onFailureWithCode: ((ExportErrorCode, String) -> Unit)? = null
+        onFailureWithCode: ((ExportErrorCode, String) -> Unit)? = null,
+        isOnline: Boolean = true,
+        unavailableEffects: List<String> = emptyList()
     ) {
         val appCtx = context.applicationContext
         cancelFlag.set(false)
@@ -249,8 +251,13 @@ object VideoExportEngine {
             }
         }
 
-        val devSnapshot = inspectDevice(appCtx, isOnline = true)
-        val preflight = ExportPreflight.evaluate(project, config, devSnapshot)
+        val devSnapshot = inspectDevice(appCtx, isOnline = isOnline)
+        val preflight = ExportPreflight.evaluate(
+            project = project,
+            config = config,
+            device = devSnapshot,
+            unavailableEffects = unavailableEffects
+        )
         val firstBlocker = preflight.blockers.firstOrNull()
         if (firstBlocker != null) {
             reportFail(firstBlocker.code, firstBlocker.detail)

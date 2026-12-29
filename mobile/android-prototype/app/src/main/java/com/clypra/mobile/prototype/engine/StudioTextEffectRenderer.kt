@@ -317,6 +317,28 @@ object StudioTextEffectRenderer {
             settings.allowFileAccess = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             addJavascriptInterface(JsBridge(), "ClypraHost")
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    // Recover cleanly from OS renderer kill under video memory pressure.
+                    mainHandler.post {
+                        isReady = false
+                        val stale = webView
+                        webView = null
+                        runCatching { stale?.destroy() }
+                        synchronized(pendingQueue) { pendingQueue.clear() }
+                        pendingCallbacks.clear()
+                        val keys = inFlight.keys.toList()
+                        for (k in keys) {
+                            val cbs = inFlight.remove(k) ?: continue
+                            synchronized(cbs) { cbs.forEach { it(null) } }
+                        }
+                    }
+                    return true
+                }
+            }
             layout(0, 0, 1280, 720)
             loadUrl("file:///android_asset/text-effect-engine/engine-host.html")
         }
