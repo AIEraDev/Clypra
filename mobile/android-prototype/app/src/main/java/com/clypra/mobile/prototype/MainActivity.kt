@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Choreographer
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -106,6 +107,14 @@ class MainActivity : ComponentActivity() {
                     s.engineSession.initializeAsync()
                     com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
                 }
+            }
+            LaunchedEffect(store.darkTheme) {
+                val style = if (store.darkTheme) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             LaunchedEffect(Unit) {
                 if (coldShareIntent != null) {
