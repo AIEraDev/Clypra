@@ -681,6 +681,13 @@ struct MobileUnitTests {
         expect(ProjectPersistence.resolvePortablePath("documents://../../etc/passwd") == "", "documents:// rejects parent path traversal")
         try? FileManager.default.removeItem(at: tmpPersistDir)
 
+        // Regression: StorageMetrics fractions never exceed 1.0 and tiny non-zero bytes show "< 1 KB".
+        let mOverflow = computeRealStorageMetrics(draftsAndMediaBytes: 99_000_000, cacheBytes: 100_000, proxyBytes: 100_000, exportsBytes: 100_000)
+        expect(mOverflow.draftFraction + mOverflow.cacheFraction + mOverflow.proxyFraction + mOverflow.exportsFraction <= 1.0001, "storage bar fractions normalized <= 1.0")
+        expect(formatStorageSize(500) == "< 1 KB", "sub-1KB non-zero size formats as < 1 KB")
+        let scrubbed = DiagnosticsExporter.scrub("open \"/Users/Jane Doe/clip.mp4\" api_key=sk_123456 password=secretpw")
+        expect(!scrubbed.contains("Jane Doe") && !scrubbed.contains("sk_123456") && !scrubbed.contains("secretpw"), "DiagnosticsExporter scrubs quoted paths and secrets")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

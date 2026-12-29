@@ -28,9 +28,15 @@ func computeRealStorageMetrics(
     let sum = draftMb + cacheMb + proxyMb + exportsMb
     let denom = max(sum, 0.001)
 
-    func frac(_ mb: Double) -> Double {
+    func rawFrac(_ mb: Double) -> Double {
         mb > 0.001 ? min(max(mb / denom, 0.03), 1.0) : 0
     }
+    let rfDraft = rawFrac(draftMb)
+    let rfCache = rawFrac(cacheMb)
+    let rfProxy = rawFrac(proxyMb)
+    let rfExports = rawFrac(exportsMb)
+    let fracSum = rfDraft + rfCache + rfProxy + rfExports
+    let norm = fracSum > 1.0 ? fracSum : 1.0
 
     return StorageMetrics(
         draftMb: draftMb,
@@ -38,10 +44,10 @@ func computeRealStorageMetrics(
         proxyMb: proxyMb,
         exportsMb: exportsMb,
         totalMb: sum,
-        draftFraction: frac(draftMb),
-        cacheFraction: frac(cacheMb),
-        proxyFraction: frac(proxyMb),
-        exportsFraction: frac(exportsMb)
+        draftFraction: rfDraft / norm,
+        cacheFraction: rfCache / norm,
+        proxyFraction: rfProxy / norm,
+        exportsFraction: rfExports / norm
     )
 }
 
@@ -53,5 +59,6 @@ func formatStorageSize(_ bytes: Int64) -> String {
     if mb >= 0.1 { return String(format: "%.1f MB", mb) }
     let kb = Double(safe) / 1024.0
     if kb >= 1.0 { return String(format: "%.0f KB", kb) }
+    if safe > 0 { return "< 1 KB" }
     return "0 KB"
 }

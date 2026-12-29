@@ -239,6 +239,7 @@ struct EditorView: View {
                         guard store.activeSheet == nil,
                               !store.isExportPresented,
                               store.exportStage == .idle,
+                              !store.isRecordingVoiceOver,
                               !store.isFullscreen else {
                             return
                         }
