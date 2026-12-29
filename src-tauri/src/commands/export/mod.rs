@@ -156,7 +156,11 @@ pub async fn start_video_export(
         // tags (FFmpeg swscale defaults to BT.601 otherwise, shifting greens on saturated colours).
         cmd.arg("-map").arg("0:v");
         if config.codec == "gif" {
-            cmd.arg("-vf").arg(GIF_PALETTE_FILTER);
+            if let Some(vf) =
+                select_gif_video_filter(config.width, config.height, config.total_frames as u64)
+            {
+                cmd.arg("-vf").arg(vf);
+            }
         } else if let Some(vf) = export_video_scale_filter(&config.codec) {
             cmd.arg("-vf").arg(vf);
         }

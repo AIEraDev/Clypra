@@ -15,12 +15,65 @@ import type { EffectPreset, EffectRenderer } from "@/features/video-effects/type
 import fxPixelateEntry from "./v2/entries/fx-pixelate.json";
 import bfxBodyGlowEntry from "./v2/entries/bfx-body-glow.json";
 import trCrossDissolveEntry from "./v2/entries/tr-cross-dissolve.json";
+import localFiltersConformance from "./v2/cards/local-filters-conformance-v1.json";
+
+export type LocalFilterValidationStatus = "local-validated" | "draft";
 
 export interface LocalFilterPresetAsset extends FilterAsset {
-  status: "local-validated";
-  validated: true;
-  published: true;
+  status: LocalFilterValidationStatus;
+  validated: boolean;
+  published: boolean;
 }
+
+interface LocalFilterConformanceEntry {
+  id: string;
+  colourLadderPassed?: boolean;
+  neutralVsBaselineMax?: number;
+  clampLowVsNeutralMax?: number;
+  clampHighVsOneMax?: number;
+  activeVsBaselineMax?: number;
+  passed?: boolean;
+}
+
+const LOCAL_FILTER_CARD_MAP = new Map<string, LocalFilterConformanceEntry>(
+  (localFiltersConformance.filters as LocalFilterConformanceEntry[]).map(
+    (entry) => [entry.id, entry],
+  ),
+);
+
+/**
+ * Derive validation status from the committed real-WGPU conformance report
+ * (`src/lib/catalog/v2/cards/local-filters-conformance-v1.json`).
+ * Any preset missing from the report or failing any check becomes `"draft"`
+ * (hidden in release builds, visible only under `showUnvalidatedCatalogItems`).
+ */
+export function deriveLocalFilterStatus(
+  id: string,
+  cardMap: ReadonlyMap<string, LocalFilterConformanceEntry> = LOCAL_FILTER_CARD_MAP,
+): { status: LocalFilterValidationStatus; validated: boolean; published: boolean } {
+  const entry = cardMap.get(id);
+  const ok = Boolean(
+    entry &&
+      entry.passed === true &&
+      entry.colourLadderPassed === true &&
+      typeof entry.neutralVsBaselineMax === "number" &&
+      entry.neutralVsBaselineMax <= 1 &&
+      typeof entry.clampLowVsNeutralMax === "number" &&
+      entry.clampLowVsNeutralMax <= 1 &&
+      typeof entry.clampHighVsOneMax === "number" &&
+      entry.clampHighVsOneMax <= 1 &&
+      typeof entry.activeVsBaselineMax === "number" &&
+      entry.activeVsBaselineMax > 0,
+  );
+  return {
+    status: ok ? "local-validated" : "draft",
+    validated: ok,
+    published: ok,
+  };
+}
+
+export const LOCAL_FILTER_CONFORMANCE_REPORT_DATE =
+  localFiltersConformance.validatedAt;
 
 export const LOCAL_FILTER_CATEGORIES = [
   { id: "cinematic", name: "Cinematic" },
@@ -32,7 +85,9 @@ export const LOCAL_FILTER_CATEGORIES = [
   { id: "moody", name: "Moody" },
 ] as const;
 
-export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
+const RAW_LOCAL_FILTER_PRESETS: Array<
+  Omit<LocalFilterPresetAsset, "status" | "validated" | "published">
+> = [
   {
     id: "filter-cinematic-teal",
     name: "Cinematic Teal",
@@ -40,9 +95,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "cinematic",
     description: "Balanced contrast with a subtle teal film shift",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-bleach",
@@ -51,9 +103,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "cinematic",
     description: "High contrast with desaturated silver tones",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-crisp",
@@ -62,9 +111,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "cinematic",
     description: "Clean contrast and saturation lift",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-sepia",
@@ -73,9 +119,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "vintage",
     description: "Classic warm monochrome sepia tone",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-retro",
@@ -84,9 +127,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "vintage",
     description: "Faded vintage film warmth and lifted color",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-aged",
@@ -95,9 +135,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "vintage",
     description: "Muted aged sepia with gentle warm shift",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-bw-classic",
@@ -106,9 +143,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "bw",
     description: "Timeless grayscale rendering",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-high-contrast",
@@ -117,9 +151,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "bw",
     description: "Punchy monochrome with deeper contrast",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-soft-bw",
@@ -128,9 +159,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "bw",
     description: "Gentle low-contrast black and white",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-vivid",
@@ -139,9 +167,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "vivid",
     description: "Bold saturation and contrast boost",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-warm",
@@ -150,9 +175,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "warm",
     description: "Golden warmth with soft hue shift",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-cool",
@@ -161,9 +183,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "cool",
     description: "Crisp cool temperature shift",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-cool-blue",
@@ -172,9 +191,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "cool",
     description: "Cool blue cast with light contrast lift",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-moody",
@@ -183,9 +199,6 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "moody",
     description: "Desaturated shadows with heightened contrast",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
   {
     id: "filter-purple-haze",
@@ -194,11 +207,14 @@ export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
     category: "moody",
     description: "Stylized magenta-purple tint",
     thumbnail: "",
-    status: "local-validated",
-    validated: true,
-    published: true,
   },
 ];
+
+export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] =
+  RAW_LOCAL_FILTER_PRESETS.map((preset) => ({
+    ...preset,
+    ...deriveLocalFilterStatus(preset.id),
+  }));
 
 export function getLocalFilterPresetsForCategory(
   category: string,

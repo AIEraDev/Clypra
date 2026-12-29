@@ -202,6 +202,26 @@ mod tests {
     }
 
     #[test]
+    fn test_select_gif_video_filter_oom_guard() {
+        // 10s 720p@15fps = 150 frames -> 552,960,000 bytes (under 1 GB cap)
+        assert_eq!(
+            select_gif_video_filter(1280, 720, 150),
+            Some(GIF_PALETTE_FILTER)
+        );
+        // Exact boundary fits
+        assert_eq!(
+            select_gif_video_filter(1000, 1000, 250),
+            Some(GIF_PALETTE_FILTER)
+        );
+        // One frame over boundary falls back to streaming GIF encoder
+        assert_eq!(select_gif_video_filter(1000, 1000, 251), None);
+        // 30s 1080p@15fps = 450 frames -> 3,732,480,000 bytes (exceeds 1 GB cap)
+        assert_eq!(select_gif_video_filter(1920, 1080, 450), None);
+        // Overflow safety via saturating_mul
+        assert_eq!(select_gif_video_filter(7680, 4320, u64::MAX), None);
+    }
+
+    #[test]
     fn test_export_audio_speed_filter_chain() {
         assert_eq!(build_atempo_filter_chain(2.0), "atempo=2.0000");
         assert_eq!(build_atempo_filter_chain(4.0), "atempo=2.0,atempo=2.0000");
