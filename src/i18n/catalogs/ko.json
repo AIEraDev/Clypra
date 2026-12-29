@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "피사체 매트 준비 완료",
   "effects.body.matteFailed": "피사체 분석 실패",
   "effects.body.matteMissingVideo": "피사체를 분석하려면 비디오 클립 위에 배치하세요",
-  "effects.body.matteRetry": "다시 시도"
+  "effects.body.matteRetry": "다시 시도",
+  "commandPalette.title": "명령 팔레트",
+  "commandPalette.placeholder": "명령, 패널 또는 프로젝트 검색…",
+  "commandPalette.empty": "일치하는 명령이 없습니다",
+  "commandPalette.groupActions": "작업",
+  "commandPalette.groupProjects": "최근 프로젝트",
+  "commandPalette.openExport": "내보내기 열기",
+  "commandPalette.openSettings": "설정 열기",
+  "commandPalette.openShortcuts": "키보드 단축키",
+  "commandPalette.openTransfer": "휴대폰 전송 (LAN)",
+  "commandPalette.toggleTheme": "라이트 / 다크 테마 전환",
+  "commandPalette.undo": "실행 취소",
+  "commandPalette.redo": "다시 실행"
 }

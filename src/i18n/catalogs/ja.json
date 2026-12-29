@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "被写体マットの準備完了",
   "effects.body.matteFailed": "被写体の解析に失敗しました",
   "effects.body.matteMissingVideo": "ビデオクリップの上に配置して被写体を解析します",
-  "effects.body.matteRetry": "再試行"
+  "effects.body.matteRetry": "再試行",
+  "commandPalette.title": "コマンドパレット",
+  "commandPalette.placeholder": "コマンド、パネル、プロジェクトを検索…",
+  "commandPalette.empty": "一致するコマンドはありません",
+  "commandPalette.groupActions": "アクション",
+  "commandPalette.groupProjects": "最近のプロジェクト",
+  "commandPalette.openExport": "書き出しを開く",
+  "commandPalette.openSettings": "設定を開く",
+  "commandPalette.openShortcuts": "キーボードショートカット",
+  "commandPalette.openTransfer": "スマホ転送 (LAN)",
+  "commandPalette.toggleTheme": "ライト / ダークテーマを切替",
+  "commandPalette.undo": "元に戻す",
+  "commandPalette.redo": "やり直す"
 }

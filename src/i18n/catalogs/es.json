@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "Máscara de sujeto lista",
   "effects.body.matteFailed": "Error al analizar el sujeto",
   "effects.body.matteMissingVideo": "Coloca sobre un clip de video para analizar el sujeto",
-  "effects.body.matteRetry": "Reintentar"
+  "effects.body.matteRetry": "Reintentar",
+  "commandPalette.title": "Paleta de comandos",
+  "commandPalette.placeholder": "Buscar comandos, paneles o proyectos…",
+  "commandPalette.empty": "Sin comandos coincidentes",
+  "commandPalette.groupActions": "Acciones",
+  "commandPalette.groupProjects": "Proyectos recientes",
+  "commandPalette.openExport": "Abrir exportación",
+  "commandPalette.openSettings": "Abrir configuración",
+  "commandPalette.openShortcuts": "Atajos de teclado",
+  "commandPalette.openTransfer": "Transferencia con móvil (LAN)",
+  "commandPalette.toggleTheme": "Cambiar tema claro / oscuro",
+  "commandPalette.undo": "Deshacer",
+  "commandPalette.redo": "Rehacer"
 }

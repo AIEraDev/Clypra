@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "主体蒙版已就绪",
   "effects.body.matteFailed": "主体分析失败",
   "effects.body.matteMissingVideo": "请放置在视频片段上方以分析主体",
-  "effects.body.matteRetry": "重试"
+  "effects.body.matteRetry": "重试",
+  "commandPalette.title": "命令面板",
+  "commandPalette.placeholder": "搜索命令、面板或项目…",
+  "commandPalette.empty": "没有匹配的命令",
+  "commandPalette.groupActions": "操作",
+  "commandPalette.groupProjects": "最近的项目",
+  "commandPalette.openExport": "打开导出",
+  "commandPalette.openSettings": "打开设置",
+  "commandPalette.openShortcuts": "键盘快捷键",
+  "commandPalette.openTransfer": "手机传输 (LAN)",
+  "commandPalette.toggleTheme": "切换浅色 / 深色主题",
+  "commandPalette.undo": "撤销",
+  "commandPalette.redo": "重做"
 }

@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "Matte du sujet prêt",
   "effects.body.matteFailed": "Échec de l'analyse du sujet",
   "effects.body.matteMissingVideo": "Placez au-dessus d'un clip vidéo pour analyser le sujet",
-  "effects.body.matteRetry": "Réessayer"
+  "effects.body.matteRetry": "Réessayer",
+  "commandPalette.title": "Palette de commandes",
+  "commandPalette.placeholder": "Rechercher commandes, panneaux ou projets…",
+  "commandPalette.empty": "Aucune commande correspondante",
+  "commandPalette.groupActions": "Actions",
+  "commandPalette.groupProjects": "Projets récents",
+  "commandPalette.openExport": "Ouvrir l'exportation",
+  "commandPalette.openSettings": "Ouvrir les paramètres",
+  "commandPalette.openShortcuts": "Raccourcis clavier",
+  "commandPalette.openTransfer": "Transfert mobile (LAN)",
+  "commandPalette.toggleTheme": "Basculer le thème clair / sombre",
+  "commandPalette.undo": "Annuler",
+  "commandPalette.redo": "Rétablir"
 }

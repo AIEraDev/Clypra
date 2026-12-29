@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "主體遮罩已就緒",
   "effects.body.matteFailed": "主體分析失敗",
   "effects.body.matteMissingVideo": "請放置在影片片段上方以分析主體",
-  "effects.body.matteRetry": "重試"
+  "effects.body.matteRetry": "重試",
+  "commandPalette.title": "命令面板",
+  "commandPalette.placeholder": "搜尋命令、面板或專案…",
+  "commandPalette.empty": "沒有相符的命令",
+  "commandPalette.groupActions": "操作",
+  "commandPalette.groupProjects": "最近的專案",
+  "commandPalette.openExport": "開啟匯出",
+  "commandPalette.openSettings": "開啟設定",
+  "commandPalette.openShortcuts": "鍵盤快速鍵",
+  "commandPalette.openTransfer": "手機傳輸 (LAN)",
+  "commandPalette.toggleTheme": "切換淺色 / 深色主題",
+  "commandPalette.undo": "復原",
+  "commandPalette.redo": "重做"
 }

@@ -4,6 +4,7 @@ import { EditorScreen } from "@/components/screens/EditorScreen";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
+import { CommandPaletteModal } from "@/components/ui/modals/CommandPaletteModal";
 import type { Project, AspectRatio } from "@/types";
 import type { FrameRate } from "@/store/settingsTypes";
 import { validateAndMigrateProjectPayload } from "@/types/serialization";
@@ -64,6 +65,7 @@ const App = () => {
   const { project, createProject, loadProject, setRecentProjects } =
     useProjectStore();
   const [isLoading, setIsLoading] = useState(true);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const {
     showSettingsModal,
     toggleSettingsModal,
@@ -91,6 +93,11 @@ const App = () => {
 
   useEffect(() => {
     const handleGlobalShortcutsOverlay = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -1414,6 +1421,11 @@ const App = () => {
           setShortcutsModal(false);
           openSettingsModal("shortcuts");
         }}
+      />
+      <CommandPaletteModal
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        onOpenProject={handleOpenProject}
       />
       <AccountModal isOpen={showAccountModal} onClose={toggleAccountModal} />
       <TransferPanel

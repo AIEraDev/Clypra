@@ -1384,5 +1384,17 @@
   "effects.body.matteReady": "Маска объекта готова",
   "effects.body.matteFailed": "Ошибка анализа объекта",
   "effects.body.matteMissingVideo": "Поместите над видеоклипом для анализа объекта",
-  "effects.body.matteRetry": "Повторить"
+  "effects.body.matteRetry": "Повторить",
+  "commandPalette.title": "Палитра команд",
+  "commandPalette.placeholder": "Поиск команд, панелей или проектов…",
+  "commandPalette.empty": "Подходящие команды не найдены",
+  "commandPalette.groupActions": "Действия",
+  "commandPalette.groupProjects": "Недавние проекты",
+  "commandPalette.openExport": "Открыть экспорт",
+  "commandPalette.openSettings": "Открыть настройки",
+  "commandPalette.openShortcuts": "Горячие клавиши",
+  "commandPalette.openTransfer": "Передача с телефона (LAN)",
+  "commandPalette.toggleTheme": "Переключить светлую / тёмную тему",
+  "commandPalette.undo": "Отменить",
+  "commandPalette.redo": "Повторить"
 }

@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "Subjekt-Matte bereit",
   "effects.body.matteFailed": "Subjektanalyse fehlgeschlagen",
   "effects.body.matteMissingVideo": "Über einem Videoclip platzieren, um das Subjekt zu analysieren",
-  "effects.body.matteRetry": "Erneut versuchen"
+  "effects.body.matteRetry": "Erneut versuchen",
+  "commandPalette.title": "Befehlspalette",
+  "commandPalette.placeholder": "Befehle, Bereiche oder Projekte suchen…",
+  "commandPalette.empty": "Keine passenden Befehle",
+  "commandPalette.groupActions": "Aktionen",
+  "commandPalette.groupProjects": "Zuletzt geöffnete Projekte",
+  "commandPalette.openExport": "Export öffnen",
+  "commandPalette.openSettings": "Einstellungen öffnen",
+  "commandPalette.openShortcuts": "Tastaturkürzel",
+  "commandPalette.openTransfer": "Telefonübertragung (LAN)",
+  "commandPalette.toggleTheme": "Helles / dunkles Design umschalten",
+  "commandPalette.undo": "Rückgängig",
+  "commandPalette.redo": "Wiederholen"
 }

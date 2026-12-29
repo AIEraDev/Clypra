@@ -1380,5 +1380,17 @@
   "effects.body.matteReady": "Subject matte ready",
   "effects.body.matteFailed": "Subject analysis failed",
   "effects.body.matteMissingVideo": "Place above a video clip to analyze subject",
-  "effects.body.matteRetry": "Retry"
+  "effects.body.matteRetry": "Retry",
+  "commandPalette.title": "Command Palette",
+  "commandPalette.placeholder": "Search commands, panels, or projects…",
+  "commandPalette.empty": "No matching commands",
+  "commandPalette.groupActions": "Actions",
+  "commandPalette.groupProjects": "Recent Projects",
+  "commandPalette.openExport": "Open Export",
+  "commandPalette.openSettings": "Open Settings",
+  "commandPalette.openShortcuts": "Keyboard Shortcuts",
+  "commandPalette.openTransfer": "Phone Transfer (LAN)",
+  "commandPalette.toggleTheme": "Toggle Light / Dark Theme",
+  "commandPalette.undo": "Undo",
+  "commandPalette.redo": "Redo"
 }

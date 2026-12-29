@@ -14,6 +14,8 @@ import {
 import { DownloadIcon, FilterIcon, PlusIcon } from "@/components/ui/icons";
 import type { TabProps } from "../types";
 import { useProjectStore } from "@/store/projectStore";
+import { useTimelineStore } from "@/store/timelineStore";
+import { useUIStore } from "@/store/uiStore";
 import { FiltersApi } from "@/features/filters/api/filtersApi";
 import { filterCacheManager } from "@/features/filters/cache/filterCache";
 import type { FilterAsset } from "@/features/filters/types";
@@ -65,6 +67,34 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
 
   const allowUnvalidated = useFeatureFlag("showUnvalidatedCatalogItems");
   const { favorites, toggleFavorite } = useFavoritesStore();
+  const selectedClipIds = useUIStore((s) => s.selectedClipIds);
+  const clips = useTimelineStore((s) => s.clips);
+  const mediaAssets = useProjectStore((s) => s.mediaAssets);
+
+  // Use the active/first visual clip's real thumbnail so filters preview on
+  // the user's actual footage (falls back to neutral coastal reference).
+  const activeMediaThumbnail = useMemo(() => {
+    const selectedVisual = clips.find(
+      (c) =>
+        selectedClipIds.includes(c.id) &&
+        (c.kind === "video" || c.kind === "image"),
+    );
+    const fallbackVisual = clips.find(
+      (c) => c.kind === "video" || c.kind === "image",
+    );
+    const targetClip = selectedVisual ?? fallbackVisual;
+    if (!targetClip) return "";
+    const asset = mediaAssets.find((a) => a.id === targetClip.mediaId);
+    const candidate = asset?.posterFrame || "";
+    if (
+      candidate.startsWith("data:") ||
+      candidate.startsWith("blob:") ||
+      candidate.startsWith("http")
+    ) {
+      return candidate;
+    }
+    return "";
+  }, [clips, selectedClipIds, mediaAssets]);
 
   // Initialize cache on mount
   useEffect(() => {
@@ -194,6 +224,7 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
               <FilterCard
                 key={filter.id}
                 filter={filter}
+                samplePreviewSrc={activeMediaThumbnail}
                 isFavorite={favorites.includes(filter.id)}
                 onFavorite={(e) => {
                   e.stopPropagation();
@@ -217,6 +248,7 @@ const SkeletonCard = () => (
 
 interface FilterCardProps {
   filter: FilterAsset;
+  samplePreviewSrc?: string;
   isFavorite: boolean;
   onFavorite: (e: React.MouseEvent) => void;
   onAddToTimeline: (e: React.MouseEvent) => void;
@@ -224,6 +256,7 @@ interface FilterCardProps {
 
 const FilterCard: React.FC<FilterCardProps> = ({
   filter,
+  samplePreviewSrc,
   isFavorite,
   onFavorite,
   onAddToTimeline,
@@ -242,8 +275,9 @@ const FilterCard: React.FC<FilterCardProps> = ({
     });
   }, [filter.id]);
 
-  // Use filter-specific preview, or fallback to neutral reference landscape
-  const previewSrc = filter.thumbnail || "/filter-previews/sample.jpg";
+  // Use filter-specific preview, active clip's real frame, or neutral fallback landscape
+  const previewSrc =
+    filter.thumbnail || samplePreviewSrc || "/filter-previews/sample.jpg";
 
   // Apply CSS filter approximation based on filter ID for preview
   const getCSSFilterStyle = (filterId: string): React.CSSProperties => {
