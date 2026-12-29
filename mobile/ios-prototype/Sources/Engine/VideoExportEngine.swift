@@ -336,7 +336,10 @@ final class VideoExportEngine: ObservableObject {
                     fail(.emptyTimeline, "Nothing to export — add a video, image, or text clip first.")
                     return
                 }
-                guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: 1.0, fps: fps) else {
+                let exportDir = Self.exportsDirectory()
+                guard let blackUrl = await Task.detached(priority: .userInitiated, operation: {
+                    await Self.createBlankClipIfNeeded(size: renderSize, durationSec: 1.0, fps: fps, outputDir: exportDir)
+                }).value else {
                     fail(.muxOrIntegrity, "Could not prepare canvas background for export.")
                     return
                 }
@@ -1200,8 +1203,8 @@ final class VideoExportEngine: ObservableObject {
         let image: CIImage
     }
 
-    private static func createBlankClipIfNeeded(size: CGSize, durationSec: Double, fps: Int) -> URL? {
-        let out = exportsDirectory().appendingPathComponent(".blank_\(Int(size.width))x\(Int(size.height)).mp4")
+    nonisolated private static func createBlankClipIfNeeded(size: CGSize, durationSec: Double, fps: Int, outputDir: URL) async -> URL? {
+        let out = outputDir.appendingPathComponent(".blank_\(Int(size.width))x\(Int(size.height)).mp4")
         try? FileManager.default.removeItem(at: out)
         guard let writer = try? AVAssetWriter(outputURL: out, fileType: .mp4) else { return nil }
         let settings: [String: Any] = [
@@ -1220,7 +1223,7 @@ final class VideoExportEngine: ObservableObject {
         )
         guard writer.canAdd(input) else { return nil }
         writer.add(input)
-        writer.startWriting()
+        guard writer.startWriting() else { return nil }
         writer.startSession(atSourceTime: .zero)
         let frameDur = CMTime(value: 1, timescale: CMTimeScale(max(15, fps)))
         var px: CVPixelBuffer?
@@ -1229,15 +1232,17 @@ final class VideoExportEngine: ObservableObject {
             let totalFrames = max(2, Int((durationSec * Double(fps)).rounded()))
             var t: CMTime = .zero
             for _ in 0..<totalFrames {
-                while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+                while !input.isReadyForMoreMediaData {
+                    if writer.status != .writing { return nil }
+                    try? await Task.sleep(nanoseconds: 2_000_000)
+                }
+                if writer.status != .writing { return nil }
                 adaptor.append(px, withPresentationTime: t)
                 t = CMTimeAdd(t, frameDur)
             }
         }
         input.markAsFinished()
-        let sem = DispatchSemaphore(value: 0)
-        writer.finishWriting { sem.signal() }
-        sem.wait()
+        await writer.finishWriting()
         return writer.status == .completed ? out : nil
     }
 }

@@ -544,6 +544,7 @@ object VideoExportEngine {
             // directly into the H.264 encoder surface with exact presentationTimeNs!
             val overlayBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val overlayCanvas = Canvas(overlayBmp)
+            try {
 
             val frameStepUs = (1_000_000.0 / fps).toLong()
             val videoTex = VideoDecoderSurface()
@@ -561,7 +562,13 @@ object VideoExportEngine {
                         idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             if (vTrackIdx < 0) {
                                 vTrackIdx = muxer.addTrack(vEncoder.outputFormat)
+                                val wasStarted = muxerStarted
                                 maybeStartMuxer()
+                                if (!wasStarted && muxerStarted) {
+                                    // Must flush queued samples before writing newer frames in the same drain loop.
+                                    pendingVideoSamples?.forEach { (b, ci) -> muxer.writeSampleData(vTrackIdx, b, ci) }
+                                    pendingVideoSamples?.clear()
+                                }
                             }
                         }
                         idx >= 0 -> {
@@ -607,7 +614,18 @@ object VideoExportEngine {
                             if (!audioFormatReported) {
                                 audioFormatReported = true
                                 if (aTrackIdx < 0) aTrackIdx = muxer.addTrack(enc.outputFormat)
+                                val wasStarted = muxerStarted
                                 maybeStartMuxer()
+                                if (!wasStarted && muxerStarted) {
+                                    pendingVideoSamples?.forEach { (vb, vci) ->
+                                        if (vTrackIdx >= 0) muxer.writeSampleData(vTrackIdx, vb, vci)
+                                    }
+                                    pendingVideoSamples?.clear()
+                                    pendingAudioChunks.forEach { (ab, aci) ->
+                                        if (aTrackIdx >= 0) muxer.writeSampleData(aTrackIdx, ab, aci)
+                                    }
+                                    pendingAudioChunks.clear()
+                                }
                             }
                         }
                         idx >= 0 -> {
@@ -858,6 +876,8 @@ object VideoExportEngine {
 
             if (hasAudio && !audioEosSent) {
                 pumpAudioUpTo(totalDurSec)
+            } else if (hasAudio) {
+                drainAudioEncoder(eos = true)
             }
             vEncoder.signalEndOfInputStream()
             drainVideoQueued(eos = true)
@@ -875,7 +895,6 @@ object VideoExportEngine {
                 "{\"muxerStarted\":$muxerStarted,\"vTrackIdx\":$vTrackIdx,\"aTrackIdx\":$aTrackIdx,\"renderedFrames\":$renderedFrames,\"hasAudio\":$hasAudio}"
             )
 
-            overlayBmp.recycle()
             if (!muxerStarted) {
                 return "Encoder did not emit track format (v=$vTrackIdx, a=$aTrackIdx, frames=$renderedFrames, hasAudio=$hasAudio)."
             }
@@ -883,6 +902,9 @@ object VideoExportEngine {
                 return "Decoder rendered 0 frames from source video."
             }
             return null
+            } finally {
+                if (!overlayBmp.isRecycled) overlayBmp.recycle()
+            }
         } finally {
             runCatching { overlayRenderer?.release() }
             runCatching { eglSurface?.release() }
