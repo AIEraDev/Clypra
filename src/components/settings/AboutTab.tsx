@@ -97,9 +97,13 @@ export const AboutTab: React.FC = () => {
       projectCount: recentCount,
     });
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(report);
-      setDiagnosticsCopied(true);
-      setTimeout(() => setDiagnosticsCopied(false), 2500);
+      try {
+        await navigator.clipboard.writeText(report);
+        setDiagnosticsCopied(true);
+        setTimeout(() => setDiagnosticsCopied(false), 2500);
+      } catch (err) {
+        console.warn("[AboutTab] Failed to copy diagnostics report:", err);
+      }
     }
   };
 
