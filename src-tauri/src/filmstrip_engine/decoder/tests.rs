@@ -1664,6 +1664,40 @@ mod still_image_tests {
         }
 
         #[test]
+        fn test_decoder_same_instance_idempotency() {
+            let fixture = fixture_path();
+            let mut decoder = VideoDecoder::open(fixture.to_str().unwrap()).unwrap();
+
+            // Same timestamp x3 on the same decoder instance
+            let f0_a = decoder.decode_video_frame_scaled(0.0, 640, 360).expect("t=0.0 #1");
+            let f0_b = decoder.decode_video_frame_scaled(0.0, 640, 360).expect("t=0.0 #2");
+            let f0_c = decoder.decode_video_frame_scaled(0.0, 640, 360).expect("t=0.0 #3");
+            assert_eq!(f0_a.data, f0_b.data, "decode(0.0) #2 differed from #1 on same instance");
+            assert_eq!(f0_a.data, f0_c.data, "decode(0.0) #3 differed from #1 on same instance");
+
+            // Non-zero timestamp x3 on the same decoder instance
+            let f5_a = decoder.decode_video_frame_scaled(0.5, 640, 360).expect("t=0.5 #1");
+            let f5_b = decoder.decode_video_frame_scaled(0.5, 640, 360).expect("t=0.5 #2");
+            let f5_c = decoder.decode_video_frame_scaled(0.5, 640, 360).expect("t=0.5 #3");
+            assert_eq!(f5_a.data, f5_b.data, "decode(0.5) #2 differed from #1 on same instance");
+            assert_eq!(f5_a.data, f5_c.data, "decode(0.5) #3 differed from #1 on same instance");
+
+            // t, t + delta, t again on the same decoder instance
+            let t1_a = decoder.decode_video_frame_scaled(0.2, 640, 360).expect("t=0.2 #1");
+            let _t2 = decoder.decode_video_frame_scaled(0.7, 640, 360).expect("t=0.7");
+            let t1_b = decoder.decode_video_frame_scaled(0.2, 640, 360).expect("t=0.2 #2");
+            assert_eq!(t1_a.data, t1_b.data, "decode(0.2) after 0.7 differed from first decode(0.2)");
+
+            // Same sequence via legacy decode_frame wrapper
+            let l0_a = decoder.decode_frame(0.0, 640, 360).expect("legacy t=0.0 #1");
+            let l0_b = decoder.decode_frame(0.0, 640, 360).expect("legacy t=0.0 #2");
+            let l0_c = decoder.decode_frame(0.0, 640, 360).expect("legacy t=0.0 #3");
+            assert_eq!(l0_a, l0_b, "legacy decode_frame(0.0) #2 differed from #1");
+            assert_eq!(l0_a, l0_c, "legacy decode_frame(0.0) #3 differed from #1");
+            assert_eq!(l0_a, f0_a.data, "legacy decode_frame(0.0) differed from canonical");
+        }
+
+        #[test]
         fn test_9_memory_ownership_and_safe_lifetimes() {
             let fixture = fixture_path();
             let frame = {

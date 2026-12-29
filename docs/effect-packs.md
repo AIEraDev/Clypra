@@ -9,7 +9,7 @@
 
 1. **WGSL Branching (`src-tauri/src/shaders/multi_track_blend.wgsl`)**:
    - All per-layer video effects live inside a single monolithic fragment shader (`multi_track_blend.wgsl`), gated by uniform thresholds on `layer.color_grade` (e.g. `pixelate_size > 0.0`, `glitch_params.x > 0.0 && glitch_params.z > 0.0`, `vignette > 0.0`, `grain_intensity > 0.0`).
-   - Adding a new primitive requires editing `multi_track_blend.wgsl`, `ColorGradeUniforms` ([multi_track_composer.rs](file:///Users/AIEraDev/Documents/clypra-family/clypra/src-tauri/src/wgpu_compositor/multi_track_composer.rs#L114)), `nativeVideoPreview.ts`, `paramBounds.ts`, and `video-effect-manifest.v1.json`.
+   - Adding a new primitive requires editing `multi_track_blend.wgsl`, `ColorGradeUniforms` ([multi_track_composer.rs](../src-tauri/src/wgpu_compositor/multi_track_composer.rs#L114)), `nativeVideoPreview.ts`, `paramBounds.ts`, and `video-effect-manifest.v1.json`.
 2. **Uniform Layout (`ColorGradeUniforms`)**:
    - Currently a 16-byte-aligned `#[repr(C)]` struct with dedicated fields for each built-in effect (`pixelate_size`, `glitch_params: [f32; 4]`, `chromatic_params`, `light_leak_params`, `glow_params`, etc.).
 3. **Preview & Export Shared Compositor**:

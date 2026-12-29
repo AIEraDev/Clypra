@@ -184,8 +184,8 @@ When designing or reviewing features in Clypra, all engineering decisions must b
 Clypra bundles dedicated FFmpeg and FFprobe binaries in `src-tauri/bin/` to avoid requiring end-users to install external dependencies:
 
 - **Naming Convention**: `ffmpeg-<target-triple>[.exe]` and `ffprobe-<target-triple>[.exe]`.
-- **Verification Script**: [`scripts/verify-sidecars.mjs`](file:///Users/AIEraDev/Documents/clypra-family/clypra/scripts/verify-sidecars.mjs) validates executable status, minimum file size (>1 MB), and binary magic numbers before packaging.
-- **Assurance Script**: [`scripts/ensure-sidecars.mjs`](file:///Users/AIEraDev/Documents/clypra-family/clypra/scripts/ensure-sidecars.mjs) runs during `npm run predev` and build stages to auto-provision verified binaries.
+- **Verification Script**: [`scripts/verify-sidecars.mjs`](../../scripts/verify-sidecars.mjs) validates executable status, minimum file size (>1 MB), and binary magic numbers before packaging.
+- **Assurance Script**: [`scripts/ensure-sidecars.mjs`](../../scripts/ensure-sidecars.mjs) runs during `npm run predev` and build stages to auto-provision verified binaries.
 
 ---
 

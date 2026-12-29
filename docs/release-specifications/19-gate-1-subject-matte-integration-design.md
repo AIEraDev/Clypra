@@ -179,7 +179,7 @@ Gate 1 does not decide:
 
 ## 9. T1/T2 implementation evidence
 
-T1 is implemented in the existing manifest launcher through its `productionRoundTrip` option. For each keyed clip/model, the native candidate output is written with the shipped `ClymatteWriter`, reopened with the shipped `ClymatteReader`, and scored beside the direct native harness output. The run is recorded privately at `/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/gate1-t1-run/`; its second pass was cache-equivalent. The report labels this evidence as a `.clymatte` writer/reader round-trip, not as a full project bake. No valid `clymatte:bake-complete` event with duration was present in the inspected dev logs, so bake time per video minute remains unverified.
+T1 is implemented in the existing manifest launcher through its `productionRoundTrip` option. For each keyed clip/model, the native candidate output is written with the shipped `ClymatteWriter`, reopened with the shipped `ClymatteReader`, and scored beside the direct native harness output. The run is recorded privately at `<private-benchmarks-dir>/subject-matte/gate1-t1-run/`; its second pass was cache-equivalent. The report labels this evidence as a `.clymatte` writer/reader round-trip, not as a full project bake. No valid `clymatte:bake-complete` event with duration was present in the inspected dev logs, so bake time per video minute remains unverified.
 
 T2 is implemented in `matteArtifact.ts`, `types.rs`, `paths.rs`, `session.rs`, `bake.rs`, and their existing tests. Different checkpoint, runtime, or preprocessing identities produce different signatures; status and active registration reject mismatches; old artifacts are legacy and rebuildable.
 
@@ -314,7 +314,7 @@ and review; T6 remains outside this acceptance sequence.
 
 The required production comparison was run through the existing native
 launcher on the pinned keyed manifest at
-`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/gate1-t4-run/`.
+`<private-benchmarks-dir>/subject-matte/gate1-t4-run/`.
 The first pass had 66 cache misses; the second had 66 cache hits, and
 `cache-verification.json` reports identical measured output.
 
@@ -334,7 +334,7 @@ The first v3 pass had 66 cache misses. An independent second native request
 against the same manifest produced 66 cache hits, and
 `comparableReport(first) === comparableReport(second)` was true. The cache-hit
 report is retained at
-`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/gate1-t4-run-v3-cache-pass/report-cache-hit.json`.
+`<private-benchmarks-dir>/subject-matte/gate1-t4-run-v3-cache-pass/report-cache-hit.json`.
 
 T4 is accepted. T5 remains unaccepted pending the required repeated playback-under-bake and full-bake timing evidence. T6 remains blocked.
 
@@ -380,7 +380,7 @@ run timing, or completion-under-frequent-playback evidence. T6 remains blocked.
 
 The T6 pre-acceptance playback-only rerun was completed with all 12 attempts
 counted (MediaPipe 5 + long, MODNet@320 5 + long) and is retained at
-`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/t6-playback-matrix-modnet320-mediapipe.json`.
+`<private-benchmarks-dir>/subject-matte/t6-playback-matrix-modnet320-mediapipe.json`.
 It is invalid rather than silently usable: every attempt reported
 `transport-start-failed`, and the captured conditions were Battery, Low Power
 Mode enabled, and load above the threshold. No T5 conclusion is drawn from it.
@@ -468,7 +468,7 @@ which accounts for the decoder's YUV-to-RGBA conversion; it is intentionally
 not a pixel-hash claim.
 
 The existing production round-trip run at
-`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/gate1-t1-run/`
+`<private-benchmarks-dir>/subject-matte/gate1-t1-run/`
 wrote candidate masks with the native adapters, reopened them through the
 shipped `ClymatteReader`, and scored the decoded `.clymatte` frames against the
 pinned keyed references:
@@ -599,7 +599,7 @@ delta for the existing keyed windows:
 ### 16.3 Blind text-behind review
 
 A private three-way blind review was prepared at
-`/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/blind-ab-3way/`.
+`<private-benchmarks-dir>/subject-matte/blind-ab-3way/`.
 It contains 54 rendered text-behind comparisons over 18 pinned frames, with
 the arms MediaPipe, MODNet@320, and MODNet@512. The reviewer seed is
 `1425704724`; left/right placement is randomized and the answer key is separate

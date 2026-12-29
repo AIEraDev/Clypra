@@ -166,13 +166,13 @@ describe("versionCompatibility", () => {
     it("checks registered features and passes unknown features", () => {
       expect(
         checkFeatureCompatibility("subjectMatteModels", {
-          currentAppVersion: "1.9.3",
+          currentAppVersion: "1.9.4",
           platform: "desktop",
         }).compatible,
       ).toBe(false);
       expect(
         checkFeatureCompatibility("subjectMatteModels", {
-          currentAppVersion: "1.9.4",
+          currentAppVersion: "1.9.5",
           platform: "desktop",
         }).compatible,
       ).toBe(true);

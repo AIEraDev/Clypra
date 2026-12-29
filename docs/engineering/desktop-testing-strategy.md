@@ -22,7 +22,7 @@ Clypra employs a dual-tiered end-to-end testing strategy to balance rapid feedba
 ```
 
 ### 1.1 Invariant: Mock Boundary Discipline
-- Browser Playwright tests simulate frontend contracts through [`tests/e2e/mocks/tauriMock.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/tests/e2e/mocks/tauriMock.ts).
+- Browser Playwright tests simulate frontend contracts through [`tests/e2e/mocks/tauriMock.ts`](../../tests/e2e/mocks/tauriMock.ts).
 - Browser tests **never** represent proof that native Rust decoders, FFmpeg static builds, OS audio hardware, or native desktop menus function correctly.
 - Conversely, native desktop tests require an ahead-of-time application compilation and test the assembled package.
 
@@ -120,4 +120,4 @@ To execute native desktop tests:
 ---
 
 ## 5. Summary
-By keeping browser-based workflow tests fast and isolated via [`tauriMock.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/tests/e2e/mocks/tauriMock.ts), Clypra maintains developer velocity while reserving native desktop WebdriverIO tests for deep OS platform validation during release cycles.
+By keeping browser-based workflow tests fast and isolated via [`tauriMock.ts`](../../tests/e2e/mocks/tauriMock.ts), Clypra maintains developer velocity while reserving native desktop WebdriverIO tests for deep OS platform validation during release cycles.
