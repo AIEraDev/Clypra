@@ -1585,10 +1585,51 @@ async fn render_native_video_project_frame_bytes_timed(
 
 fn native_preview_render_deadline(request: &NativeVideoProjectFrameRequest) -> std::time::Duration {
     match request.mode.as_deref() {
-        Some("prefetch") | Some("playback-lookahead") => std::time::Duration::from_millis(300),
+        Some("prefetch") | Some("playback-lookahead") => {
+            prefetch_decode_budget(request.layers.len(), request.transition.is_some())
+        }
         Some("playback") => std::time::Duration::from_millis(750),
         Some("scrub") | Some("seek") | Some("frameStep") => std::time::Duration::from_millis(1500),
         _ => std::time::Duration::from_millis(3000),
+    }
+}
+
+/// Wall-clock cap for speculative prefetch decodes.
+/// Single-layer prefetches stay capped at 500 ms (enough headroom for a cold
+/// startup keyframe seek without stalling on a corrupt long-GOP clip);
+/// multi-layer / transition lookahead gets 1200 ms because opening the incoming
+/// clip's VideoToolbox session and seeking into its GOP routinely exceeds 300 ms.
+pub(crate) fn prefetch_decode_budget(
+    layer_count: usize,
+    has_transition: bool,
+) -> std::time::Duration {
+    if layer_count > 1 || has_transition {
+        std::time::Duration::from_millis(1200)
+    } else {
+        std::time::Duration::from_millis(500)
+    }
+}
+
+/// Choose the first frame index a newly started lookahead worker should decode.
+/// When replacing a worker after a topology change (`clip_boundary`,
+/// `project_edit`, or `generation`), the queue's `highest_frame_index` belongs
+/// to the *previous* layer topology (e.g. 1-layer frames before entering a
+/// 2-layer transition, or 2-layer frames before exiting it). Skipping past that
+/// stale horizon drops ~6 frames (~233 ms) at every transition entry and exit.
+pub(crate) fn resolve_lookahead_start_frame(
+    current_audio_frame: u64,
+    target_end: u64,
+    highest_queued: Option<u64>,
+    reset_to_playhead: bool,
+) -> u64 {
+    if reset_to_playhead {
+        return current_audio_frame;
+    }
+    match highest_queued {
+        Some(max_idx) if max_idx >= current_audio_frame && max_idx <= target_end => {
+            max_idx.saturating_add(1)
+        }
+        _ => current_audio_frame,
     }
 }
 
@@ -2961,8 +3002,11 @@ async fn decode_native_video_layers_metal(
         None
     };
     // Hard wall-clock cap for background prefetch decodes so a cold/corrupt
-    // long-GOP clip can never hold a decoder lock for 7–15 seconds.
-    const PREFETCH_DECODE_BUDGET: std::time::Duration = std::time::Duration::from_millis(300);
+    // long-GOP clip can never hold a decoder lock for 7–15 seconds, while
+    // giving multi-layer / transition cold opens enough headroom to finish
+    // their initial VideoToolbox GOP seek instead of self-cancelling in a loop.
+    let prefetch_budget =
+        prefetch_decode_budget(request.layers.len(), request.transition.is_some());
 
     // Decode all layers in parallel to minimise the critical-path latency.
     // Each layer holds its own decoder mutex (independent VTDecompressionSession),
@@ -3041,7 +3085,7 @@ async fn decode_native_video_layers_metal(
             let mut width = 0u32;
             let mut height = 0u32;
             let decode_started = Instant::now();
-            let prefetch_deadline = prefetch_cancel_epoch.map(|_| decode_started + PREFETCH_DECODE_BUDGET);
+            let prefetch_deadline = prefetch_cancel_epoch.map(|_| decode_started + prefetch_budget);
             let cancelled = || {
                 crate::engine::ENGINE_TELEMETRY.is_session_closing()
                     || cancellation.as_ref().is_some_and(|(generation, expected)| {
@@ -4409,6 +4453,10 @@ pub(crate) fn schedule_lookahead_predecode(
     let worker_finished = finished.clone();
     let lag_started_at_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
 
+    let reset_start_to_playhead = matches!(
+        replacement_reason,
+        Some("clip_boundary" | "project_edit" | "generation")
+    );
     let initial_target_end = current_audio_frame.saturating_add(lookahead_count as u64);
     let worker_end = Arc::new(std::sync::atomic::AtomicU64::new(initial_target_end));
     let worker_end_clone = worker_end.clone();
@@ -4417,8 +4465,9 @@ pub(crate) fn schedule_lookahead_predecode(
     let handle = tauri::async_runtime::spawn(async move {
         // Determine the next forward frame range that needs decoding:
         // NEVER decode backwards during playback!
-        // If highest_frame_index >= current_audio_frame, start at highest_frame_index + 1
-        // so the decoder moves strictly FORWARD in 11ms sequential steps.
+        // On a topology change (entering/exiting a transition, edit, or new
+        // generation), restart from `current_audio_frame` instead of skipping
+        // past stale frames queued under the previous topology.
         let (start_frame_index, target_end_frame_index, lookahead_decision) = {
             let queue_opt = app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>();
             let (highest, lookahead_decision) = if let Some(queue) = &queue_opt {
@@ -4445,12 +4494,12 @@ pub(crate) fn schedule_lookahead_predecode(
             };
 
             let target_end = current_audio_frame.saturating_add(effective_lookahead_count as u64);
-            let start = match highest {
-                Some(max_idx) if max_idx >= current_audio_frame && max_idx <= target_end => {
-                    max_idx.saturating_add(1)
-                }
-                _ => current_audio_frame,
-            };
+            let start = resolve_lookahead_start_frame(
+                current_audio_frame,
+                target_end,
+                highest,
+                reset_start_to_playhead,
+            );
 
             (start, target_end, lookahead_decision)
         };
@@ -4995,7 +5044,7 @@ pub(crate) async fn present_native_frame_internal(
             }
         }
     }
-    let legacy_request = to_video_project_request(&request)?;
+    let mut legacy_request = to_video_project_request(&request)?;
     validate_video_project_request(&legacy_request)?;
     let surface_state = app
         .try_state::<Arc<std::sync::Mutex<NativeSurfaceRuntime>>>()
@@ -5014,6 +5063,7 @@ pub(crate) async fn present_native_frame_internal(
     let has_video_layers = !request.project.video_layers.is_empty();
     let is_playback_mode = request.mode.as_deref() == Some("playback");
     let mut playback_lookahead_miss = false;
+    let mut topology_handoff_refill = false;
     let mut visible_preempted_lookahead = false;
     let lookahead_wait_us: u64 = 0;
     let queued_frame = if has_video_layers {
@@ -5038,15 +5088,50 @@ pub(crate) async fn present_native_frame_internal(
             } else if is_playback_mode {
                 // A presentation tick is a deadline, not a decode request.
                 // Never wait for in-flight lookahead and never start a second
-                // foreground decode here: either use a recent completed frame
-                // with matching layer count or explicitly drop this tick so
-                // lookahead refills with the new multi-layer graph.
-                let frame = q
-                    .take_matching_or_closest(&queued_key, request.frame_time.frame_index)
-                    .filter(|f| f.decoded_frames.len() == legacy_request.layers.len());
-                playback_lookahead_miss =
-                    frame.is_none() && request.allow_keyframe_approx != Some(true);
-                frame
+                // foreground decode here: use a matching frame, OR bridge a
+                // single-frame transition entry/exit topology change with the
+                // already-decoded boundary layer while lookahead warms the new
+                // topology — eliminating the ~233 ms start/end cut freeze.
+                match q.take_matching_or_closest(&queued_key, request.frame_time.frame_index) {
+                    Some(frame) if frame.decoded_frames.len() == legacy_request.layers.len() => {
+                        Some(frame)
+                    }
+                    Some(frame)
+                        if legacy_request.transition.is_some()
+                            && legacy_request.layers.len() == 2
+                            && frame.decoded_frames.len() == 1 =>
+                    {
+                        let outgoing_idx = legacy_request
+                            .transition
+                            .as_ref()
+                            .and_then(|tr| {
+                                legacy_request
+                                    .layers
+                                    .iter()
+                                    .position(|l| l.layer_id == tr.outgoing_layer)
+                            })
+                            .unwrap_or(0);
+                        let outgoing = legacy_request.layers.remove(outgoing_idx);
+                        legacy_request.layers = vec![outgoing];
+                        legacy_request.transition = None;
+                        topology_handoff_refill = true;
+                        Some(frame)
+                    }
+                    Some(mut frame)
+                        if legacy_request.transition.is_none()
+                            && legacy_request.layers.len() == 1
+                            && frame.decoded_frames.len() == 2 =>
+                    {
+                        let incoming = frame.decoded_frames.pop().expect("len checked as 2");
+                        frame.decoded_frames = vec![incoming];
+                        topology_handoff_refill = true;
+                        Some(frame)
+                    }
+                    _ => {
+                        playback_lookahead_miss = request.allow_keyframe_approx != Some(true);
+                        None
+                    }
+                }
             } else {
                 None
             }
@@ -5056,6 +5141,14 @@ pub(crate) async fn present_native_frame_internal(
     } else {
         None
     };
+    if topology_handoff_refill {
+        schedule_lookahead_predecode(
+            app.clone(),
+            request.clone(),
+            lookahead_frames_for_rate(request.project.frame_rate),
+            current_lookahead_quality(&app),
+        );
+    }
     if is_playback_mode && has_video_layers {
         record_playback_lookahead_outcome(&app, queued_frame.is_some());
     }

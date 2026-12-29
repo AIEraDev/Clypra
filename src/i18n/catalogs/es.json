@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "Copiado",
   "export.recommendation.bestMatch": "Mejor opción",
   "export.recommendation.upscaleTitle": "Aviso de reescalado ({source} → {target})",
-  "export.recommendation.upscaleBody": "El material original es {source}. Exportar en {target} genera un archivo más grande sin añadir detalle real."
+  "export.recommendation.upscaleBody": "El material original es {source}. Exportar en {target} genera un archivo más grande sin añadir detalle real.",
+  "compatibility.updateRequired": "Actualización necesaria",
+  "compatibility.requiresVersion": "Requiere Clypra {{version}} o superior",
+  "compatibility.updateAction": "Actualizar Clypra",
+  "compatibility.rendererUnsupported": "Este elemento requiere el renderizador {{version}}, más reciente que esta versión de Clypra ({{current}}).",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "Mostrar efectos del catálogo sin validar (dev)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "Muestra borradores y efectos, filtros y transiciones validados localmente en compilaciones de desarrollo.",
+  "effects.unavailable.title": "Efecto no disponible",
+  "effects.unavailable.desc": "El efecto \"{{id}}\" no está disponible en este catálogo. El proyecto sigue siendo editable y puede guardarse y exportarse sin él.",
+  "effects.unavailable.exportWarning": "Se omitirán {{count}} efecto(s) no disponible(s) durante la exportación.",
+  "bodyEffects.liveWorkerBlockedRelease": "La vista previa en vivo requiere un modelo local incluido en la versión de producción. Genera una máscara del sujeto para previsualizar y exportar este efecto.",
+  "bodyEffects.liveWorkerOffline": "La segmentación corporal en vivo no está disponible sin conexión. Genera una máscara local para continuar.",
+  "thumbnail.cutoutUnavailableRelease": "El recorte de sujeto para miniaturas requiere un segmentador nativo local en versiones de producción. La miniatura se generó sin recorte.",
+  "thumbnail.cutoutUnavailable": "No se pudo generar el recorte de sujeto para esta miniatura.",
+  "bodyEffects.captureUnavailableRelease": "La captura corporal y de postura en vivo requiere un modelo local incluido en versiones de producción. Genera una máscara del sujeto para continuar."
 }

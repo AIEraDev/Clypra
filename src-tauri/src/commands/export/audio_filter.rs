@@ -63,13 +63,19 @@ pub(crate) fn build_atempo_filter_chain(mut speed: f64) -> String {
 pub(crate) fn build_export_audio_filter_complex(
     valid_audio_clips: &[ExportAudioClip],
     total_duration: f64,
+    codec: &str,
 ) -> String {
     let mut filter_complex = String::new();
 
-    // Native compositor readback is already top-to-bottom RGBA. Do not
-    // apply the legacy WebGL readPixels vertical flip here; doing so
-    // turns every compositor export upside down.
-    filter_complex.push_str("[0:v]null[v];");
+    // Native compositor readback is already top-to-bottom RGBA. Convert RGBA -> YUV
+    // explicitly with Rec.709 limited-range matrix to match `-colorspace bt709 -color_range tv`
+    // tags (FFmpeg swscale defaults to BT.601 otherwise, shifting greens on saturated colours).
+    // RGB/palette codecs (such as `gif`) must never receive `out_range=tv`.
+    if let Some(vf) = super::pipeline::export_video_scale_filter(codec) {
+        filter_complex.push_str(&format!("[0:v]{vf}[v];"));
+    } else {
+        filter_complex.push_str("[0:v]null[v];");
+    }
 
     // Generate a silent audio track matching the exact video duration.
     // This serves as a duration anchor. When mixed with duration=longest,

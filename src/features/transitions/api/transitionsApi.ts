@@ -8,6 +8,7 @@
 
 import type { TransitionAsset, TransitionCategory } from "../types";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
+import { normalizeCatalogArray } from "@/lib/catalog/catalogAvailability";
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -64,7 +65,7 @@ export class TransitionsApi {
         throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
       }
 
-      return response.json();
+      return normalizeCatalogArray<TransitionCategory>(await response.json());
     } catch (error) {
       console.error(`[TransitionsApi] Exception fetching categories:`, error);
       if (error instanceof Error) {
@@ -94,7 +95,7 @@ export class TransitionsApi {
         throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
       }
 
-      const data = await response.json();
+      const data = normalizeCatalogArray<TransitionAsset>(await response.json());
       console.log(`[TransitionsApi] Successfully loaded ${data.length} transitions for category: ${category}`);
       return data;
     } catch (error) {
@@ -155,7 +156,7 @@ export class TransitionsApi {
         throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
       }
 
-      return response.json();
+      return normalizeCatalogArray<TransitionAsset>(await response.json());
     } catch (error) {
       console.error(`[TransitionsApi] Exception searching transitions:`, error);
       if (error instanceof Error) {

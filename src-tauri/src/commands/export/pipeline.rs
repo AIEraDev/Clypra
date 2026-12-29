@@ -100,6 +100,16 @@ pub(crate) fn calculate_export_bitrate(width: u32, height: u32, codec: &str) -> 
     ((base * pixels) / (3840 * 2160)).max(4_000_000)
 }
 
+/// Returns the FFmpeg video filter converting compositor RGBA readback to
+/// Rec.709 limited-range YUV for YUV codecs, or `None` for RGB/palette codecs
+/// (such as `gif`) where `out_range=tv` must never compress RGB output.
+pub(crate) fn export_video_scale_filter(codec: &str) -> Option<&'static str> {
+    match codec {
+        "gif" | "png" | "bmp" | "tiff" | "rgba" | "rgb24" => None,
+        _ => Some("scale=out_color_matrix=bt709:out_range=tv"),
+    }
+}
+
 pub(crate) fn apply_export_codec_args(
     cmd: &mut tokio::process::Command,
     config: &ExportConfig,

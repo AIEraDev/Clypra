@@ -1,8 +1,10 @@
 {
   "schemaVersion": 1,
-  "snapshotDate": "2026-12-28",
-  "catalogSnapshotStatus": "local-inventory-only-pending-api-export",
-  "catalogSnapshotSha256": null,
+  "snapshotDate": "2026-12-29",
+  "catalogSnapshotStatus": "pinned-live-api-export",
+  "catalogSnapshotPath": "docs/release-specifications/snapshots/api-catalog-snapshot-2026-12-29.json",
+  "catalogSnapshotApiBase": "https://clypra-worker-api.abdulkabirmusa.com/api/v1",
+  "catalogSnapshotSha256": "d34266a2e32813403da27028e026fd96973eb9417a7ae78790e58c35d470020c",
   "featureFlagEnabled": false,
   "tolerances": {
     "compositorStage": {
@@ -105,6 +107,25 @@
       },
       "performance": { "resolution": [1920, 1080], "stack": ["cross-dissolve"] },
       "transition": { "outgoingFrame": 0, "incomingFrame": 30 }
+    },
+    {
+      "effectId": "colour-ladder",
+      "category": "export-pipeline",
+      "renderer": "colour-ladder",
+      "runnerFlag": "--colour-ladder",
+      "fixture": { "id": "synthetic-14-colours-1080p", "private": false, "frames": [2] },
+      "params": {},
+      "expected": {
+        "modelDependency": "none",
+        "matteConsumer": "no",
+        "matteNeed": "none",
+        "requiresPreviousFrame": false,
+        "neutralParams": null,
+        "exportMaskSource": "none",
+        "decodeFilter": "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int"
+      },
+      "performance": { "resolution": [1920, 1080], "stack": [] },
+      "transition": null
     }
   ]
 }

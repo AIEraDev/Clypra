@@ -937,9 +937,12 @@ export function listenForNativePlaybackProgress(
 
 /** Listen for feature-gated perf-driver transport requests. */
 export function listenForPerfDriverTransport(
-  onTransport: (transport: { action?: "play" | "pause" }) => void,
+  onTransport: (transport: {
+    action?: "play" | "pause" | "seek";
+    timeSeconds?: number;
+  }) => void,
 ): Promise<UnlistenFn> {
-  return listen<{ action?: "play" | "pause" }>(
+  return listen<{ action?: "play" | "pause" | "seek"; timeSeconds?: number }>(
     "clypra://perf-driver-transport",
     (event) => onTransport(event.payload),
   );
@@ -953,6 +956,25 @@ export function listenForPerfDriverProbe(
     "clypra://perf-driver-probe",
     (event) => onProbe(event.payload),
   );
+}
+
+/** Listen for feature-gated perf-driver export requests. */
+export function listenForPerfDriverExport(
+  onExport: (req: {
+    requestId: string;
+    outputPath: string;
+    width?: number;
+    height?: number;
+    frameRate?: number;
+  }) => void,
+): Promise<UnlistenFn> {
+  return listen<{
+    requestId: string;
+    outputPath: string;
+    width?: number;
+    height?: number;
+    frameRate?: number;
+  }>("clypra://perf-driver-export", (event) => onExport(event.payload));
 }
 
 /** Listen for native playback startup milestones emitted by Rust. */
@@ -1488,10 +1510,19 @@ export async function getNativePreviewSurfaceGeometry(
   // directly to client-area screen coordinates. Using `innerPosition()` ensures exact
   // alignment with the DOM canvas on all platforms (including macOS with titleBarStyle: "Overlay").
   const windowPosition = await currentWindow.innerPosition();
-  const widthPhysical = Math.max(2, Math.round(targetWidth * dpr));
-  const heightPhysical = Math.max(2, Math.round(targetHeight * dpr));
-  const xPhysical = Math.round(windowPosition.x + targetLeft * dpr);
-  const yPhysical = Math.round(windowPosition.y + targetTop * dpr);
+  // Snap outward to physical pixel edges (floor origin, ceil far edge) so
+  // fractional DOM rects never leave a 1px seam where a stale underlying
+  // canvas frame peeks through around the opaque native preview surface.
+  const xPhysical = Math.floor(windowPosition.x + targetLeft * dpr);
+  const yPhysical = Math.floor(windowPosition.y + targetTop * dpr);
+  const rightPhysical = Math.ceil(
+    windowPosition.x + (targetLeft + targetWidth) * dpr,
+  );
+  const bottomPhysical = Math.ceil(
+    windowPosition.y + (targetTop + targetHeight) * dpr,
+  );
+  const widthPhysical = Math.max(2, rightPhysical - xPhysical);
+  const heightPhysical = Math.max(2, bottomPhysical - yPhysical);
 
   const geometry: NativeSurfaceGeometry = {
     xPhysical,

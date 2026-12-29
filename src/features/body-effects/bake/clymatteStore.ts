@@ -4,6 +4,7 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
 import { dlog } from "@/lib/devLog";
 import {
+  cancelClymatteBake,
   onClymatteProgress,
   type ClymatteProgressPayload,
 } from "./clymatteClient";
@@ -63,6 +64,87 @@ export function onClymatteBakeCompletion(
 ): () => void {
   completionListeners.add(listener);
   return () => completionListeners.delete(listener);
+}
+
+/**
+ * Reconcile in-flight subject-matte bakes and text-behind source references
+ * after `SplitClipCommand` replaces `originalClipId` with two new clip IDs.
+ *
+ * Option A safety guard: cancels orphaned Rust bakes immediately so split
+ * actions never leave runaway inference or dangling `subjectMatteSourceClipId`
+ * references pointing at the deleted pre-split clip ID.
+ */
+export function reconcileSubjectMatteOnSplit(
+  originalClipId: string,
+  leftClipId: string,
+  rightClipId: string,
+  cancelNativeBake: (clipId: string) => Promise<boolean> = cancelClymatteBake,
+): { cancelledSourceClipIds: string[]; clearedTextClipIds: string[] } {
+  const store = useClymatteStore.getState();
+  const cancelledSourceClipIds: string[] = [];
+  const clearedTextClipIds: string[] = [];
+
+  // 1. Original clip was the baking source video clip.
+  const directBake = store.bakingClips[originalClipId];
+  if (directBake) {
+    store.cancelBake(originalClipId, directBake.jobId);
+    cancelledSourceClipIds.push(originalClipId);
+    void cancelNativeBake(originalClipId).catch(() => undefined);
+  }
+
+  // 2. Original clip was the target text clip of an active bake on another video clip.
+  for (const [sourceClipId, entry] of Object.entries(store.bakingClips)) {
+    if (entry.targetTextClipId === originalClipId) {
+      store.cancelBake(sourceClipId, entry.jobId);
+      if (!cancelledSourceClipIds.includes(sourceClipId)) {
+        cancelledSourceClipIds.push(sourceClipId);
+      }
+      void cancelNativeBake(sourceClipId).catch(() => undefined);
+    }
+  }
+
+  // 3. Reconcile any text clips pointing at the deleted original video clip ID,
+  // and ensure split halves never carry a stale in-flight bake artifact if a
+  // bake targeting the original text clip was cancelled.
+  const timelineState = useTimelineStore.getState();
+  for (const clip of timelineState.clips) {
+    if (clip.kind !== "text") continue;
+    if (clip.subjectMatteSourceClipId === originalClipId) {
+      const nextArtifact = clip.subjectMatteArtifact
+        ? { ...clip.subjectMatteArtifact, status: "missing" as const }
+        : undefined;
+      timelineState.updateClip(clip.id, {
+        subjectMatteSourceClipId: undefined,
+        ...(nextArtifact ? { subjectMatteArtifact: nextArtifact } : {}),
+      });
+      clearedTextClipIds.push(clip.id);
+    } else if (
+      cancelledSourceClipIds.length > 0 &&
+      (clip.id === leftClipId || clip.id === rightClipId) &&
+      clip.subjectMatteArtifact &&
+      clip.subjectMatteArtifact.status !== "ready"
+    ) {
+      timelineState.updateClip(clip.id, {
+        subjectMatteArtifact: {
+          ...clip.subjectMatteArtifact,
+          status: "missing" as const,
+        },
+      });
+      clearedTextClipIds.push(clip.id);
+    }
+  }
+
+  if (cancelledSourceClipIds.length > 0 || clearedTextClipIds.length > 0) {
+    dlog.info("preview", "clymatte:bake-reconciled-on-split", {
+      originalClipId,
+      leftClipId,
+      rightClipId,
+      cancelledSourceClipIds,
+      clearedTextClipIds,
+    });
+  }
+
+  return { cancelledSourceClipIds, clearedTextClipIds };
 }
 
 /**

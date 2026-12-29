@@ -98,7 +98,7 @@ export function classifyProxyMediaCategory(
 
   const w = asset.width ?? 0;
   const h = asset.height ?? 0;
-  if (w > 1920 || h > 1080 || (w === 0 && h === 0)) {
+  if (w * h > 1920 * 1080 || (w === 0 && h === 0)) {
     return "uhd_4k_plus";
   }
   if ((asset.duration ?? 0) >= profile.longClipDurationSecs) {

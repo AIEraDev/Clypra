@@ -1,0 +1,498 @@
+{
+  "schemaVersion": 1,
+  "sourceSnapshot": "docs/release-specifications/snapshots/api-catalog-snapshot-2026-12-29.json",
+  "sourceSnapshotDate": "2026-12-29",
+  "sourceApiBase": "https://clypra-worker-api.abdulkabirmusa.com/api/v1",
+  "generatedAt": "2026-12-29",
+  "gitTag": "catalog-v1-final",
+  "note": "Prepared for manual unpublish/restore verification. No publish/unpublish API calls were made.",
+  "summary": {
+    "filters": {
+      "total": 3,
+      "toUnpublish": 3
+    },
+    "transitions": {
+      "total": 3,
+      "toUnpublish": 3
+    },
+    "videoEffects": {
+      "total": 12,
+      "toUnpublish": 11,
+      "alreadyUnpublished": 1
+    },
+    "bodyEffects": {
+      "total": 0,
+      "toUnpublish": 0
+    },
+    "completenessGaps": [
+      "No item in the snapshot contains thumbnail, preview, LUT, or external asset URLs (manifest/category payloads return pure JSON params/renderer references only).",
+      "Four manifest items belong to categories absent from their respective /categories endpoints: cool-noir (mono), whip-pan-fast (temporal), cinema-grain (retro), prism-rgb-split (glitch).",
+      "Items without revisionId (cool-noir, vintage-sepia, warm-cinematic, cross-dissolve-smooth, glitch-cut, whip-pan-fast, cinema-grain, prism-rgb-split, soft-vignette) have no pinned revision metadata in the snapshot."
+    ]
+  },
+  "items": {
+    "filters": [
+      {
+        "id": "cool-noir",
+        "name": "Cool Noir",
+        "kind": "filter",
+        "category": "mono",
+        "categoryInCategoriesEndpoint": false,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": null,
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "mono",
+          "gradingParams": {
+            "contrast": 1.35,
+            "saturation": 0.25,
+            "temperature": -0.25
+          },
+          "id": "cool-noir",
+          "name": "Cool Noir",
+          "published": true,
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "vintage-sepia",
+        "name": "Vintage Sepia",
+        "kind": "filter",
+        "category": "vintage",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": null,
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "vintage",
+          "gradingParams": {
+            "contrast": 1.08,
+            "saturation": 0.85,
+            "sepia": 0.75
+          },
+          "id": "vintage-sepia",
+          "name": "Vintage Sepia",
+          "published": true,
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "warm-cinematic",
+        "name": "Warm Cinematic",
+        "kind": "filter",
+        "category": "cinematic",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": null,
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "cinematic",
+          "gradingParams": {
+            "contrast": 1.15,
+            "saturation": 1.1,
+            "temperature": 0.2
+          },
+          "id": "warm-cinematic",
+          "name": "Warm Cinematic",
+          "published": true,
+          "schemaVersion": 1
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "id": "cross-dissolve-smooth",
+        "name": "Smooth Dissolve",
+        "kind": "transition",
+        "category": "geometric",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "cross-dissolve",
+        "revisionId": null,
+        "hasParams": false,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "geometric",
+          "duration": 0.6,
+          "easing": "ease-in-out",
+          "id": "cross-dissolve-smooth",
+          "name": "Smooth Dissolve",
+          "published": true,
+          "renderer": "cross-dissolve",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "glitch-cut",
+        "name": "Glitch Cut",
+        "kind": "transition",
+        "category": "optical-distortion",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "glitch",
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "optical-distortion",
+          "duration": 0.4,
+          "easing": "linear",
+          "id": "glitch-cut",
+          "name": "Glitch Cut",
+          "params": {
+            "intensity": 1
+          },
+          "published": true,
+          "renderer": "glitch",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "whip-pan-fast",
+        "name": "Fast Whip Pan",
+        "kind": "transition",
+        "category": "temporal",
+        "categoryInCategoriesEndpoint": false,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "whip-pan",
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "temporal",
+          "duration": 0.35,
+          "easing": "ease-out",
+          "id": "whip-pan-fast",
+          "name": "Fast Whip Pan",
+          "params": {
+            "intensity": 1
+          },
+          "published": true,
+          "renderer": "whip-pan",
+          "schemaVersion": 1
+        }
+      }
+    ],
+    "videoEffects": [
+      {
+        "id": "cinema-grain",
+        "name": "Cinema Grain",
+        "kind": "video-effect",
+        "category": "retro",
+        "categoryInCategoriesEndpoint": false,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "film_grain",
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "retro",
+          "id": "cinema-grain",
+          "name": "Cinema Grain",
+          "params": {
+            "grain_intensity": 0.35,
+            "grain_size": 1.5
+          },
+          "published": true,
+          "renderer": "film_grain",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "prism-rgb-split",
+        "name": "Prism RGB Split",
+        "kind": "video-effect",
+        "category": "glitch",
+        "categoryInCategoriesEndpoint": false,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "rgb_split",
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "glitch",
+          "id": "prism-rgb-split",
+          "name": "Prism RGB Split",
+          "params": {
+            "rgb_split_x": 6,
+            "rgb_split_y": 2
+          },
+          "published": true,
+          "renderer": "rgb_split",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "soft-vignette",
+        "name": "Soft Vignette",
+        "kind": "video-effect",
+        "category": "light",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "vignette",
+        "revisionId": null,
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "light",
+          "id": "soft-vignette",
+          "name": "Soft Vignette",
+          "params": {
+            "vignette": 0.65
+          },
+          "published": true,
+          "renderer": "vignette",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "test-unpublish-probe-1796809018623",
+        "name": "Test Probe",
+        "kind": "video-effect",
+        "category": "stylize",
+        "categoryInCategoriesEndpoint": true,
+        "published": false,
+        "actionNeeded": "already-unpublished",
+        "renderer": "pixelate",
+        "revisionId": "rev-796b06719b4e",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "stylize",
+          "id": "test-unpublish-probe-1796809018623",
+          "name": "Test Probe",
+          "params": {
+            "pixelateSize": 8
+          },
+          "published": false,
+          "renderer": "pixelate",
+          "revisionId": "rev-796b06719b4e",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "cinema-vignette-tier2",
+        "name": "Cinema Vignette",
+        "kind": "video-effect",
+        "category": "light",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "vignette",
+        "revisionId": "rev-56a9aef6b1f3",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "light",
+          "id": "cinema-vignette-tier2",
+          "name": "Cinema Vignette",
+          "params": {
+            "vignette": 0.88
+          },
+          "published": true,
+          "renderer": "vignette",
+          "revisionId": "rev-56a9aef6b1f3",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "35mm-film-grain",
+        "name": "35mm Film Grain",
+        "kind": "video-effect",
+        "category": "film",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "film_grain",
+        "revisionId": "rev-d6ab2f8c2b6f",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "film",
+          "id": "35mm-film-grain",
+          "name": "35mm Film Grain",
+          "params": {
+            "grainIntensity": 0.22,
+            "grainSize": 1.2
+          },
+          "published": true,
+          "renderer": "film_grain",
+          "revisionId": "rev-d6ab2f8c2b6f",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "horizontal-anamorphic-ca",
+        "name": "Horizontal Anamorphic CA",
+        "kind": "video-effect",
+        "category": "optical",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "chromatic_aberration",
+        "revisionId": "rev-4986caafc5af",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "optical",
+          "id": "horizontal-anamorphic-ca",
+          "name": "Horizontal Anamorphic CA",
+          "params": {
+            "amount": 12,
+            "angleDegrees": 0,
+            "edgeFeather": 0.75
+          },
+          "published": true,
+          "renderer": "chromatic_aberration",
+          "revisionId": "rev-4986caafc5af",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "diagonal-prism-split",
+        "name": "Diagonal Prism Split",
+        "kind": "video-effect",
+        "category": "optical",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "rgb_split",
+        "revisionId": "rev-f84a0f3bfc50",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "optical",
+          "id": "diagonal-prism-split",
+          "name": "Diagonal Prism Split",
+          "params": {
+            "splitX": 14,
+            "splitY": 8
+          },
+          "published": true,
+          "renderer": "rgb_split",
+          "revisionId": "rev-f84a0f3bfc50",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "cyber-slice-glitch",
+        "name": "Cyber Slice Glitch",
+        "kind": "video-effect",
+        "category": "distortion",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "glitch",
+        "revisionId": "rev-faaf32b1326e",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "distortion",
+          "id": "cyber-slice-glitch",
+          "name": "Cyber Slice Glitch",
+          "params": {
+            "colorShift": 0.4,
+            "glitchIntensity": 28,
+            "sliceCount": 18
+          },
+          "published": true,
+          "renderer": "glitch",
+          "revisionId": "rev-faaf32b1326e",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "warm-amber-leak",
+        "name": "Warm Amber Leak",
+        "kind": "video-effect",
+        "category": "light",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "light_leak",
+        "revisionId": "rev-c35b9ee5a380",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "light",
+          "id": "warm-amber-leak",
+          "name": "Warm Amber Leak",
+          "params": {
+            "leakIntensity": 0.55
+          },
+          "published": true,
+          "renderer": "light_leak",
+          "revisionId": "rev-c35b9ee5a380",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "retro-8bit-mosaic",
+        "name": "Retro 8-Bit Mosaic",
+        "kind": "video-effect",
+        "category": "stylize",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "pixelate",
+        "revisionId": "rev-2a616f7a4579",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "stylize",
+          "id": "retro-8bit-mosaic",
+          "name": "Retro 8-Bit Mosaic",
+          "params": {
+            "pixelateSize": 24
+          },
+          "published": true,
+          "renderer": "pixelate",
+          "revisionId": "rev-2a616f7a4579",
+          "schemaVersion": 1
+        }
+      },
+      {
+        "id": "ethereal-bloom-glow",
+        "name": "Ethereal Bloom Glow",
+        "kind": "video-effect",
+        "category": "light",
+        "categoryInCategoriesEndpoint": true,
+        "published": true,
+        "actionNeeded": "unpublish",
+        "renderer": "glow",
+        "revisionId": "rev-5d72799e0ee4",
+        "hasParams": true,
+        "hasAssetUrl": false,
+        "raw": {
+          "category": "light",
+          "id": "ethereal-bloom-glow",
+          "name": "Ethereal Bloom Glow",
+          "params": {
+            "glowAmount": 32,
+            "glowIntensity": 0.55
+          },
+          "published": true,
+          "renderer": "glow",
+          "revisionId": "rev-5d72799e0ee4",
+          "schemaVersion": 1
+        }
+      }
+    ],
+    "bodyEffects": []
+  }
+}

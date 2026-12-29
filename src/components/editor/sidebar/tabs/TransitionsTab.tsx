@@ -17,11 +17,15 @@ import {
 } from "@/components/ui/Tooltip";
 import { TransitionsApi } from "@/features/transitions/api/transitionsApi";
 import type { TransitionAsset } from "@/features/transitions/types";
+import { isCatalogItemVisibleInEditor } from "@/lib/catalog/catalogAvailability";
+import { getLocalV2TransitionsForCategory } from "@/lib/catalog/localCatalogSlice";
+import { useFeatureFlag } from "@/core/config/featureFlags";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
 
 // Hardcoded transition categories for instant UI rendering
 // Matches GPU transition categories from Transition Lab Console
 const TRANSITION_CATEGORIES = [
+  { id: "dissolve", label: "Dissolve" },
   { id: "geometric", label: "Geometric" },
   { id: "optical-distortion", label: "Optical Distortion" },
   { id: "temporal", label: "Temporal" },
@@ -35,11 +39,12 @@ type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number]["id"];
 
 export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const [activeCategory, setActiveCategory] =
-    useState<TransitionCategory>("geometric");
+    useState<TransitionCategory>("dissolve");
   const [transitions, setTransitions] = useState<TransitionAsset[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const allowUnvalidated = useFeatureFlag("showUnvalidatedCatalogItems");
   // Get selection state from stores
   const selectedClipIds = useUIStore((s) => s.selectedClipIds);
   const tracks = useTimelineStore((s) => s.tracks);
@@ -52,16 +57,22 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       setError(null);
 
       try {
-        const data = await TransitionsApi.getByCategory(activeCategory);
-        setTransitions(data);
+        const remote = await TransitionsApi.getByCategory(activeCategory);
+        const local = getLocalV2TransitionsForCategory(activeCategory);
+        const seen = new Set(local.map((t) => t.id));
+        setTransitions([...local, ...remote.filter((t) => !seen.has(t.id))]);
       } catch (err) {
         console.error(
           `[TransitionsTab] Failed to load category ${activeCategory}:`,
           err,
         );
-        setError(
-          err instanceof Error ? err.message : "Failed to load transitions",
-        );
+        const local = getLocalV2TransitionsForCategory(activeCategory);
+        setTransitions(local);
+        if (local.length === 0) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load transitions",
+          );
+        }
       } finally {
         setLoading(false);
       }
@@ -70,8 +81,17 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     fetchTransitions();
   }, [activeCategory]);
 
-  // Filter transitions based on category
-  const filteredTransitions = useMemo(() => transitions, [transitions]);
+  // Filter transitions based on category and validation status
+  const filteredTransitions = useMemo(
+    () =>
+      transitions.filter((transition) =>
+        isCatalogItemVisibleInEditor(transition as any, {
+          isDev: import.meta.env.DEV,
+          allowUnvalidated,
+        }),
+      ),
+    [transitions, allowUnvalidated],
+  );
 
   // Check if transition can be applied: requires 2 selected clips OR playhead at a cut
   const canApplyTransition = useMemo(() => {
@@ -249,7 +269,7 @@ const TransitionCard: React.FC<{
         )}
 
         {/* Static Thumbnail */}
-        {!imageError ? (
+        {transition.thumbnail && !imageError ? (
           <img
             src={transition.thumbnail}
             alt={transition.name}

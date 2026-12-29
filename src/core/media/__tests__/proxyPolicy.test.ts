@@ -49,6 +49,19 @@ describe("proxyPolicy (OS-aware profiles & categorization)", () => {
     expect(
       classifyProxyMediaCategory(makeVideo({ width: 3840, height: 2160, duration: 5 }), mac),
     ).toBe("uhd_4k_plus");
+    expect(
+      classifyProxyMediaCategory(makeVideo({ width: 2160, height: 3840, duration: 5 }), mac),
+    ).toBe("uhd_4k_plus");
+    // Portrait 1080x1920 has the exact same pixel count as landscape 1920x1080 -> NOT auto-proxied
+    expect(
+      classifyProxyMediaCategory(makeVideo({ width: 1080, height: 1920, duration: 5 }), mac),
+    ).toBe("standard_hd");
+    expect(
+      shouldGenerateProxyForAsset(makeVideo({ width: 1080, height: 1920, duration: 5 }), "auto", mac),
+    ).toBe(false);
+    expect(
+      shouldGenerateProxyForAsset(makeVideo({ width: 2160, height: 3840, duration: 5 }), "auto", mac),
+    ).toBe(true);
 
     // 50s clip: standard_hd on macOS (60s threshold), long_form on Windows (45s threshold)
     const clip50s = makeVideo({ width: 1920, height: 1080, duration: 50 });

@@ -8,6 +8,8 @@ import React, {
 import { Film, ArrowLeft } from "lucide-react";
 import { EditIcon } from "@/components/ui/icons";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useHistoryStore } from "@/store/historyStore";
+import { DeleteTransitionCommand } from "@/core/history/commands/TransitionCommands";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
 import { useRecordingStore } from "@/store/recordingStore";
@@ -609,9 +611,23 @@ export const Timeline: React.FC = () => {
 
       const uiState = useUIStore.getState();
       const store = useTimelineStore.getState();
-      // Delete/Backspace: Remove selected clips or gaps
+      // Delete/Backspace: Remove selected transition, gaps, or clips
       if (e.key === "Delete" || e.key === "Backspace") {
-        const { selectedClipIds, selectedGapId } = uiState;
+        const { selectedClipIds, selectedGapId, selectedTransitionId } = uiState;
+
+        // Delete selected transition (undoable)
+        if (selectedTransitionId) {
+          e.preventDefault();
+          getPreviewInteractionCoordinator().requestPause();
+          const tr = store.transitions.find((t) => t.id === selectedTransitionId);
+          if (tr) {
+            useHistoryStore
+              .getState()
+              .execute(new DeleteTransitionCommand(tr.id, tr));
+          }
+          uiState.clearSelection();
+          return;
+        }
 
         // Delete selected gap
         if (selectedGapId) {

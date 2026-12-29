@@ -5,6 +5,7 @@
 
 import type { FilterAsset, FilterCategory } from "../types";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
+import { normalizeCatalogArray } from "@/lib/catalog/catalogAvailability";
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -57,7 +58,7 @@ export class FiltersApi {
         throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
       }
 
-      return response.json();
+      return normalizeCatalogArray<FilterCategory>(await response.json());
     } catch (error) {
       console.error(`[FiltersApi] Exception fetching categories:`, error);
       if (error instanceof Error) {
@@ -86,7 +87,7 @@ export class FiltersApi {
         throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
       }
 
-      const data = await response.json();
+      const data = normalizeCatalogArray<FilterAsset>(await response.json());
       console.log(`[FiltersApi] Successfully loaded ${data.length} filters for category: ${category}`);
       return data;
     } catch (error) {
@@ -147,7 +148,7 @@ export class FiltersApi {
         throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
       }
 
-      return response.json();
+      return normalizeCatalogArray<FilterAsset>(await response.json());
     } catch (error) {
       console.error(`[FiltersApi] Exception searching filters:`, error);
       if (error instanceof Error) {

@@ -130,9 +130,17 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           const clipEnd = clipStart + target.duration;
           let activeClip: Clip | undefined = target;
           if (range.end < clipEnd - 0.01) {
-            history.execute(
-              new SplitClipCommand(activeClip.id, range.end, frameRate, activeClip),
-            );
+            const splitEndCmd = new SplitClipCommand(activeClip.id, range.end, frameRate, activeClip);
+            history.execute(splitEndCmd);
+            const leftId = splitEndCmd.getLeftClipId();
+            const rightId = splitEndCmd.getRightClipId();
+            if (leftId && rightId) {
+              void import("@/features/body-effects/bake/clymatteStore")
+                .then(({ reconcileSubjectMatteOnSplit }) => {
+                  reconcileSubjectMatteOnSplit(activeClip!.id, leftId, rightId);
+                })
+                .catch(() => undefined);
+            }
             activeClip = useTimelineStore
               .getState()
               .clips.find(
@@ -144,14 +152,22 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           }
           if (!activeClip) continue;
           if (range.start > activeClip.startTime + 0.01) {
-            history.execute(
-              new SplitClipCommand(
-                activeClip.id,
-                range.start,
-                frameRate,
-                activeClip,
-              ),
+            const splitStartCmd = new SplitClipCommand(
+              activeClip.id,
+              range.start,
+              frameRate,
+              activeClip,
             );
+            history.execute(splitStartCmd);
+            const leftId = splitStartCmd.getLeftClipId();
+            const rightId = splitStartCmd.getRightClipId();
+            if (leftId && rightId) {
+              void import("@/features/body-effects/bake/clymatteStore")
+                .then(({ reconcileSubjectMatteOnSplit }) => {
+                  reconcileSubjectMatteOnSplit(activeClip!.id, leftId, rightId);
+                })
+                .catch(() => undefined);
+            }
             activeClip = useTimelineStore
               .getState()
               .clips.find(

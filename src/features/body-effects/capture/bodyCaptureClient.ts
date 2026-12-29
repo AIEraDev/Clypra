@@ -11,6 +11,8 @@ import type {
   SubjectCaptureAsset,
 } from "@clypra-studio/types";
 import { segmentBodyMask } from "../segmentation/bodySegmentationWorkerClient";
+import { validateReleaseModelArtifact } from "../bake/releaseModelGate";
+import { toast } from "@/lib/toast";
 import type { BodySegmentationOptions } from "../segmentation/types";
 import { joinHybridSubjectCapture, type SubjectCaptureState } from "./hybridJoinCoordinator";
 import { interpolateSkeletalPose } from "./cadenceDecimator";
@@ -117,13 +119,28 @@ export async function detectPoseLandmarks(
     ctx.drawImage(source, 0, 0, segW, segH);
     const imageData = ctx.getImageData(0, 0, segW, segH);
 
+    const wasmBaseUrl = import.meta.env?.VITE_CLYPRA_BODY_SEGMENTATION_WASM_BASE_URL as string | undefined;
+    if (import.meta.env?.PROD) {
+      const gate = validateReleaseModelArtifact({
+        modelId: "mediapipe",
+        wasmBaseUrl,
+      });
+      if (!gate.allowed || !wasmBaseUrl) {
+        toast.warning("bodyEffects.liveWorkerBlockedRelease");
+        return null;
+      }
+    }
+    if (!wasmBaseUrl) {
+      return null;
+    }
+
     const id = poseRequestId++;
     const payload: PoseLandmarkerRequest = {
       requestId: id,
       clipId,
       timestampUs,
       imageData,
-      wasmBaseUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm",
+      wasmBaseUrl,
     };
 
     return await new Promise<SkeletalPoseData | null>((resolve) => {
@@ -186,6 +203,11 @@ export async function captureSubject(
   );
 
   if (!result.mask && !result.pose) {
+    toast.warning(
+      import.meta.env?.PROD
+        ? "bodyEffects.captureUnavailableRelease"
+        : "bodyEffects.liveWorkerOffline",
+    );
     return null;
   }
 

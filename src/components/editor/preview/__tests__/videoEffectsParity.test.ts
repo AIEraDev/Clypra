@@ -54,10 +54,10 @@ function evalGlslPixelate(
 function evalWgslPixelate(
   uv: [number, number],
   pixelate_size: number,
-  source_dimensions: [number, number]
+  quad_aspect: number
 ) {
-  const dims = [Math.max(source_dimensions[0], 1), Math.max(source_dimensions[1], 1)];
-  const cell = [Math.max(pixelate_size, 1) / dims[0], Math.max(pixelate_size, 1) / dims[1]];
+  const cellX = pixelate_size;
+  const cell = [cellX, cellX * Math.max(quad_aspect, 0.001)];
   const sampleUv = [
     Math.floor(uv[0] / cell[0]) * cell[0] + cell[0] * 0.5,
     Math.floor(uv[1] / cell[1]) * cell[1] + cell[1] * 0.5,
@@ -175,10 +175,11 @@ describe("Video Effects WYSIWYG Parity Contract (RGB Split, Pixelate, Scanlines,
         [0.99, 0.99],
       ];
       for (const res of resolutions) {
+        const aspect = res[0] / res[1];
         for (const size of sizes) {
           for (const uv of testUvs) {
-            const glsl = evalGlslPixelate(uv, size, res);
-            const wgsl = evalWgslPixelate(uv, size, res);
+            const glsl = evalGlslPixelate(uv, size, [1920, 1920 / aspect]);
+            const wgsl = evalWgslPixelate(uv, size / 1920, aspect);
 
             expect(glsl.cell[0]).toBeCloseTo(wgsl.cell[0], 7);
             expect(glsl.cell[1]).toBeCloseTo(wgsl.cell[1], 7);
@@ -196,15 +197,13 @@ describe("Video Effects WYSIWYG Parity Contract (RGB Split, Pixelate, Scanlines,
             effectId: "pixelate",
             intensity: 1.0,
             localTime: 0,
-            parameters: { pixelSize: 24.0 },
+            parameters: { pixelateSize: 24.0 },
             compositing: { primitive: "Pixelate" },
           } as any,
         ],
       });
       const request = buildNativeVideoProjectRequest(makeScene([layer]));
-      expect(request?.layers[0].colorGrade).toMatchObject({
-        pixelateSize: 24.0,
-      });
+      expect(request?.layers[0].colorGrade?.pixelateSize).toBeCloseTo(24.0 / 1920, 7);
       expect(getNativePreviewBlockers(makeScene([layer]))).toEqual([]);
     });
   });

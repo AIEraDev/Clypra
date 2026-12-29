@@ -1,7 +1,18 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { BodyMaskCache } from "../segmentation/maskCache";
-import { getBodySegmentationConfig } from "../segmentation/segmentationConfig";
-import { makeBodyMaskCacheKey } from "../segmentation/bodySegmentationWorkerClient";
+import {
+  applyReleaseGateToSegmentationConfig,
+  getBodySegmentationConfig,
+  resetBodySegmentationConfigForTests,
+} from "../segmentation/segmentationConfig";
+import {
+  getLastBodySegmentationStatus,
+  isLiveSegmentationWorkerEnabled,
+  makeBodyMaskCacheKey,
+  resetBodySegmentationClientStateForTests,
+  segmentBodyMask,
+} from "../segmentation/bodySegmentationWorkerClient";
+import { toast } from "@/lib/toast";
 
 function createMockImageData(width = 1, height = 1): ImageData {
   return {
@@ -68,19 +79,89 @@ describe("Body Effects — ML Segmentation & Mask Cache Safety", () => {
     });
   });
 
-  // ─── 2. SEGMENTATION CONFIG & NETWORK FALLBACK ───────────────────────────
-  describe("getBodySegmentationConfig", () => {
+  // ─── 2. SEGMENTATION CONFIG, RELEASE GATE & OFFLINE BEHAVIOR ─────────────
+  describe("getBodySegmentationConfig & release gate", () => {
     const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      resetBodySegmentationConfigForTests();
+      resetBodySegmentationClientStateForTests();
+    });
 
     afterEach(() => {
       globalThis.fetch = originalFetch;
+      vi.restoreAllMocks();
     });
 
-    it("should fallback to 'heuristic' runtime on remote config fetch failure", async () => {
+    it("falls back safely with offline reason when remote config fetch fails in dev", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Network Error"));
 
       const config = await getBodySegmentationConfig();
-      expect(config.runtime).toBeDefined();
+      expect(config.runtime).toBe("heuristic");
+      expect(config.gateReason).toBe("offline-unavailable");
+    });
+
+    it("blocks remote model/runtime/WASM URLs in release builds", async () => {
+      const blocked = applyReleaseGateToSegmentationConfig(
+        {
+          runtime: "mediapipe",
+          modelUrl: "https://storage.googleapis.com/mediapipe-models/selfie_segmenter.tflite",
+          runtimeScriptUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs",
+          wasmBaseUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm",
+        },
+        true,
+      );
+      expect(blocked.releaseGateBlocked).toBe(true);
+      expect(blocked.gateReason).toBe("remote-url-blocked");
+      expect(blocked.modelUrl).toBeUndefined();
+      expect(blocked.runtimeScriptUrl).toBeUndefined();
+      expect(blocked.wasmBaseUrl).toBeUndefined();
+      expect(blocked.releaseGateViolations).toEqual([
+        "remote-model-url",
+        "remote-runtime-url",
+        "remote-wasm-url",
+      ]);
+
+      const releaseConfig = await getBodySegmentationConfig({ isRelease: true });
+      expect(releaseConfig.releaseGateBlocked).toBe(true);
+      expect(releaseConfig.modelUrl).toBeUndefined();
+      expect(isLiveSegmentationWorkerEnabled(false)).toBe(false);
+      expect(isLiveSegmentationWorkerEnabled(true)).toBe(true);
+    });
+
+    it("surfaces a visible warning (not silent) when offline config fails in live worker", async () => {
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error("Offline"));
+      const warnSpy = vi.spyOn(toast, "warning").mockReturnValue("toast-1");
+      const mockCtx = {
+        drawImage: vi.fn(),
+        getImageData: vi.fn(() => createMockImageData(4, 4)),
+      };
+      const fakeCanvas = {
+        width: 4,
+        height: 4,
+        getContext: vi.fn(() => mockCtx),
+      };
+      const origCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, "createElement").mockImplementation((tag: string) =>
+        tag === "canvas" ? (fakeCanvas as unknown as HTMLCanvasElement) : origCreateElement(tag),
+      );
+      const origOffscreen = (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas;
+      (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas = undefined;
+      try {
+        const res = await segmentBodyMask(fakeCanvas as unknown as HTMLCanvasElement, {
+          clipId: "clip-offline-1",
+          effectId: "fx-offline-1",
+          renderer: "body_glow",
+          width: 4,
+          height: 4,
+          time: 0.2,
+        });
+        expect(res).toBeNull();
+        expect(warnSpy).toHaveBeenCalledWith("bodyEffects.liveWorkerOffline");
+        expect(getLastBodySegmentationStatus().reason).toBe("offline-unavailable");
+      } finally {
+        (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas = origOffscreen;
+      }
     });
   });
 

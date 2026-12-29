@@ -1,5 +1,9 @@
 export type BodySegmentationRuntime = "heuristic" | "onnx" | "mediapipe";
 
+export type BodySegmentationGateReason =
+  | "remote-url-blocked"
+  | "offline-unavailable";
+
 export interface BodySegmentationRequest {
   requestId: number;
   cacheKey: string;
@@ -9,6 +13,7 @@ export interface BodySegmentationRequest {
   runtimeScriptUrl?: string;
   wasmBaseUrl?: string;
   minConfidence: number;
+  enforceReleaseGate?: boolean;
 }
 
 export interface BodySegmentationRuntimeConfig {
@@ -19,6 +24,9 @@ export interface BodySegmentationRuntimeConfig {
   minConfidence?: number;
   requestTimeoutMs?: number;
   cacheMaxEntries?: number;
+  releaseGateBlocked?: boolean;
+  releaseGateViolations?: string[];
+  gateReason?: BodySegmentationGateReason;
 }
 
 export interface BodySegmentationResponse {

@@ -10,6 +10,7 @@ import { evaluateTimelineSceneCached } from "@/core/evaluation/evaluator";
 import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame, exportCreatorThumbnail } from "@/lib/platform/tauri";
 import { segmentBodyMask, createCutoutCanvas } from "@/features/body-effects";
+import { toast } from "@/lib/toast";
 
 export interface RenderFrameOptions {
   timestampSeconds: number;
@@ -112,6 +113,10 @@ export async function generateThumbnailCutout(
   baseCanvas: HTMLCanvasElement,
   options: { time: number },
 ): Promise<HTMLCanvasElement | null> {
+  if (import.meta.env?.PROD) {
+    toast.warning("thumbnail.cutoutUnavailableRelease");
+    return null;
+  }
   const mask = await segmentBodyMask(baseCanvas, {
     effectId: "thumbnail_cutout",
     renderer: "subject_cutout",
@@ -119,7 +124,10 @@ export async function generateThumbnailCutout(
     width: baseCanvas.width,
     height: baseCanvas.height,
   });
-  if (!mask) return null;
+  if (!mask) {
+    toast.warning("thumbnail.cutoutUnavailable");
+    return null;
+  }
   return createCutoutCanvas(baseCanvas, mask);
 }
 

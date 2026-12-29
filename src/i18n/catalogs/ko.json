@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "복사됨",
   "export.recommendation.bestMatch": "최적",
   "export.recommendation.upscaleTitle": "업스케일 경고 ({source} → {target})",
-  "export.recommendation.upscaleBody": "원본 영상은 {source}입니다. {target}로 내보내도 실제 디테일은 늘지 않고 파일만 커집니다."
+  "export.recommendation.upscaleBody": "원본 영상은 {source}입니다. {target}로 내보내도 실제 디테일은 늘지 않고 파일만 커집니다.",
+  "compatibility.updateRequired": "업데이트 필요",
+  "compatibility.requiresVersion": "Clypra {{version}} 이상이 필요합니다",
+  "compatibility.updateAction": "Clypra 업데이트",
+  "compatibility.rendererUnsupported": "이 항목은 현재 Clypra({{current}})보다 최신인 렌더러 {{version}}이(가) 필요합니다.",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "미검증 카탈로그 효과 표시(개발)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "개발 빌드에서 초안 및 로컬 검증된 효과, 필터, 전환을 표시합니다.",
+  "effects.unavailable.title": "효과를 사용할 수 없음",
+  "effects.unavailable.desc": "효과 \"{{id}}\"을(를) 이 카탈로그에서 찾을 수 없습니다. 프로젝트는 계속 편집, 저장 및 내보낼 수 있습니다.",
+  "effects.unavailable.exportWarning": "사용할 수 없는 효과 {{count}}개가 내보내기 시 건너뛰어집니다.",
+  "bodyEffects.liveWorkerBlockedRelease": "릴리스 빌드에서 실시간 인물 미리보기는 로컬 내장 모델이 필요합니다. 이 효과를 미리보고 내보내려면 피사체 매트를 베이크하세요.",
+  "bodyEffects.liveWorkerOffline": "오프라인에서는 실시간 인물 세분화를 사용할 수 없습니다. 계속하려면 로컬 피사체 매트를 베이크하세요.",
+  "thumbnail.cutoutUnavailableRelease": "썸네일 피사체 누끼에는 릴리스 빌드의 로컬 네이티브 세그멘터가 필요합니다. 누끼 없이 생성되었습니다.",
+  "thumbnail.cutoutUnavailable": "이 썸네일의 피사체 누끼를 생성할 수 없습니다.",
+  "bodyEffects.captureUnavailableRelease": "실시간 인물 및 포즈 캡처는 릴리스 빌드에서 로컬 내장 모델이 필요합니다. 계속하려면 피사체 매트를 베이크하세요."
 }

@@ -87,9 +87,21 @@ export interface SettingsStore {
   transferSaveDirectory: string | null;
   setTransferSaveDirectory: (v: string | null) => void;
   // Release 7 experimental feature flags
-  experimentalFlags: Partial<Record<"speedRamping" | "reversePlayback" | "subjectMatteModels", boolean>>;
+  experimentalFlags: Partial<
+    Record<
+      | "speedRamping"
+      | "reversePlayback"
+      | "subjectMatteModels"
+      | "showUnvalidatedCatalogItems",
+      boolean
+    >
+  >;
   setExperimentalFlag: (
-    key: "speedRamping" | "reversePlayback" | "subjectMatteModels",
+    key:
+      | "speedRamping"
+      | "reversePlayback"
+      | "subjectMatteModels"
+      | "showUnvalidatedCatalogItems",
     enabled: boolean,
   ) => void;
 }

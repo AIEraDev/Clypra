@@ -138,7 +138,8 @@ pub async fn start_video_export(
     // Build filter complex for mixing if we have valid audio clips
     if !valid_audio_clips.is_empty() {
         let total_duration = config.total_frames as f64 / config.frame_rate;
-        let filter_complex = build_export_audio_filter_complex(&valid_audio_clips, total_duration);
+        let filter_complex =
+            build_export_audio_filter_complex(&valid_audio_clips, total_duration, &config.codec);
         cmd.arg("-filter_complex").arg(filter_complex);
 
         // Map streams explicitly: compositor video [v], mixed audio [a]
@@ -150,8 +151,13 @@ pub async fn start_video_export(
         cmd.arg("-ar").arg("48000"); // Lock output sample rate
         cmd.arg("-b:a").arg("128k");
     } else {
-        // Native compositor readback is already top-to-bottom RGBA.
+        // Native compositor readback is already top-to-bottom RGBA. Convert RGBA -> YUV
+        // explicitly with Rec.709 limited-range matrix to match `-colorspace bt709 -color_range tv`
+        // tags (FFmpeg swscale defaults to BT.601 otherwise, shifting greens on saturated colours).
         cmd.arg("-map").arg("0:v");
+        if let Some(vf) = export_video_scale_filter(&config.codec) {
+            cmd.arg("-vf").arg(vf);
+        }
     }
 
     // Video codec settings with hardware acceleration and Rec.709 color tagging

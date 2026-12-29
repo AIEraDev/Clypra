@@ -29,8 +29,27 @@ self.onmessage = async (event: MessageEvent<BodySegmentationRequest>) => {
   self.postMessage(response);
 };
 
+function isRemoteUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  return /^(https?:|\/\/)/i.test(url.trim());
+}
+
 async function segment(request: BodySegmentationRequest): Promise<BodySegmentationResponse> {
   try {
+    if (
+      request.enforceReleaseGate &&
+      (isRemoteUrl(request.modelUrl) ||
+        isRemoteUrl(request.runtimeScriptUrl) ||
+        isRemoteUrl(request.wasmBaseUrl))
+    ) {
+      return {
+        requestId: request.requestId,
+        cacheKey: request.cacheKey,
+        runtimeUsed: "fallback",
+        error: "Remote model or runtime URL blocked by release gate.",
+      };
+    }
+
     let mask: ImageData | null = null;
     let runtimeUsed: BodySegmentationRuntime | "fallback" = request.runtime;
 

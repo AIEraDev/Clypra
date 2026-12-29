@@ -1,6 +1,6 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
-import type { Clip, Track } from "@/types";
+import type { Clip, Track, TransitionTimelineItem } from "@/types";
 import type { Gap } from "@/types/gap";
 import { shouldAutoPruneTrack, resolvePrimaryVideoTrackId } from "@/lib/timeline/trackTypeConfig";
 import { followMainTrack, removedBefore } from "@/lib/timeline/followMainTrack";
@@ -9,15 +9,26 @@ interface TimelineState {
   tracks: Track[];
   clips: Clip[];
   gaps: Gap[];
+  transitions?: TransitionTimelineItem[];
   mainVideoTrackId?: string | null;
   epoch: number;
 }
 
-type TimelineSnapshot = Pick<TimelineState, "tracks" | "clips" | "gaps" | "mainVideoTrackId">;
+type TimelineSnapshot = Pick<
+  TimelineState,
+  "tracks" | "clips" | "gaps" | "transitions" | "mainVideoTrackId"
+>;
 
 function cloneClipSnapshot(clip: Clip): Clip {
   if (typeof structuredClone === "function") return structuredClone(clip);
   return JSON.parse(JSON.stringify(clip)) as Clip;
+}
+
+function cloneTransitionSnapshot(
+  transition: TransitionTimelineItem,
+): TransitionTimelineItem {
+  if (typeof structuredClone === "function") return structuredClone(transition);
+  return JSON.parse(JSON.stringify(transition)) as TransitionTimelineItem;
 }
 
 function cloneSnapshot(state: Partial<TimelineState>): TimelineSnapshot {
@@ -25,6 +36,10 @@ function cloneSnapshot(state: Partial<TimelineState>): TimelineSnapshot {
     tracks: (state.tracks ?? []).map((track) => ({ ...track })),
     clips: (state.clips ?? []).map(cloneClipSnapshot),
     gaps: (state.gaps ?? []).map((gap) => ({ ...gap, metadata: gap.metadata ? { ...gap.metadata } : gap.metadata })),
+    transitions:
+      state.transitions !== undefined
+        ? state.transitions.map(cloneTransitionSnapshot)
+        : undefined,
     mainVideoTrackId: state.mainVideoTrackId ?? null,
   };
 }
@@ -152,11 +167,25 @@ export class RippleDeleteRangeCommand implements Command {
       mainVideoTrackId = resolvePrimaryVideoTrackId(tracks);
     }
 
+    const survivingClipIds = new Set(nextClips.map((clip) => clip.id));
+    const nextTransitions =
+      state.transitions !== undefined
+        ? state.transitions
+            .filter(
+              (tr) =>
+                survivingClipIds.has(tr.fromItemId) &&
+                survivingClipIds.has(tr.toItemId) &&
+                !deletedTrackIds.has(tr.placement.trackId),
+            )
+            .map(cloneTransitionSnapshot)
+        : undefined;
+
     return {
       ...state,
       tracks,
       clips: nextClips,
       gaps: nextGaps.filter((gap) => !deletedTrackIds.has(gap.trackId)),
+      ...(nextTransitions !== undefined ? { transitions: nextTransitions } : {}),
       mainVideoTrackId,
       epoch: state.epoch + 1,
     };

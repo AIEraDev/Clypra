@@ -619,6 +619,20 @@ function resolveNativeMpgStack(
   return grade;
 }
 
+export const REFERENCE_WIDTH_PX = 1920;
+
+/**
+ * Scale a pixel-unit renderer parameter authored at the 1080p reference width
+ * (`1920 px`) to the target output width.
+ */
+export function scalePxFrom1080p(pxAt1080p: number, outputWidth: number): number {
+  const safeWidth =
+    Number.isFinite(outputWidth) && outputWidth > 0
+      ? outputWidth
+      : REFERENCE_WIDTH_PX;
+  return pxAt1080p * (safeWidth / REFERENCE_WIDTH_PX);
+}
+
 export function getNativeColorGrade(
   adjustments: EvaluatedMediaLayer["adjustments"],
   colorGrade: EvaluatedMediaLayer["colorGrade"],
@@ -626,6 +640,7 @@ export function getNativeColorGrade(
   effects: EvaluatedMediaLayer["effects"],
   mpgStack?: ReadonlyArray<{ type: string; params?: Record<string, unknown> }>,
   mask?: EvaluatedMediaLayer["mask"],
+  outputWidth: number = REFERENCE_WIDTH_PX,
 ): NativeColorGradeSnapshot | null | undefined {
   const grade = colorGrade as Record<string, unknown> | undefined;
   const activeFilter = filter && filter.intensity > 0.001 ? filter : undefined;
@@ -980,14 +995,17 @@ export function getNativeColorGrade(
       renderer === "pixelate" ||
       effect.effectId === "pixelate"
     ) {
-      const amount = Number(
-        effect.parameters.pixelSize ?? effect.parameters.amount ?? 18,
-      );
+      const amount = Number(effect.parameters.pixelateSize ?? 18);
       if (!Number.isFinite(amount) || amount < 0) return null;
-      pixelateSize = Math.max(
-        pixelateSize,
-        Math.max(2, Math.floor(amount * effect.intensity)),
-      );
+      if (effect.intensity > 0.001 && amount > 1) {
+        // Emit fraction of reference output width (px_at_1080p / 1920) so the
+        // shader never reads textureDimensions(t_diffuse) and block count stays
+        // identical across export, preview full/half/quarter, and edit proxies.
+        const effectivePx = amount * effect.intensity;
+        if (effectivePx > 1) {
+          pixelateSize = Math.max(pixelateSize, effectivePx / REFERENCE_WIDTH_PX);
+        }
+      }
     } else if (
       (effect as any).compositing?.primitive === "Scanlines" ||
       renderer === "scanlines" ||
@@ -2137,7 +2155,7 @@ export function buildBlurBackgroundColorGrade(
     lutSize: 33,
     blurStrength: blurRadius > 0 ? 1 : 0,
     blurRadius,
-    pixelateSize: 1,
+    pixelateSize: 0,
     scanlineCount: 0,
     scanlineIntensity: 0,
     rgbSplitX: 0,
@@ -2291,6 +2309,7 @@ export function buildNativeVideoProjectRequest(
       layer.effects,
       scene.activeFilter?.effectStack,
       layer.mask,
+      canvasWidth,
     );
     const bodyEffect = getNativeBodyEffect(layer, rasterLayers);
     const isCutout = layer.layerId.endsWith(":subject-cutout");
@@ -2862,8 +2881,15 @@ export function buildNativeFrameRequest(
     effectLayers?: NativeEffectLayerSnapshot[];
     /** Filmstrip/project-thumbnail callers intentionally render source pixels. */
     applyEffectPacks?: boolean;
+    /** Export (`frameStep`/`quality: "full"`) never substitutes edit proxies unless explicitly opted in. */
+    useProxy?: boolean;
   } = {},
 ): NativeFrameRequest | null {
+  const allowProxy =
+    intent.useProxy ??
+    (intent.mode !== "frameStep" && intent.quality !== "full");
+  const resolveLayerVideoPath = (sourcePath: string): string =>
+    toNativePath(allowProxy ? resolvePreviewVideoPath(sourcePath) : sourcePath);
   const request = buildNativeVideoProjectRequest(
     scene,
     rasterLayers,
@@ -2896,6 +2922,7 @@ export function buildNativeFrameRequest(
         layer.effects,
         scene.activeFilter?.effectStack,
         layer.mask,
+        outputWidth,
       );
       const bodyEffect = getNativeBodyEffect(layer, rasterLayers);
       const isCutout = layer.layerId.endsWith(":subject-cutout");
@@ -2904,7 +2931,7 @@ export function buildNativeFrameRequest(
       return {
         assetId: layer.mediaId,
         layerId: layer.layerId,
-        videoPath: toNativePath(resolvePreviewVideoPath(layer.sourcePath)),
+        videoPath: resolveLayerVideoPath(layer.sourcePath),
         sourceTime: secondsToNativeTime(
           layer.sourceTime,
           Math.max(0, Math.round(layer.sourceTime * Math.max(frameRate, 1))),
@@ -2930,7 +2957,7 @@ export function buildNativeFrameRequest(
     videoLayers.push({
       assetId: NATIVE_BACKGROUND_MEDIA_LAYER_ID,
       layerId: NATIVE_BACKGROUND_MEDIA_LAYER_ID,
-      videoPath: toNativePath(resolvePreviewVideoPath(nativeBackgroundLayer.videoPath)),
+      videoPath: resolveLayerVideoPath(nativeBackgroundLayer.videoPath),
       sourceTime: secondsToNativeTime(
         nativeBackgroundLayer.timeSecs,
         frameIndex,
@@ -2956,7 +2983,7 @@ export function buildNativeFrameRequest(
     videoLayers.unshift({
       assetId: blurBgLayer.layerId ?? "blur-bg",
       layerId: blurBgLayer.layerId ?? "blur-bg",
-      videoPath: toNativePath(resolvePreviewVideoPath(blurBgLayer.videoPath)),
+      videoPath: resolveLayerVideoPath(blurBgLayer.videoPath),
       sourceTime: secondsToNativeTime(blurBgLayer.timeSecs, frameIndex),
       x: blurBgLayer.x ?? 0,
       y: blurBgLayer.y ?? 0,

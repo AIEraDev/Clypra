@@ -1,6 +1,7 @@
 import type { Command } from "@/core/history/Command";
 import type { CommandJournal } from "@/core/history/CommandJournal";
 import { SplitClipCommand } from "@/core/history/commands/SplitClipCommand";
+import { reconcileSubjectMatteOnSplit } from "@/features/body-effects/bake/clymatteStore";
 import { TrimClipCommand } from "@/core/history/commands/TrimClipCommand";
 import { RippleDeleteRangeCommand } from "@/core/history/commands/RippleDeleteRangeCommand";
 import { AddClipCommand, DeleteClipCommand } from "@/core/history/commands/DeleteClipCommand";
@@ -106,6 +107,11 @@ function executeOp(
       if (statesEqual(prev, next)) {
         return { ok: false, error: { code: "NO_OP_EFFECT", message: `Op ${opIndex} (split) produced no state change`, opIndex } };
       }
+      const splitLeftId = cmd.getLeftClipId();
+      const splitRightId = cmd.getRightClipId();
+      if (splitLeftId && splitRightId) {
+        reconcileSubjectMatteOnSplit(clip.id, splitLeftId, splitRightId);
+      }
       if (op.as) {
         const prevIds = new Set(prev.clips.map((c) => c.id));
         const created = next.clips
@@ -190,6 +196,11 @@ function executeOp(
           const prev = getState();
           const splitLeft = new SplitClipCommand(currentClip.id, startSec, frameRate, currentClip);
           const next = runCommand(splitLeft);
+          const leftSplitA = splitLeft.getLeftClipId();
+          const leftSplitB = splitLeft.getRightClipId();
+          if (leftSplitA && leftSplitB) {
+            reconcileSubjectMatteOnSplit(currentClip.id, leftSplitA, leftSplitB);
+          }
           const prevIds = new Set(prev.clips.map((c) => c.id));
           const created = next.clips
             .filter((c) => !prevIds.has(c.id))
@@ -203,6 +214,11 @@ function executeOp(
           const prev = getState();
           const splitRight = new SplitClipCommand(currentClip.id, endSec, frameRate, currentClip);
           const next = runCommand(splitRight);
+          const rightSplitA = splitRight.getLeftClipId();
+          const rightSplitB = splitRight.getRightClipId();
+          if (rightSplitA && rightSplitB) {
+            reconcileSubjectMatteOnSplit(currentClip.id, rightSplitA, rightSplitB);
+          }
           const prevIds = new Set(prev.clips.map((c) => c.id));
           const created = next.clips
             .filter((c) => !prevIds.has(c.id))

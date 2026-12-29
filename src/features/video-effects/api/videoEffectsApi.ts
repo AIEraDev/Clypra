@@ -9,6 +9,7 @@
 import { VideoEffectManifest, VideoEffectItem, EffectPreset, VideoEffectCategory, EffectCategory } from "../types";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
 import { getCacheCoordinator } from "@/core/cache/cacheCoordinator";
+import { normalizeCatalogArray } from "@/lib/catalog/catalogAvailability";
 
 const BASE = getApiBaseUrl();
 
@@ -94,7 +95,7 @@ export class VideoEffectsApi {
       throw new Error(`Failed to load renderer effects: ${res.statusText}`);
     }
 
-    return res.json();
+    return normalizeCatalogArray<EffectPreset>(await res.json());
   }
 
   /**
@@ -116,7 +117,7 @@ export class VideoEffectsApi {
         throw new Error(`HTTP ${res.status}: ${errorText || res.statusText}`);
       }
 
-      return res.json();
+      return normalizeCatalogArray<EffectPreset>(await res.json());
     } catch (error) {
       console.error(`[VideoEffectsApi] Exception fetching ${category} effects:`, error);
       if (error instanceof Error) {

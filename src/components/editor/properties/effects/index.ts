@@ -12,4 +12,3 @@ export { TimelineEffectSection } from "./sections/TimelineEffectSection";
 export { EffectsFiltersSection } from "./sections/EffectsFiltersSection";
 export { EffectStylePanel } from "./sections/EffectStylePanel";
 export { ChromaKeySection } from "./sections/ChromaKeySection";
-export { TransitionSection } from "./sections/TransitionSection";

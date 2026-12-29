@@ -34,7 +34,13 @@ import {
   ExportBlockedError,
   type MissingTextEffect,
 } from "./exportPreflight";
+import {
+  isEffectUnavailable,
+  isFilterUnavailable,
+  isTransitionUnavailable,
+} from "@/lib/catalog/catalogAvailability";
 import { perfLogService } from "@/services/perfLogService";
+import { dlog, flushBatch } from "@/lib/devLog";
 
 /**
  * Video export progress - Re-exported from types/export
@@ -142,6 +148,15 @@ export interface VideoExportResult {
 
   /** Persistent record of any text effects that degraded to base typography */
   degradedTextEffects?: MissingTextEffect[];
+
+  /** Non-blocking warnings for unavailable catalog effects/filters/transitions */
+  unavailableEffects?: Array<{
+    kind: string;
+    id: string;
+    clipId: string;
+    clipName: string;
+    reason: string;
+  }>;
 }
 
 /**
@@ -195,7 +210,43 @@ export async function exportVideo(
   } = config;
 
   // Preflight dependency check: enforce §1.2 zero silent-fallback contract
-  const preflight = await verifyExportDependencies(clips as any, { assets });
+  const preflight = await verifyExportDependencies(clips as any, {
+    assets,
+    transitions: config.transitions,
+  });
+  const unavailableEffects = preflight.unavailableEffects ?? [];
+  if (unavailableEffects.length > 0) {
+    console.warn(
+      "[videoExport] ⚠️ Unavailable catalog effects/transitions will be skipped during export:",
+      unavailableEffects,
+    );
+  }
+  // Non-mutating export-only filter: skip unavailable effects/filters/transitions
+  // during rendering while preserving pinned IDs verbatim in the saved project.
+  const renderClips =
+    unavailableEffects.length > 0
+      ? clips.map((clip) => {
+          const nextFilter =
+            clip.filter && isFilterUnavailable(clip.filter)
+              ? undefined
+              : clip.filter;
+          const nextEffects = clip.effects
+            ? clip.effects.filter((fx) => !isEffectUnavailable(fx))
+            : clip.effects;
+          if (nextFilter === clip.filter && nextEffects?.length === clip.effects?.length) {
+            return clip;
+          }
+          return {
+            ...clip,
+            filter: nextFilter,
+            effects: nextEffects,
+          };
+        })
+      : clips;
+  const renderTransitions =
+    unavailableEffects.length > 0
+      ? transitions.filter((tr) => !isTransitionUnavailable(tr))
+      : transitions;
   if (!preflight.ready) {
     if (
       preflight.missingImageAssets.length > 0 ||
@@ -361,6 +412,7 @@ export async function exportVideo(
 
   let inFlightWritePromise: Promise<void> | null = null;
   const nativeRasterBridge = new NativeRasterBridge();
+  const loggedExportSourceKeys = new Set<string>();
 
   // EX-3 fix: Removed AudioContext/OscillatorNode keepalive. The pattern was intended
   // to prevent Chromium background-tab throttling of setTimeout, but Tauri's WebView is
@@ -397,12 +449,12 @@ export async function exportVideo(
       // Evaluate scene for this frame using the canonical evaluator
       const scene = evaluateTimelineSceneCached(
         time,
-        clips,
+        renderClips,
         tracks,
         assets,
         project,
         epoch,
-        transitions,
+        renderTransitions,
       );
       let frameBytes: Uint8Array;
       const frameKey = startFrameIndex + i;
@@ -444,9 +496,28 @@ export async function exportVideo(
         width,
         height,
         [...rasterLayers, ...smartOverlayRasters],
-        { mode: "frameStep", quality: "full" },
+        { mode: "frameStep", quality: "full", useProxy: false },
       );
       if (nativeRequest) {
+        for (const vLayer of nativeRequest.project.videoLayers) {
+          const logKey = `${vLayer.layerId}:${vLayer.videoPath}`;
+          if (!loggedExportSourceKeys.has(logKey)) {
+            loggedExportSourceKeys.add(logKey);
+            const original = assets.find((a) => a.id === vLayer.assetId)?.path ?? vLayer.videoPath;
+            const isProxy =
+              /\/proxies\/intra_/i.test(vLayer.videoPath) ||
+              (original !== "" && original !== vLayer.videoPath);
+            dlog("export", "export:source-path", {
+              clipId: vLayer.layerId,
+              mediaId: vLayer.assetId,
+              isProxy,
+              sourceKind: isProxy ? "proxy" : "original",
+              videoPath: vLayer.videoPath,
+              outputWidth: width,
+              outputHeight: height,
+            });
+          }
+        }
         if (config.directGpuPipe) {
           try {
             await invoke("render_and_write_export_frame", {
@@ -534,6 +605,7 @@ export async function exportVideo(
     }
   } finally {
     nativeRasterBridge.dispose();
+    await flushBatch().catch(() => {});
     // Release global image bitmaps and evaluated frames to free up memory
     try {
       getResourceCache().clear();
@@ -556,6 +628,7 @@ export async function exportVideo(
     ...(preflight.missingEffects.length > 0
       ? { degradedTextEffects: preflight.missingEffects }
       : {}),
+    ...(unavailableEffects.length > 0 ? { unavailableEffects } : {}),
   };
 }
 

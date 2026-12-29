@@ -667,6 +667,7 @@ pub fn run() {
             get_media_metadata,
             check_file_exists,
             commands::perf_driver::notify_perf_driver_transport_state,
+            commands::perf_driver::notify_perf_driver_export_result,
             decode_image_rgba,
             get_video_render_metadata,
             #[allow(deprecated)]

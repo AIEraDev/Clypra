@@ -285,6 +285,32 @@ fn is_false(value: &bool) -> bool {
 static ACTIVE_PHASE_ID: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
     std::sync::OnceLock::new();
 static TRANSPORT_PLAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PENDING_EXPORT_RESULTS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<serde_json::Value>>>,
+> = std::sync::OnceLock::new();
+
+#[cfg(feature = "perf-driver")]
+pub(crate) fn register_perf_driver_export(
+    request_id: String,
+) -> tokio::sync::oneshot::Receiver<serde_json::Value> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let map = PENDING_EXPORT_RESULTS.get_or_init(|| std::sync::Mutex::new(Default::default()));
+    if let Ok(mut guard) = map.lock() {
+        guard.insert(request_id, tx);
+    }
+    rx
+}
+
+#[tauri::command]
+pub fn notify_perf_driver_export_result(request_id: String, result: serde_json::Value) {
+    if let Some(map) = PENDING_EXPORT_RESULTS.get() {
+        if let Ok(mut guard) = map.lock() {
+            if let Some(tx) = guard.remove(&request_id) {
+                let _ = tx.send(result);
+            }
+        }
+    }
+}
 #[cfg_attr(not(feature = "perf-driver"), allow(dead_code))]
 // 3 500 ms gives HEVC 10-bit 1440p with a 10-second GOP enough time to:
 //   • open a VideoToolbox session (up to ~200 ms on a cold Metal device)
@@ -845,10 +871,18 @@ pub async fn run_perf_scenario(
                         Ok(())
                     }
                     "coldSeek" | "clipBoundary" => {
-                        crate::commands::native_playback::native_seek(
-                            app.clone(),
-                            action.frame_index.expect("validated frameIndex"),
-                        )?;
+                        let target_frame = action.frame_index.expect("validated frameIndex");
+                        let state =
+                            crate::commands::native_playback::native_seek(app.clone(), target_frame)?;
+                        let time_seconds = (state.audio_position_ticks.max(0) as f64) / 1_000_000.0;
+                        let _ = app.emit(
+                            "clypra://perf-driver-transport",
+                            serde_json::json!({
+                                "action": "seek",
+                                "timeSeconds": time_seconds,
+                            }),
+                        );
+                        tokio::time::sleep(Duration::from_millis(100)).await;
                         Ok(())
                     }
                     "scrubSweep" => {

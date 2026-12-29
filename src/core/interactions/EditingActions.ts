@@ -469,6 +469,14 @@ export class EditingActions {
         };
       }
 
+      // Cancel any orphaned subject-matte bake and clear dangling source refs
+      // referencing the replaced pre-split clip ID.
+      void import("@/features/body-effects/bake/clymatteStore")
+        .then(({ reconcileSubjectMatteOnSplit }) => {
+          reconcileSubjectMatteOnSplit(clipId, leftClipId, rightClipId);
+        })
+        .catch(() => undefined);
+
       // Select only the right split. This keeps the split workflow focused on
       // the newly created continuation and prevents Delete from removing both
       // halves when the user immediately edits the selected result.

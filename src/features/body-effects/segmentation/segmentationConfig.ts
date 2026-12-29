@@ -1,4 +1,5 @@
 import type { BodySegmentationRuntime, BodySegmentationRuntimeConfig } from "./types";
+import { validateReleaseModelArtifact } from "../bake/releaseModelGate";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
 
 const API_BASE = getApiBaseUrl();
@@ -14,6 +15,10 @@ const DEFAULT_CONFIG: BodySegmentationRuntimeConfig = {
 };
 
 let configPromise: Promise<BodySegmentationRuntimeConfig> | null = null;
+
+function isReleaseBuild(): boolean {
+  return Boolean(import.meta.env?.PROD);
+}
 
 function getEnvValue(key: string): string | undefined {
   return (import.meta.env[key] as string | undefined) || undefined;
@@ -31,6 +36,58 @@ function envOverrides(): Partial<BodySegmentationRuntimeConfig> {
     ...(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_MODEL_URL") ? { modelUrl: getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_MODEL_URL") } : {}),
     ...(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL") ? { runtimeScriptUrl: getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL") } : {}),
     ...(getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_WASM_BASE_URL") ? { wasmBaseUrl: getEnvValue("VITE_CLYPRA_BODY_SEGMENTATION_WASM_BASE_URL") } : {}),
+  };
+}
+
+export function applyReleaseGateToSegmentationConfig(
+  config: BodySegmentationRuntimeConfig,
+  isRelease: boolean = isReleaseBuild(),
+): BodySegmentationRuntimeConfig {
+  if (!isRelease) {
+    return config;
+  }
+
+  const hasAnyUrl = Boolean(config.modelUrl || config.runtimeScriptUrl || config.wasmBaseUrl);
+  if (config.runtime === "heuristic" && !hasAnyUrl) {
+    return {
+      ...config,
+      modelUrl: undefined,
+      runtimeScriptUrl: undefined,
+      wasmBaseUrl: undefined,
+      releaseGateBlocked: false,
+      releaseGateViolations: undefined,
+      gateReason: undefined,
+    };
+  }
+
+  const modelId = config.runtime === "onnx" ? "modnet" : "mediapipe";
+  const gate = validateReleaseModelArtifact({
+    modelId,
+    modelUrl: config.modelUrl,
+    runtimeScriptUrl: config.runtimeScriptUrl,
+    wasmBaseUrl: config.wasmBaseUrl,
+  });
+
+  if (!gate.allowed) {
+    return {
+      runtime: "heuristic",
+      minConfidence: config.minConfidence ?? DEFAULT_CONFIG.minConfidence,
+      requestTimeoutMs: config.requestTimeoutMs ?? DEFAULT_CONFIG.requestTimeoutMs,
+      cacheMaxEntries: config.cacheMaxEntries ?? DEFAULT_CONFIG.cacheMaxEntries,
+      modelUrl: undefined,
+      runtimeScriptUrl: undefined,
+      wasmBaseUrl: undefined,
+      releaseGateBlocked: true,
+      releaseGateViolations: gate.violations.map((v) => v.code),
+      gateReason: "remote-url-blocked",
+    };
+  }
+
+  return {
+    ...config,
+    releaseGateBlocked: false,
+    releaseGateViolations: undefined,
+    gateReason: undefined,
   };
 }
 
@@ -58,19 +115,60 @@ async function fetchRemoteConfig(): Promise<BodySegmentationRuntimeConfig> {
   };
 }
 
-export async function getBodySegmentationConfig(): Promise<BodySegmentationRuntimeConfig> {
+export async function getBodySegmentationConfig(
+  options: { isRelease?: boolean } = {},
+): Promise<BodySegmentationRuntimeConfig> {
+  const isRelease = options.isRelease ?? isReleaseBuild();
+  const overrides = envOverrides();
+
+  if (options.isRelease !== undefined) {
+    const candidate = { ...DEFAULT_CONFIG, ...overrides };
+    return applyReleaseGateToSegmentationConfig(candidate, isRelease);
+  }
+
   if (!configPromise) {
-    configPromise = fetchRemoteConfig()
-      .catch((error) => {
-        console.warn("[BodySegmentation] Falling back to default MediaPipe runtime config:", error);
-        return DEFAULT_CONFIG;
-      })
-      .then((remoteConfig) => ({
-        ...DEFAULT_CONFIG,
-        ...remoteConfig,
-        ...envOverrides(),
-      }));
+    if (isRelease) {
+      // In release builds, never fetch remote model/runtime configs; only allow
+      // explicitly bundled local overrides that pass releaseModelGate.
+      const candidate: BodySegmentationRuntimeConfig = {
+        runtime: overrides.runtime ?? DEFAULT_CONFIG.runtime,
+        modelUrl: overrides.modelUrl ?? DEFAULT_CONFIG.modelUrl,
+        runtimeScriptUrl: overrides.runtimeScriptUrl ?? DEFAULT_CONFIG.runtimeScriptUrl,
+        wasmBaseUrl: overrides.wasmBaseUrl ?? DEFAULT_CONFIG.wasmBaseUrl,
+        minConfidence: DEFAULT_CONFIG.minConfidence,
+        requestTimeoutMs: DEFAULT_CONFIG.requestTimeoutMs,
+        cacheMaxEntries: DEFAULT_CONFIG.cacheMaxEntries,
+      };
+      configPromise = Promise.resolve(
+        applyReleaseGateToSegmentationConfig(candidate, true),
+      );
+    } else {
+      configPromise = fetchRemoteConfig()
+        .catch((error) => {
+          console.warn("[BodySegmentation] Remote segmentation config unavailable:", error);
+          return {
+            runtime: "heuristic" as const,
+            minConfidence: DEFAULT_CONFIG.minConfidence,
+            requestTimeoutMs: DEFAULT_CONFIG.requestTimeoutMs,
+            cacheMaxEntries: DEFAULT_CONFIG.cacheMaxEntries,
+            gateReason: "offline-unavailable" as const,
+          };
+        })
+        .then((remoteConfig) =>
+          applyReleaseGateToSegmentationConfig(
+            {
+              ...remoteConfig,
+              ...overrides,
+            },
+            false,
+          ),
+        );
+    }
   }
 
   return configPromise;
+}
+
+export function resetBodySegmentationConfigForTests(): void {
+  configPromise = null;
 }

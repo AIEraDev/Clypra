@@ -472,6 +472,13 @@ export const useTimelineStore = create<TimelineStore>(
         const finalTransitions = (payload?.transitions ?? []).filter((tr: any) => {
           if (!tr?.id) return false;
           if (seenTransitionIds.has(tr.id)) return false;
+          // Drop orphaned transitions whose adjacent clip no longer exists.
+          if (
+            !seenClipIds.has(tr.fromItemId) ||
+            !seenClipIds.has(tr.toItemId)
+          ) {
+            return false;
+          }
           seenTransitionIds.add(tr.id);
           return true;
         });

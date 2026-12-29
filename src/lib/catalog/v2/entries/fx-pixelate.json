@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 2,
+  "id": "fx-pixelate",
+  "kind": "video-effect",
+  "version": 1,
+  "status": "draft",
+  "category": "stylize",
+  "displayNameKey": "catalog.videoEffects.fxPixelate",
+  "renderer": {
+    "id": "pixelate",
+    "engineMinVersion": "1.9.4"
+  },
+  "params": [
+    {
+      "key": "intensity",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "ratio",
+      "scaling": "none",
+      "neutralValue": 0
+    },
+    {
+      "key": "pixelateSize",
+      "type": "number",
+      "default": 16,
+      "min": 1,
+      "max": 64,
+      "step": 1,
+      "unit": "px",
+      "scaling": "resolution-width",
+      "neutralValue": 1
+    }
+  ],
+  "determinism": {
+    "deterministic": true,
+    "seeded": false,
+    "requiresPreviousFrame": false
+  },
+  "matteNeed": "none",
+  "conformance": {
+    "caseId": "fx-pixelate@v1",
+    "cardSha256": null,
+    "appCommit": "21c9f5034de6b3f8774a1cd1c4a0c72c25d1de22",
+    "validatedAt": null
+  }
+}

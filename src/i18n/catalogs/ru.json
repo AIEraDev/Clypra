@@ -1365,5 +1365,19 @@
   "settings.about.diagnosticsCopied": "Скопировано",
   "export.recommendation.bestMatch": "Оптимально",
   "export.recommendation.upscaleTitle": "Предупреждение об апскейле ({source} → {target})",
-  "export.recommendation.upscaleBody": "Исходник имеет качество {source}. Экспорт в {target} увеличит файл без реальной детализации."
+  "export.recommendation.upscaleBody": "Исходник имеет качество {source}. Экспорт в {target} увеличит файл без реальной детализации.",
+  "compatibility.updateRequired": "Требуется обновление",
+  "compatibility.requiresVersion": "Требуется Clypra {{version}} или новее",
+  "compatibility.updateAction": "Обновить Clypra",
+  "compatibility.rendererUnsupported": "Для этого элемента требуется рендерер {{version}}, новее текущей версии Clypra ({{current}}).",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "Показывать непроверенные эффекты каталога (dev)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "Показывает черновики и локально проверенные эффекты, фильтры и переходы в сборках для разработки.",
+  "effects.unavailable.title": "Эффект недоступен",
+  "effects.unavailable.desc": "Эффект \"{{id}}\" отсутствует в этом каталоге. Проект можно продолжать редактировать, сохранять и экспортировать без него.",
+  "effects.unavailable.exportWarning": "Недоступные эффекты ({{count}}) будут пропущены при экспорте.",
+  "bodyEffects.liveWorkerBlockedRelease": "Для предпросмотра в реальном времени в релизной сборке требуется локальная модель. Создайте маску объекта для предпросмотра и экспорта этого эффекта.",
+  "bodyEffects.liveWorkerOffline": "Сегментация в реальном времени недоступна без сети. Создайте локальную маску объекта, чтобы продолжить.",
+  "thumbnail.cutoutUnavailableRelease": "Вырезка объекта для миниатюр требует локального нативного сегментатора в релизной сборке. Миниатюра создана без вырезки.",
+  "thumbnail.cutoutUnavailable": "Не удалось создать вырезку объекта для этой миниатюры.",
+  "bodyEffects.captureUnavailableRelease": "Живой захват тела и позы требует локальной модели в релизной сборке. Создайте маску объекта, чтобы продолжить."
 }

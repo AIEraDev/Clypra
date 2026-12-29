@@ -1452,3 +1452,42 @@ fn encode_interactive_jpg1_payload_compresses_rgba_with_header_and_validates_bou
     assert!(super::encode_interactive_jpg1_payload(&rgba[..100], width, height).is_none());
     assert!(super::encode_interactive_jpg1_payload(&[], 0, 0).is_none());
 }
+
+#[test]
+fn prefetch_decode_budget_gives_transition_headroom() {
+    assert_eq!(
+        super::prefetch_decode_budget(1, false),
+        std::time::Duration::from_millis(500)
+    );
+    assert_eq!(
+        super::prefetch_decode_budget(2, false),
+        std::time::Duration::from_millis(1200)
+    );
+    assert_eq!(
+        super::prefetch_decode_budget(1, true),
+        std::time::Duration::from_millis(1200)
+    );
+    assert_eq!(
+        super::prefetch_decode_budget(2, true),
+        std::time::Duration::from_millis(1200)
+    );
+}
+
+#[test]
+fn resolve_lookahead_start_frame_resets_on_topology_change() {
+    // Normal forward continuation skips past already-queued frames for the same topology.
+    assert_eq!(
+        super::resolve_lookahead_start_frame(204, 212, Some(209), false),
+        210
+    );
+    // Entering/exiting a transition (clip_boundary / project_edit / generation) must
+    // decode from current_audio_frame instead of skipping 6 frames from the old topology.
+    assert_eq!(
+        super::resolve_lookahead_start_frame(204, 212, Some(209), true),
+        204
+    );
+    assert_eq!(
+        super::resolve_lookahead_start_frame(263, 271, Some(269), true),
+        263
+    );
+}

@@ -10,8 +10,7 @@ effects/
     ├── TimelineEffectSection.tsx
     ├── EffectsFiltersSection.tsx
     ├── EffectStylePanel.tsx
-    ├── ChromaKeySection.tsx
-    └── TransitionSection.tsx
+    └── ChromaKeySection.tsx
 ```
 
 ## Sections
@@ -55,20 +54,10 @@ Chroma key (green screen) effect controls.
 - Edge refinement
 - Spill suppression
 
-### TransitionSection
-Transition effect properties.
-
-**Used by:** Transition clips
-
-**Features:**
-- Transition type selection
-- Duration control
-- Transition-specific parameters
-
 ## Usage
 
 ```typescript
-import { ChromaKeySection, TransitionSection } from "@/components/editor/properties/effects";
+import { ChromaKeySection } from "@/components/editor/properties/effects";
 ```
 
 ## Effect Types

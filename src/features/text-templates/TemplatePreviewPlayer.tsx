@@ -7,6 +7,8 @@ import { getApiBaseUrl } from '@/lib/api';
 import { getFontLoader } from '@/core/fonts/FontLoader';
 import { resolveCanonicalFamily } from '@/core/fonts/fontRegistry';
 import { checkTemplateRendererCompatibility } from './templateCompatibility';
+import { CompatibilityBadge } from '@/components/ui/CompatibilityBadge';
+import { getAppVersionSync } from '@/lib/app/appVersion';
 import { resolveTemplateRenderInputs } from '@/lib/text/templateControls';
 
 export function renderTemplatePreviewFrame(
@@ -568,6 +570,20 @@ function computeTemplateContentBounds(
             height={artifact?.document.canvas.height || template.canvasHeight || template.height || 600}
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
+          {!rendererCompatibility.compatible && (
+            <div className="absolute inset-0 flex items-center justify-center bg-surface-app/75 p-2">
+              <CompatibilityBadge
+                result={{
+                  compatible: false,
+                  reason: "renderer-too-new",
+                  requiredVersion: rendererCompatibility.requiredVersion ?? "",
+                  currentVersion: getAppVersionSync(),
+                  action: "update",
+                  fallback: "lock-with-update",
+                }}
+              />
+            </div>
+          )}
         </div>
       );
     }

@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "コピー済み",
   "export.recommendation.bestMatch": "最適",
   "export.recommendation.upscaleTitle": "アップスケールの警告 ({source} → {target})",
-  "export.recommendation.upscaleBody": "元素材は {source} です。{target} で書き出すと画質は向上せずファイルサイズが大きくなります。"
+  "export.recommendation.upscaleBody": "元素材は {source} です。{target} で書き出すと画質は向上せずファイルサイズが大きくなります。",
+  "compatibility.updateRequired": "アップデートが必要です",
+  "compatibility.requiresVersion": "Clypra {{version}} 以降が必要です",
+  "compatibility.updateAction": "Clypra をアップデート",
+  "compatibility.rendererUnsupported": "この項目にはレンダラー {{version}} が必要です（現在の Clypra は {{current}} です）。",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "未検証のカタログ効果を表示 (開発用)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "開発ビルドで下書きおよびローカル検証済みのエフェクト、フィルター、トランジションを表示します。",
+  "effects.unavailable.title": "エフェクトを利用できません",
+  "effects.unavailable.desc": "エフェクト \"{{id}}\" はこのカタログに存在しません。プロジェクトは引き続き編集・保存・書き出しできます。",
+  "effects.unavailable.exportWarning": "利用できない {{count}} 件のエフェクトは書き出し時にスキップされます。",
+  "bodyEffects.liveWorkerBlockedRelease": "リリースビルドのライブプレビューにはローカル同梱モデルが必要です。被写体マットをベイクしてプレビューおよび書き出しを行ってください。",
+  "bodyEffects.liveWorkerOffline": "オフラインではライブ人物セグメンテーションを利用できません。ローカルの被写体マットをベイクして続行してください。",
+  "thumbnail.cutoutUnavailableRelease": "サムネイルの被写体切り抜きには、リリースビルドでローカルのネイティブセグメンターが必要です。切り抜きなしで生成されました。",
+  "thumbnail.cutoutUnavailable": "このサムネイルの被写体切り抜きを生成できませんでした。",
+  "bodyEffects.captureUnavailableRelease": "ライブの人物・ポーズ検出にはリリースビルドでローカル同梱モデルが必要です。続行するには被写体マットをベイクしてください。"
 }

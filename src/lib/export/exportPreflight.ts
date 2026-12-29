@@ -7,7 +7,7 @@
  * - Requires explicit user confirmation to proceed with base typography fallback.
  */
 
-import type { Clip, MediaAsset } from "@/types";
+import type { Clip, MediaAsset, TransitionTimelineItem } from "@/types";
 import { expandCompoundClips } from "@/core/timeline/compoundClips";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import { getTextEffectCache } from "@/features/text-effects/cache/persistentCache";
@@ -16,6 +16,11 @@ import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import { subjectMatteNeededRange } from "@/features/body-effects/bake/matteArtifact";
 import { isBakedBodyEffectRenderer } from "@/core/render/subjectMatteLayering";
+import {
+  findUnavailableProjectEffects,
+  type FindUnavailableOptions,
+  type UnavailableProjectEffect,
+} from "@/lib/catalog/catalogAvailability";
 
 export interface MissingTextEffect {
   clipId: string;
@@ -53,6 +58,8 @@ export interface ExportPreflightResult {
   missingAudioAssets: MissingAudioAsset[];
   missingSubjectMattes: MissingSubjectMatte[];
   missingFonts: string[];
+  /** Non-blocking warnings for effects/filters/transitions missing from the catalog or renderer. */
+  unavailableEffects?: UnavailableProjectEffect[];
 }
 
 export class ExportBlockedError extends Error {
@@ -120,7 +127,12 @@ export class ExportBlockedError extends Error {
  */
 export async function verifyExportDependencies(
   clips: Clip[],
-  options: { isOnline?: boolean; assets?: MediaAsset[] } = {}
+  options: {
+    isOnline?: boolean;
+    assets?: MediaAsset[];
+    transitions?: TransitionTimelineItem[];
+    catalogOptions?: FindUnavailableOptions;
+  } = {}
 ): Promise<ExportPreflightResult> {
   const isOnline = options.isOnline ?? (typeof navigator !== "undefined" ? navigator.onLine : true);
   const flattenedClips = expandCompoundClips(clips);
@@ -392,6 +404,12 @@ export async function verifyExportDependencies(
     }
   }
 
+  const unavailableEffects = findUnavailableProjectEffects(
+    flattenedClips,
+    options.transitions ?? [],
+    options.catalogOptions,
+  );
+
   return {
     ready:
       missingEffects.length === 0 &&
@@ -404,5 +422,6 @@ export async function verifyExportDependencies(
     missingAudioAssets,
     missingSubjectMattes,
     missingFonts,
+    ...(unavailableEffects.length > 0 ? { unavailableEffects } : {}),
   };
 }

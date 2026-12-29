@@ -1,5 +1,10 @@
 import type { EvaluatedMediaLayer, EvaluatedScene } from "@/core/evaluation/types";
-import { bodyMaskCache, makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
+import {
+  bodyMaskCache,
+  makeBodyMaskCacheKey,
+  segmentBodyMask,
+} from "@/features/body-effects";
+import { isLiveSegmentationWorkerEnabled } from "@/features/body-effects/segmentation/bodySegmentationWorkerClient";
 import {
   applyCustomMaskStrokesToRgba,
   hashCustomMaskStrokes,
@@ -563,11 +568,14 @@ export function createProgramBodyMaskPipeline(
               });
               continue;
             }
-            if (authoritative.requiresBakedMatte && !authoritative.hasBakedArtifact) {
+            const bakedOnlyMode =
+              authoritative.requiresBakedMatte || !isLiveSegmentationWorkerEnabled();
+            if (bakedOnlyMode && !authoritative.hasBakedArtifact) {
               dlog("preview", "clymatte:text-behind-awaiting-bake", {
                 clipId: layer.clipId,
                 renderer,
                 time: request.time,
+                bakedOnlyDefault: !isLiveSegmentationWorkerEnabled(),
               });
             } else if (!authoritative.hasBakedArtifact) {
               dlog("preview", "clymatte:live-segmentation-fallback", {
@@ -576,7 +584,7 @@ export function createProgramBodyMaskPipeline(
                 time: request.time,
               });
             }
-            mask = authoritative.hasBakedArtifact || authoritative.requiresBakedMatte
+            mask = authoritative.hasBakedArtifact || bakedOnlyMode
               ? authoritative.mask
               : await segmentBodyMask(video, {
                   clipId: layer.clipId,
@@ -839,12 +847,15 @@ export function createProgramBodyMaskPipeline(
               isVisibleStale,
             );
             if (authoritative.stale) return null;
-            if (authoritative.hasBakedArtifact || authoritative.requiresBakedMatte) {
-              if (authoritative.requiresBakedMatte && !authoritative.hasBakedArtifact) {
+            const bakedOnlyMode =
+              authoritative.requiresBakedMatte || !isLiveSegmentationWorkerEnabled();
+            if (authoritative.hasBakedArtifact || bakedOnlyMode) {
+              if (bakedOnlyMode && !authoritative.hasBakedArtifact) {
                 dlog("preview", "clymatte:text-behind-awaiting-bake", {
                   clipId: layer.clipId,
                   renderer,
                   time: layer.sourceTime,
+                  bakedOnlyDefault: !isLiveSegmentationWorkerEnabled(),
                 });
               }
               return authoritative.mask;

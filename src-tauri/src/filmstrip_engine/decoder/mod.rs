@@ -2654,7 +2654,9 @@ impl VideoDecoder {
                 best_frame = frame;
                 frame = ffmpeg::frame::Video::empty();
             }
-            self.state.current_pts = -1;
+            if !found {
+                self.state.current_pts = -1;
+            }
         }
 
         if !found && best_frame.width() == 0 {
@@ -3914,7 +3916,9 @@ impl VideoDecoder {
                 }
                 frame = ffmpeg::frame::Video::empty();
             }
-            self.state.current_pts = -1;
+            if !found {
+                self.state.current_pts = -1;
+            }
         }
 
         // Some containers report a duration slightly beyond the last packet,
@@ -4138,14 +4142,18 @@ impl VideoDecoder {
         };
 
         if let Some(cached) = &self.last_metal_frame {
+            let cached_ts =
+                cached.pts as f64 * self.time_base.0 as f64 / self.time_base.1 as f64;
             let is_hit = if options.is_playback {
                 cached.quality == options.quality
                     && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && canonical_frame_accepted(cached_ts, ts)
                     && cached.pts <= target_pts
                     && target_pts.saturating_sub(cached.pts) <= backward_jitter_threshold
             } else {
                 cached.quality == options.quality
                     && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && canonical_frame_accepted(cached_ts, ts)
                     && (cached.pts - target_pts).abs() <= pts_tolerance
             };
             if is_hit {
@@ -4165,8 +4173,11 @@ impl VideoDecoder {
         }
         if !options.is_playback {
             for cached in self.metal_gop_cache.iter().rev() {
+                let cached_ts =
+                    cached.pts as f64 * self.time_base.0 as f64 / self.time_base.1 as f64;
                 let is_hit = cached.quality == options.quality
                     && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && canonical_frame_accepted(cached_ts, ts)
                     && (cached.pts - target_pts).abs() <= pts_tolerance;
                 if is_hit {
                     if let Some(dup) = cached.shared.duplicate() {
@@ -4513,7 +4524,9 @@ impl VideoDecoder {
                 }
                 frame = ffmpeg::frame::Video::empty();
             }
-            self.state.current_pts = -1;
+            if !found {
+                self.state.current_pts = -1;
+            }
         }
 
         if !found && best_frame.width() == 0 {
@@ -4605,7 +4618,7 @@ impl VideoDecoder {
                     && (self.state.current_pts - target_pts).abs() > pts_tolerance;
                 if let Some(cached_shared) = shared.duplicate() {
                     self.last_metal_frame = Some(CachedMetalFrame {
-                        pts: target_pts,
+                        pts: self.state.current_pts,
                         shared: cached_shared,
                         width: *out_width,
                         height: *out_height,
@@ -4998,11 +5011,17 @@ mod frame_selection_parity_tests {
             let mut legacy = VideoDecoder::open_software(&path_str).expect("legacy");
             let mut sequential = VideoDecoder::open_software(&path_str).expect("sequential");
             sequential.begin_sequential_reader(0.0).expect("begin sequential");
+            #[cfg(target_os = "macos")]
+            let mut metal_hw = VideoDecoder::open_hardware(&path_str).ok();
 
             let total_frames = ((scrub.duration * 30.0).floor() as usize).max(1);
             let checked_frames = max_frames.map_or(total_frames, |cap| total_frames.min(cap));
             let mut scrub_seq_diffs = 0usize;
             let mut playback_seq_diffs = 0usize;
+            #[cfg(target_os = "macos")]
+            let mut metal_seq_diffs = 0usize;
+            #[cfg(target_os = "macos")]
+            let mut metal_checked = 0usize;
             let mut legacy_backward_jumps = 0usize;
             let mut prev_legacy_pts = -1i64;
             let mut sample_rows = Vec::new();
@@ -5025,6 +5044,30 @@ mod frame_selection_parity_tests {
                 let pb_pts = playback.last_raw_nv12.as_ref().map(|entry| entry.0).unwrap_or(playback.state.current_pts);
                 let _ = sequential.next_frame_at_or_after(ts, 160, 90).expect("seq");
                 let seq_pts = sequential.sequential_reader_cursor_pts;
+                #[cfg(target_os = "macos")]
+                if let Some(hw) = metal_hw.as_mut() {
+                    let mut color = super::VideoColorMetadata::default();
+                    let mut mw = 0u32;
+                    let mut mh = 0u32;
+                    match hw.decode_frame_metal_macos(ts, scrub_opts, || false, &mut color, &mut mw, &mut mh) {
+                        Ok(Some(_)) => {
+                            metal_checked += 1;
+                            let metal_pts = hw.state.current_pts;
+                            if metal_pts != seq_pts {
+                                if metal_seq_diffs < 12 {
+                                    eprintln!("METAL_DIFF {label} i={i} ts={ts:.4} metal={metal_pts} seq={seq_pts}");
+                                }
+                                metal_seq_diffs += 1;
+                            }
+                        }
+                        Ok(None) => {
+                            if i == 0 { eprintln!("METAL {label} frame 0 returned Ok(None)"); }
+                        }
+                        Err(e) => {
+                            if i == 0 { eprintln!("METAL {label} frame 0 Err: {e}"); }
+                        }
+                    }
+                }
                 let leg_pts = if i < 60 {
                     let _ = legacy.decode_frame(ts, 160, 90).expect("legacy");
                     if prev_legacy_pts >= 0 && legacy.state.current_pts < prev_legacy_pts {
@@ -5049,6 +5092,11 @@ mod frame_selection_parity_tests {
                 "\n=== FULL-CLIP FRAME SELECTION {label} (checked={checked_frames}/{total_frames}, tb={}/{}) ===",
                 scrub.time_base.0, scrub.time_base.1
             );
+            #[cfg(target_os = "macos")]
+            println!(
+                "SUMMARY {label}: scrub_vs_seq_diffs={scrub_seq_diffs} playback_vs_seq_diffs={playback_seq_diffs} metal_vs_seq_diffs={metal_seq_diffs}/{metal_checked} legacy_backward_jumps(0..60)={legacy_backward_jumps}"
+            );
+            #[cfg(not(target_os = "macos"))]
             println!(
                 "SUMMARY {label}: scrub_vs_seq_diffs={scrub_seq_diffs} playback_vs_seq_diffs={playback_seq_diffs} legacy_backward_jumps(0..60)={legacy_backward_jumps}"
             );
@@ -5059,6 +5107,8 @@ mod frame_selection_parity_tests {
             }
             assert_eq!(scrub_seq_diffs, 0, "{label} had {scrub_seq_diffs} scrub vs sequential mismatches");
             assert_eq!(playback_seq_diffs, 0, "{label} had {playback_seq_diffs} playback vs sequential mismatches");
+            #[cfg(target_os = "macos")]
+            assert_eq!(metal_seq_diffs, 0, "{label} had {metal_seq_diffs}/{metal_checked} metal zero-copy vs sequential mismatches");
         }
     }
 }

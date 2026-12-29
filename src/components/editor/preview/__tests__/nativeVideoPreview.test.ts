@@ -8,11 +8,17 @@ import {
   getNativePreviewBlockers,
   getNativePreviewReadinessBlockers,
   getNativeFrameRequestKey,
+  scalePxFrom1080p,
   shouldUseNativeFrameRequest,
   isJpg1FramePayload,
   isRenderableNativePreviewFrame,
   isUnchangedFramePayload,
 } from "../nativeVideoPreview";
+import {
+  clearProxyRegistry,
+  registerReadyProxyForTest,
+  setProxyConfig,
+} from "@/core/media/proxyRegistry";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
 
 function makeVideoLayer(overrides: Partial<EvaluatedMediaLayer> = {}): EvaluatedMediaLayer {
@@ -866,18 +872,119 @@ describe("buildNativeVideoProjectRequest", () => {
   it("maps deterministic stylized shader effects into native grading", () => {
     const request = buildNativeVideoProjectRequest(makeScene([
       makeVideoLayer({ effects: [
-        { effectId: "fx-pixelate", renderer: "pixelate", type: "video_effect", intensity: 0.5, localTime: 0, parameters: { pixelSize: 20 } },
+        { effectId: "fx-pixelate", renderer: "pixelate", type: "video_effect", intensity: 0.5, localTime: 0, parameters: { pixelateSize: 20 } },
         { effectId: "fx-scanlines", renderer: "scanlines", type: "video_effect", intensity: 0.4, localTime: 0, parameters: { scanlineCount: 100 } },
         { effectId: "fx-rgb", renderer: "rgb-split", type: "video_effect", intensity: 0.25, localTime: 0, parameters: { splitDistance: 8 } },
       ] }),
     ]));
+    expect(request?.layers[0].colorGrade?.pixelateSize).toBeCloseTo(10 / 1920, 7);
     expect(request?.layers[0].colorGrade).toMatchObject({
-      pixelateSize: 10,
       scanlineCount: 100,
       scanlineIntensity: 0.4,
       rgbSplitX: 2,
       rgbSplitY: 2,
     });
+  });
+
+  it("honors canonical pixelateSize and keeps neutral pixelate values disabled", () => {
+    const active = buildNativeVideoProjectRequest(makeScene([
+      makeVideoLayer({ effects: [
+        { effectId: "fx-pixelate", renderer: "pixelate", type: "video_effect", intensity: 1, localTime: 0, parameters: { pixelateSize: 16 } },
+      ] }),
+    ]));
+    expect(active?.layers[0].colorGrade?.pixelateSize).toBeCloseTo(16 / 1920, 7);
+
+    const neutralSize = buildNativeVideoProjectRequest(makeScene([
+      makeVideoLayer({ effects: [
+        { effectId: "fx-pixelate", renderer: "pixelate", type: "video_effect", intensity: 1, localTime: 0, parameters: { pixelateSize: 1 } },
+      ] }),
+    ]));
+    expect(neutralSize?.layers[0].colorGrade?.pixelateSize).toBe(0);
+
+    const neutralIntensity = buildNativeVideoProjectRequest(makeScene([
+      makeVideoLayer({ effects: [
+        { effectId: "fx-pixelate", renderer: "pixelate", type: "video_effect", intensity: 0, localTime: 0, parameters: { pixelateSize: 16 } },
+      ] }),
+    ]));
+    expect(neutralIntensity?.layers[0].colorGrade?.pixelateSize ?? 0).toBe(0);
+  });
+
+  it("emits pixelateSize as a resolution-independent fraction of output width across 720p, 1080p, 4K, and 540p proxy", () => {
+    expect(scalePxFrom1080p(16, 1280)).toBeCloseTo(10.6667, 3);
+    expect(scalePxFrom1080p(16, 1920)).toBe(16);
+    expect(scalePxFrom1080p(16, 3840)).toBe(32);
+
+    const makeReq = (w: number, h: number) =>
+      buildNativeFrameRequest(
+        makeScene([
+          makeVideoLayer({
+            effects: [
+              { effectId: "fx-pixelate", renderer: "pixelate", type: "video_effect", intensity: 1, localTime: 0, parameters: { pixelateSize: 16 } },
+            ],
+          }),
+        ]),
+        "rev-px",
+        0,
+        30,
+        w,
+        h,
+        [],
+        { mode: "frameStep", quality: "full", useProxy: false },
+      );
+
+    expect(makeReq(1280, 720)?.project.videoLayers[0].colorGrade?.pixelateSize).toBeCloseTo(16 / 1920, 7);
+    expect(makeReq(1920, 1080)?.project.videoLayers[0].colorGrade?.pixelateSize).toBeCloseTo(16 / 1920, 7);
+    expect(makeReq(3840, 2160)?.project.videoLayers[0].colorGrade?.pixelateSize).toBeCloseTo(16 / 1920, 7);
+    expect(makeReq(960, 540)?.project.videoLayers[0].colorGrade?.pixelateSize).toBeCloseTo(16 / 1920, 7);
+  });
+
+  it("never resolves edit proxies for export/frameStep or quality full", () => {
+    clearProxyRegistry();
+    setProxyConfig({ enabled: true, resolution: "540p" });
+    const original = "/media/4k-checkerboard.mp4";
+    const proxy = "/cache/proxies/intra_deadbeef.mp4";
+    registerReadyProxyForTest(original, proxy, "540p");
+    try {
+      const layer = makeVideoLayer({ sourcePath: original, width: 3840, height: 2160 });
+      const exportReq = buildNativeFrameRequest(
+        makeScene([layer]),
+        "rev-exp",
+        0,
+        30,
+        3840,
+        2160,
+        [],
+        { mode: "frameStep", quality: "full" },
+      );
+      expect(exportReq?.project.videoLayers[0].videoPath).toBe(original);
+
+      const fullPreviewReq = buildNativeFrameRequest(
+        makeScene([layer]),
+        "rev-full",
+        0,
+        30,
+        3840,
+        2160,
+        [],
+        { mode: "seek", quality: "full" },
+      );
+      expect(fullPreviewReq?.project.videoLayers[0].videoPath).toBe(original);
+
+      const halfPlaybackReq = buildNativeFrameRequest(
+        makeScene([layer]),
+        "rev-half",
+        0,
+        30,
+        1920,
+        1080,
+        [],
+        { mode: "playback", quality: "half" },
+      );
+      expect(halfPlaybackReq?.project.videoLayers[0].videoPath).toBe(proxy);
+    } finally {
+      setProxyConfig({ enabled: false });
+      clearProxyRegistry();
+    }
   });
 
   it("maps bounded glitch effects into the native sampling contract", () => {

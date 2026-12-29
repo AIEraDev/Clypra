@@ -11,7 +11,7 @@ struct ChromaKeyUniforms {
     matte_highlight: f32,       // White-point clip [0.5, 1.0]
     enabled: u32,               // 0: Disabled, 1: Enabled
     _pad0: f32,
-    _pad1: f32,
+    _pad1: f32, // Rendered quad aspect ratio (width / height) populated by compositor
 };
 
 struct ColorGradeUniforms {
@@ -38,7 +38,7 @@ struct ColorGradeUniforms {
     has_lut: u32,        // 0: Disabled, 1: Enabled
     blur_strength: f32,  // 0: Disabled, 1: Enabled
     blur_radius: f32,    // Radius in source pixels
-    pixelate_size: f32,  // Pixel block size in source pixels
+    pixelate_size: f32,  // Pixel block size as fraction of output width (px_at_1080p / 1920.0)
     scanline_count: f32,
     scanline_intensity: f32,
     rgb_split_x: f32,    // Channel offset in source pixels
@@ -374,6 +374,15 @@ fn sample_body_mask(uv: vec2<f32>) -> f32 {
     return textureSampleLevel(t_mask, s_mask, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).a;
 }
 
+// Bounds-checked mask read for radial glow taps so samples past frame edges
+// fade to zero instead of smearing the clamped border pixel inward.
+fn sample_body_mask_bounded(uv: vec2<f32>) -> f32 {
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        return 0.0;
+    }
+    return textureSampleLevel(t_mask, s_mask, uv, 0.0).a;
+}
+
 // Stable pseudo-random values keep body particles deterministic for a given
 // cell/time without uploading a particle buffer from the frontend.
 fn hash12(p: vec2<f32>) -> f32 {
@@ -446,7 +455,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         sample_uv = clamp(sample_uv, vec2<f32>(0.0), vec2<f32>(1.0));
     }
     if (layer.color_grade.pixelate_size > 0.0) {
-        let cell = vec2<f32>(layer.color_grade.pixelate_size) / max(source_dimensions, vec2<f32>(1.0));
+        let quad_aspect = max(layer.chroma_key._pad1, 0.001);
+        let cell_x = layer.color_grade.pixelate_size;
+        let cell = vec2<f32>(cell_x, cell_x * quad_aspect);
         sample_uv = floor(in.uv / cell) * cell + cell * 0.5;
     }
 
@@ -526,8 +537,25 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             let edge = max(neighbor_max - center_mask, 0.0) * layer.body_effect.params.y;
             rgb = clamp(rgb + layer.body_effect.color.xyz * edge, vec3<f32>(0.0), vec3<f32>(1.0));
         } else if (body_type < 2.5) {
-            let halo = (neighbor_max + center_mask) * 0.5 * layer.body_effect.params.y;
-            rgb = clamp(rgb + layer.body_effect.color.xyz * halo, vec3<f32>(0.0), vec3<f32>(1.0));
+            // Smooth isotropic 12-direction outer + 6-direction mid halo using
+            // bounds-checked reads so the glow never smears edge pixels or
+            // creates a boxy 4-tap ghost silhouette.
+            let glow_radius = vec2<f32>(clamp(layer.body_effect.params.z, 1.0, 24.0)) /
+                max(body_dimensions, vec2<f32>(1.0));
+            var outer_sum = 0.0;
+            var mid_sum = 0.0;
+            for (var gi: i32 = 0; gi < 12; gi = gi + 1) {
+                let ang = f32(gi) * 0.5235987756; // 2*pi / 12
+                let dir = vec2<f32>(cos(ang), sin(ang));
+                outer_sum = outer_sum + sample_body_mask_bounded(sample_uv + dir * glow_radius);
+                if ((gi & 1) == 0) {
+                    mid_sum = mid_sum + sample_body_mask_bounded(sample_uv + dir * glow_radius * 0.5);
+                }
+            }
+            let soft_halo = (center_mask * 0.35 + (mid_sum / 6.0) * 0.4 + (outer_sum / 12.0) * 0.25)
+                * layer.body_effect.params.y;
+            let glow_mask = max(soft_halo, (max(center_mask, outer_sum / 12.0) * 0.5) * layer.body_effect.params.y);
+            rgb = clamp(rgb + layer.body_effect.color.xyz * glow_mask, vec3<f32>(0.0), vec3<f32>(1.0));
         } else if (body_type < 3.5) {
             // One candidate particle per deterministic grid cell. The native
             // count is bounded to 40 by the frontend, keeping this pass cheap

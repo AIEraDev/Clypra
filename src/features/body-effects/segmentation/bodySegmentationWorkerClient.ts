@@ -1,8 +1,60 @@
 import { bodyMaskCache } from "./maskCache";
 import { getBodySegmentationConfig } from "./segmentationConfig";
-import type { BodySegmentationOptions, BodySegmentationRequest, BodySegmentationResponse } from "./types";
+import { validateReleaseModelArtifact } from "../bake/releaseModelGate";
+import type { BodySegmentationGateReason, BodySegmentationOptions, BodySegmentationRequest, BodySegmentationResponse } from "./types";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
 import { dlog } from "@/lib/devLog";
+import { toast } from "@/lib/toast";
+
+export interface BodySegmentationClientStatus {
+  blocked: boolean;
+  reason: BodySegmentationGateReason | null;
+  detail: string | null;
+  violations: string[];
+}
+
+const notifiedReasons = new Set<string>();
+let lastClientStatus: BodySegmentationClientStatus = {
+  blocked: false,
+  reason: null,
+  detail: null,
+  violations: [],
+};
+
+export function getLastBodySegmentationStatus(): BodySegmentationClientStatus {
+  return { ...lastClientStatus, violations: [...lastClientStatus.violations] };
+}
+
+export function resetBodySegmentationClientStateForTests(): void {
+  notifiedReasons.clear();
+  lastClientStatus = { blocked: false, reason: null, detail: null, violations: [] };
+}
+
+function reportLiveWorkerIssue(
+  reason: BodySegmentationGateReason,
+  detail: string,
+  violations: string[] = [],
+): void {
+  lastClientStatus = {
+    blocked: reason === "remote-url-blocked",
+    reason,
+    detail,
+    violations: [...violations],
+  };
+  workerPerfCollector.recordError("BodySegmentationWorker", detail, "gate", {
+    reason,
+    violations,
+  });
+  dlog("preview", "remove-bg:live-worker-issue", { reason, detail, violations });
+  const toastKey =
+    reason === "remote-url-blocked"
+      ? "bodyEffects.liveWorkerBlockedRelease"
+      : "bodyEffects.liveWorkerOffline";
+  if (!notifiedReasons.has(toastKey)) {
+    notifiedReasons.add(toastKey);
+    toast.warning(toastKey);
+  }
+}
 
 const REQUEST_TIMEOUT_MS = 900;
 const MASK_CADENCE_INTERVAL_S = 0.1;
@@ -158,6 +210,11 @@ function getWorker(): Worker | null {
 
         if (response.error) {
           console.warn(`[BodySegmentation] ${response.error}`);
+          const isRemoteBlock = /remote model|release gate/i.test(response.error);
+          reportLiveWorkerIssue(
+            isRemoteBlock ? "remote-url-blocked" : "offline-unavailable",
+            response.error,
+          );
         }
         item.resolve(null);
       }
@@ -207,11 +264,27 @@ export function makeBodyMaskCacheKey(options: BodySegmentationOptions): string {
   ].join(":");
 }
 
+/** Live JS segmentation worker is dev-only; release builds use baked-only .clymatte preview. */
+export function isLiveSegmentationWorkerEnabled(
+  isDev: boolean = Boolean(import.meta.env?.DEV),
+): boolean {
+  return isDev;
+}
+
 export async function segmentBodyMask(
   source: CanvasImageSource,
   options: BodySegmentationOptions,
   priority: "visible" | "lookahead" = "visible",
 ): Promise<ImageData | null> {
+  if (!isLiveSegmentationWorkerEnabled()) {
+    reportLiveWorkerIssue(
+      "remote-url-blocked",
+      "Live segmentation worker is disabled in release builds; baked-only .clymatte preview is enforced.",
+      ["live-worker-dev-only"],
+    );
+    return null;
+  }
+
   const cacheKey = makeBodyMaskCacheKey(options);
   const cached = bodyMaskCache.get(cacheKey);
   if (cached) {
@@ -270,11 +343,46 @@ async function requestWorkerMask(
   targetHeight: number,
   priority: "visible" | "lookahead",
 ): Promise<ImageData | null> {
+  const isRelease = Boolean(import.meta.env?.PROD);
+  const config = await getBodySegmentationConfig();
+
+  if (config.releaseGateBlocked) {
+    const detail = `Live segmentation blocked by release gate: ${(config.releaseGateViolations ?? []).join(", ")}`;
+    reportLiveWorkerIssue("remote-url-blocked", detail, config.releaseGateViolations ?? []);
+    return null;
+  }
+
+  if (config.gateReason === "offline-unavailable") {
+    reportLiveWorkerIssue(
+      "offline-unavailable",
+      "Live segmentation config could not be loaded while offline.",
+    );
+    return null;
+  }
+
+  if (isRelease && (config.modelUrl || config.runtimeScriptUrl || config.wasmBaseUrl)) {
+    const modelId = config.runtime === "onnx" ? "modnet" : "mediapipe";
+    const gate = validateReleaseModelArtifact({
+      modelId,
+      modelUrl: config.modelUrl,
+      runtimeScriptUrl: config.runtimeScriptUrl,
+      wasmBaseUrl: config.wasmBaseUrl,
+    });
+    if (!gate.allowed) {
+      const codes = gate.violations.map((v) => v.code);
+      reportLiveWorkerIssue(
+        "remote-url-blocked",
+        `Live segmentation blocked by release gate: ${codes.join(", ")}`,
+        codes,
+      );
+      return null;
+    }
+  }
+
   const activeWorker = getWorker();
   if (!activeWorker) return Promise.resolve(null);
 
   const id = requestId++;
-  const config = await getBodySegmentationConfig();
   const payload: BodySegmentationRequest = {
     requestId: id,
     cacheKey,
@@ -284,6 +392,7 @@ async function requestWorkerMask(
     runtimeScriptUrl: config.runtimeScriptUrl,
     wasmBaseUrl: config.wasmBaseUrl,
     minConfidence: options.minConfidence ?? config.minConfidence ?? 0.7,
+    enforceReleaseGate: isRelease,
   };
   const requestTimeoutMs = Math.max(250, config.requestTimeoutMs ?? REQUEST_TIMEOUT_MS);
   const clipKey = options.clipId || "composition";

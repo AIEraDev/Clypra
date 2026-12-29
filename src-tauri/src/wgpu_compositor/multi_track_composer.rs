@@ -1539,6 +1539,21 @@ impl MultiTrackCompositor {
                 color_grade.lut_size = lut.size as f32;
             }
 
+            let canvas_aspect = if layer.transform.canvas_aspect_ratio.is_finite()
+                && layer.transform.canvas_aspect_ratio > 0.0
+            {
+                layer.transform.canvas_aspect_ratio
+            } else {
+                1.0
+            };
+            let sy = if layer.transform.scale_y.abs() > 1e-6 {
+                layer.transform.scale_y.abs()
+            } else {
+                1.0
+            };
+            let mut chroma_key = layer.chroma_key;
+            chroma_key._pad1 = (layer.transform.scale_x.abs() / sy) * canvas_aspect;
+
             let uniforms = LayerUniforms {
                 transform_matrix: layer.transform.to_matrix(),
                 crop_margins: layer.crop.to_vec4(),
@@ -1547,7 +1562,7 @@ impl MultiTrackCompositor {
                 is_premultiplied: if layer.is_premultiplied { 1 } else { 0 },
                 grain_seed: layer.chroma_key._pad0,
                 color_grade,
-                chroma_key: layer.chroma_key,
+                chroma_key,
                 body_effect: layer.body_effect,
                 // Motion blur: [dx_uv, dy_uv, sample_count, enabled]
                 // Zeroed by default; callers set this from the evaluated per-frame

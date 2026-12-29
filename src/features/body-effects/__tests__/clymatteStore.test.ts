@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PersistedSubjectMatteArtifact, TextClip } from "@/types";
 import { useTimelineStore } from "@/store/timelineStore";
-import { useClymatteStore } from "../bake/clymatteStore";
+import {
+  reconcileSubjectMatteOnSplit,
+  useClymatteStore,
+} from "../bake/clymatteStore";
 
 const artifact: PersistedSubjectMatteArtifact = {
   version: 1,
@@ -168,5 +171,61 @@ describe("subject matte bake application contract", () => {
 
     expect(complete("job-1")).toBe(true);
     expect(useTimelineStore.getState().clips[0].subjectMatteArtifact?.status).toBe("missing");
+  });
+
+  it("cancels orphaned bake and clears dangling source ref when baking video clip is split", () => {
+    const cancelSpy = vi.fn().mockResolvedValue(true);
+    useTimelineStore.setState({ clips: [makeTextClip({ id: "text-1", subjectMatteSourceClipId: "video-1" })] });
+    useClymatteStore.getState().startBake("video-1", "job-split-v", "video", artifact.clipHash, {
+      targetTextClipId: "text-1",
+      artifact,
+    });
+
+    const outcome = reconcileSubjectMatteOnSplit("video-1", "video-left", "video-right", cancelSpy);
+    expect(outcome.cancelledSourceClipIds).toEqual(["video-1"]);
+    expect(outcome.clearedTextClipIds).toEqual(["text-1"]);
+    expect(cancelSpy).toHaveBeenCalledWith("video-1");
+    expect(useClymatteStore.getState().bakingClips["video-1"]).toBeUndefined();
+    expect(useTimelineStore.getState().clips[0].subjectMatteSourceClipId).toBeUndefined();
+    expect(useTimelineStore.getState().clips[0].subjectMatteArtifact?.status).toBe("missing");
+    // A late completion event for the cancelled job must be rejected.
+    expect(complete("job-split-v")).toBe(false);
+  });
+
+  it("cancels active bake when its target text clip is split", () => {
+    const cancelSpy = vi.fn().mockResolvedValue(true);
+    useTimelineStore.setState({
+      clips: [
+        makeTextClip({ id: "text-left", subjectMatteArtifact: { ...artifact, status: "missing" } }),
+        makeTextClip({ id: "text-right", subjectMatteArtifact: { ...artifact, status: "missing" } }),
+      ],
+    });
+    useClymatteStore.getState().startBake("video-1", "job-split-t", "video", artifact.clipHash, {
+      targetTextClipId: "text-1",
+      artifact,
+    });
+
+    const outcome = reconcileSubjectMatteOnSplit("text-1", "text-left", "text-right", cancelSpy);
+    expect(outcome.cancelledSourceClipIds).toEqual(["video-1"]);
+    expect(cancelSpy).toHaveBeenCalledWith("video-1");
+    expect(useClymatteStore.getState().bakingClips["video-1"]).toBeUndefined();
+    expect(complete("job-split-t")).toBe(false);
+  });
+
+  it("clears dangling text-behind source ref even when no bake is active, without touching unrelated bakes", () => {
+    const cancelSpy = vi.fn().mockResolvedValue(true);
+    useTimelineStore.setState({
+      clips: [makeTextClip({ id: "text-1", subjectMatteSourceClipId: "video-old" })],
+    });
+    useClymatteStore.getState().startBake("video-other", "job-other", "other", artifact.clipHash, {
+      artifact,
+    });
+
+    const outcome = reconcileSubjectMatteOnSplit("video-old", "video-l", "video-r", cancelSpy);
+    expect(outcome.cancelledSourceClipIds).toEqual([]);
+    expect(outcome.clearedTextClipIds).toEqual(["text-1"]);
+    expect(cancelSpy).not.toHaveBeenCalled();
+    expect(useClymatteStore.getState().bakingClips["video-other"]?.jobId).toBe("job-other");
+    expect(useTimelineStore.getState().clips[0].subjectMatteSourceClipId).toBeUndefined();
   });
 });

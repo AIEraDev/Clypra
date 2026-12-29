@@ -1,0 +1,276 @@
+/**
+ * Local built-in filter presets and Catalog v2 vertical-slice entries.
+ *
+ * - The 15 local filter presets match `src/core/render/filterIR.ts` and remain
+ *   visible in release builds for local validation before remote publishing.
+ * - The v2 slice entries (`fx-pixelate`, `tr-cross-dissolve`) keep their real
+ *   `status` (`"draft"`) so `isCatalogItemVisibleInEditor()` strictly hides them
+ *   in release builds and reveals them only in dev builds behind
+ *   `Settings -> Experimental -> Show unvalidated catalog effects (dev)`.
+ */
+
+import type { FilterAsset } from "@/features/filters/types";
+import type { TransitionAsset } from "@/features/transitions/types";
+import fxPixelateEntry from "./v2/entries/fx-pixelate.json";
+import trCrossDissolveEntry from "./v2/entries/tr-cross-dissolve.json";
+
+export interface LocalFilterPresetAsset extends FilterAsset {
+  status: "local-validated";
+  validated: true;
+  published: true;
+}
+
+export const LOCAL_FILTER_CATEGORIES = [
+  { id: "cinematic", name: "Cinematic" },
+  { id: "vintage", name: "Vintage" },
+  { id: "bw", name: "B&W" },
+  { id: "vivid", name: "Vivid" },
+  { id: "warm", name: "Warm" },
+  { id: "cool", name: "Cool" },
+  { id: "moody", name: "Moody" },
+] as const;
+
+export const LOCAL_FILTER_PRESETS: LocalFilterPresetAsset[] = [
+  {
+    id: "filter-cinematic-teal",
+    name: "Cinematic Teal",
+    type: "filter",
+    category: "cinematic",
+    description: "Balanced contrast with a subtle teal film shift",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-bleach",
+    name: "Bleach Bypass",
+    type: "filter",
+    category: "cinematic",
+    description: "High contrast with desaturated silver tones",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-crisp",
+    name: "Crisp",
+    type: "filter",
+    category: "cinematic",
+    description: "Clean contrast and saturation lift",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-sepia",
+    name: "Sepia",
+    type: "filter",
+    category: "vintage",
+    description: "Classic warm monochrome sepia tone",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-retro",
+    name: "Retro",
+    type: "filter",
+    category: "vintage",
+    description: "Faded vintage film warmth and lifted color",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-aged",
+    name: "Aged Film",
+    type: "filter",
+    category: "vintage",
+    description: "Muted aged sepia with gentle warm shift",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-bw-classic",
+    name: "B&W Classic",
+    type: "filter",
+    category: "bw",
+    description: "Timeless grayscale rendering",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-high-contrast",
+    name: "High Contrast B&W",
+    type: "filter",
+    category: "bw",
+    description: "Punchy monochrome with deeper contrast",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-soft-bw",
+    name: "Soft B&W",
+    type: "filter",
+    category: "bw",
+    description: "Gentle low-contrast black and white",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-vivid",
+    name: "Vivid",
+    type: "filter",
+    category: "vivid",
+    description: "Bold saturation and contrast boost",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-warm",
+    name: "Warm Glow",
+    type: "filter",
+    category: "warm",
+    description: "Golden warmth with soft hue shift",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-cool",
+    name: "Cool",
+    type: "filter",
+    category: "cool",
+    description: "Crisp cool temperature shift",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-cool-blue",
+    name: "Cool Blue",
+    type: "filter",
+    category: "cool",
+    description: "Cool blue cast with light contrast lift",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-moody",
+    name: "Moody",
+    type: "filter",
+    category: "moody",
+    description: "Desaturated shadows with heightened contrast",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+  {
+    id: "filter-purple-haze",
+    name: "Purple Haze",
+    type: "filter",
+    category: "moody",
+    description: "Stylized magenta-purple tint",
+    thumbnail: "",
+    status: "local-validated",
+    validated: true,
+    published: true,
+  },
+];
+
+export function getLocalFilterPresetsForCategory(
+  category: string,
+): LocalFilterPresetAsset[] {
+  const normalized = category.trim().toLowerCase();
+  return LOCAL_FILTER_PRESETS.filter((preset) => preset.category === normalized);
+}
+
+export interface LocalV2VideoEffectItem {
+  id: string;
+  name: string;
+  renderer: string;
+  category: string;
+  description: string;
+  defaultParams: Record<string, number | boolean | string>;
+  parameterSchema: Record<string, never>;
+  tags: string[];
+  status: string;
+}
+
+export const LOCAL_V2_VIDEO_EFFECTS: LocalV2VideoEffectItem[] = [
+  {
+    id: fxPixelateEntry.id,
+    name: "Pixelate (v2)",
+    renderer: fxPixelateEntry.renderer.id,
+    category: fxPixelateEntry.category,
+    description: "Resolution-independent pixel block stylization",
+    defaultParams: Object.fromEntries(
+      fxPixelateEntry.params.map((p) => [p.key, p.default]),
+    ),
+    parameterSchema: {},
+    tags: ["v2", "pixelate", "stylize"],
+    status: fxPixelateEntry.status,
+  },
+];
+
+export function getLocalV2VideoEffectsForCategory(
+  category: string,
+): LocalV2VideoEffectItem[] {
+  const normalized = category.trim().toLowerCase();
+  return LOCAL_V2_VIDEO_EFFECTS.filter(
+    (entry) => entry.category === normalized,
+  );
+}
+
+export interface LocalV2TransitionAsset extends TransitionAsset {
+  status: string;
+}
+
+export const LOCAL_V2_TRANSITIONS: LocalV2TransitionAsset[] = [
+  {
+    id: trCrossDissolveEntry.id,
+    name: "Cross Dissolve (v2)",
+    type: "transition",
+    category: trCrossDissolveEntry.category,
+    description: "Linear-light cross dissolve transition",
+    thumbnail: "",
+    preview: "",
+    renderer: trCrossDissolveEntry.renderer.id,
+    easing: trCrossDissolveEntry.easing,
+    duration: {
+      min: 0.1,
+      max: 5.0,
+      default: trCrossDissolveEntry.defaultDurationSeconds,
+      step: 0.05,
+    },
+    tags: ["v2", "dissolve"],
+    status: trCrossDissolveEntry.status,
+  },
+];
+
+export function getLocalV2TransitionsForCategory(
+  category: string,
+): LocalV2TransitionAsset[] {
+  const normalized = category.trim().toLowerCase();
+  return LOCAL_V2_TRANSITIONS.filter((entry) => entry.category === normalized);
+}

@@ -961,6 +961,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         // After any load — crash-recovery or normal — we also proactively clear
         // the stale patches file so it cannot bleed into a subsequent session.
         let effectivePayload = payload;
+        let replayedOpfsPatches = false;
         try {
           const { getProjectWorkerClient } =
             await import("@/core/workers/projectWorkerClient");
@@ -989,6 +990,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
                 const patches = JSON.parse(patchesRaw);
                 if (Array.isArray(patches) && patches.length > 0) {
                   effectivePayload = applyJsonPatch(payload, patches);
+                  replayedOpfsPatches = true;
                   console.log(
                     `[ProjectStore] Replayed ${patches.length} OPFS auto-save patches for project ${project.id}`,
                   );
@@ -1147,6 +1149,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             : {}),
           cleanEmptyTracks: true,
         });
+
+        // Persist OPFS-replayed edits back to the disk checkpoint right away so
+        // clearing the OPFS patch file cannot lose edits on a subsequent reload.
+        if (replayedOpfsPatches) {
+          get().scheduleAutoSave();
+        }
 
         // Restore durable body-matte artifacts after the native session exists.
         // Cache misses are intentionally non-fatal; preview can regenerate them.

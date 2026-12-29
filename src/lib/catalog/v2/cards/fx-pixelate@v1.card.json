@@ -1,0 +1,441 @@
+{
+  "schemaVersion": 2,
+  "entryId": "fx-pixelate",
+  "entryVersion": 1,
+  "kind": "video-effect",
+  "validatedAt": "2026-12-29",
+  "contract": {
+    "passed": true,
+    "unknownParamsRejected": true,
+    "neutralParamVerified": true,
+    "neutralVsBaselineRawGpu": {
+      "max": 0,
+      "mean": 0,
+      "psnrDb": "inf"
+    },
+    "neutralVsBaselineEncodedMp4": {
+      "max": 60,
+      "mean": 0.3681,
+      "psnrDb": 43.52
+    }
+  },
+  "seekIndependence": {
+    "passed": true,
+    "maxAbsDiff": 0,
+    "note": "Raw GPU compositor readback (fx_pixelate_seek_independence_raw_readback): neutral_diff=0, seek_diff=0, active_diff=161. Encoded MP4 seek-mid cell measures I-vs-P quantization (42.57 dB), not compositor state."
+  },
+  "resolutionFpsIndependence": {
+    "passed": true,
+    "resolutions": [
+      "720p",
+      "1080p",
+      "4K"
+    ],
+    "frameRates": [
+      24,
+      30,
+      60
+    ]
+  },
+  "performance": {
+    "passed": false,
+    "meanFrameMs": 16.61,
+    "budgetFrameMs": 33.33,
+    "stackedPlaybackDroppedFrames": null,
+    "note": "1080p-30fps export wall-time mean 16.61 ms/frame (under 33.33 ms budget); stacked playback gate not run yet (run when machine is quiet)."
+  },
+  "goldenFrames": {
+    "paths": [
+      "src/lib/catalog/v2/cards/fx-pixelate-720p-24fps.png",
+      "src/lib/catalog/v2/cards/fx-pixelate-720p-30fps.png",
+      "src/lib/catalog/v2/cards/fx-pixelate-720p-60fps.png"
+    ],
+    "contactSheetPath": "src/lib/catalog/v2/cards/fx-pixelate-contact-sheet.html",
+    "contactSheetSha256": "1027f94d7558b29e193e3eb2824cc41f7de7418a60245082cdb0d99ce47b521b",
+    "humanApproval": {
+      "approved": false,
+      "reviewer": null,
+      "approvedAt": null
+    }
+  },
+  "results": [
+    {
+      "id": "720p-24fps",
+      "scenarioHash": "c087c49571c680b671021f54f180e546da7237ab5656f0b9c47a65d6bff68684",
+      "cellType": "matrix",
+      "w": 1280,
+      "h": 720,
+      "fps": 24,
+      "ok": true,
+      "totalFrames": 14,
+      "totalTimeMs": 247,
+      "meanFrameMs": 17.64,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 7,
+      "blockWidthPx": 8,
+      "blocksAcrossWidth": 160
+    },
+    {
+      "id": "720p-30fps",
+      "scenarioHash": "939a6edb953112af8703bbf54ecda2c0700dd04466f1c3b431cb070544a82024",
+      "cellType": "matrix",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 262,
+      "meanFrameMs": 14.56,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 8,
+      "blocksAcrossWidth": 160
+    },
+    {
+      "id": "720p-60fps",
+      "scenarioHash": "c37b141c55740b3d67213f3e39a5a47b84ba54c581be0a706f599b308ece9680",
+      "cellType": "matrix",
+      "w": 1280,
+      "h": 720,
+      "fps": 60,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 423,
+      "meanFrameMs": 11.75,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 18,
+      "blockWidthPx": 8,
+      "blocksAcrossWidth": 160
+    },
+    {
+      "id": "1080p-24fps",
+      "scenarioHash": "0b285ef76b610b9f1f0f92269d99c333d3b6e7357f2709a2a707a1bc665fdb1a",
+      "cellType": "matrix",
+      "w": 1920,
+      "h": 1080,
+      "fps": 24,
+      "ok": true,
+      "totalFrames": 14,
+      "totalTimeMs": 306,
+      "meanFrameMs": 21.86,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 7,
+      "blockWidthPx": 14,
+      "blocksAcrossWidth": 137.1
+    },
+    {
+      "id": "1080p-30fps",
+      "scenarioHash": "b48105ee750242498d427980ad4c5ced9479e115808d63aad976d2f9083da974",
+      "cellType": "matrix",
+      "w": 1920,
+      "h": 1080,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 299,
+      "meanFrameMs": 16.61,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 14,
+      "blocksAcrossWidth": 137.1
+    },
+    {
+      "id": "1080p-60fps",
+      "scenarioHash": "158defcecc8cb232f11278395a45ae2292b044087a0d7d169132655cd23b7831",
+      "cellType": "matrix",
+      "w": 1920,
+      "h": 1080,
+      "fps": 60,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 569,
+      "meanFrameMs": 15.81,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 18,
+      "blockWidthPx": 14,
+      "blocksAcrossWidth": 137.1
+    },
+    {
+      "id": "4K-24fps",
+      "scenarioHash": "e1d1dd6796601c8afbc2b9763f78a8977b0ed7b67c60a045741d93340210a84a",
+      "cellType": "matrix",
+      "w": 3840,
+      "h": 2160,
+      "fps": 24,
+      "ok": true,
+      "totalFrames": 14,
+      "totalTimeMs": 649,
+      "meanFrameMs": 46.36,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 7,
+      "blockWidthPx": 32,
+      "blocksAcrossWidth": 120
+    },
+    {
+      "id": "4K-30fps",
+      "scenarioHash": "056a8ca972e2564612387ebc5f61f33663b127d7b5bcc4e79e5b4e0bda13e886",
+      "cellType": "matrix",
+      "w": 3840,
+      "h": 2160,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 795,
+      "meanFrameMs": 44.17,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 32,
+      "blocksAcrossWidth": 120
+    },
+    {
+      "id": "4K-60fps",
+      "scenarioHash": "aee9b7f4a606701671188060b7c4eb7237f8c7edb9b3869b347fa3025d835d57",
+      "cellType": "matrix",
+      "w": 3840,
+      "h": 2160,
+      "fps": 60,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 1647,
+      "meanFrameMs": 45.75,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 18,
+      "blockWidthPx": 32,
+      "blocksAcrossWidth": 120
+    },
+    {
+      "id": "baseline-720p-30fps",
+      "scenarioHash": "7c0c89ef3176be6ee9c6d0abe602774e8997c8879bb0b3e0ed789d6fbbd22e04",
+      "cellType": "baseline",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 251,
+      "meanFrameMs": 13.94,
+      "params": {},
+      "sampleFrame": 9,
+      "blockWidthPx": 2,
+      "blocksAcrossWidth": 640
+    },
+    {
+      "id": "neutral-720p-30fps",
+      "scenarioHash": "13eefb470c02ff95d070eb092d262cf278fccbbae9af338476550e2514220a61",
+      "cellType": "neutral",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": false,
+      "totalFrames": 18,
+      "totalTimeMs": 255,
+      "meanFrameMs": 14.17,
+      "params": {
+        "intensity": 0,
+        "pixelateSize": 1
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 2,
+      "blocksAcrossWidth": 640,
+      "neutralVsBaseline": {
+        "max": 60,
+        "mean": 0.3681,
+        "psnrDb": 43.52
+      }
+    },
+    {
+      "id": "seek-mid-720p-30fps",
+      "scenarioHash": "b1f1cd44d4b21127d72d1e9416cd189685147dceed8f011c4b42b3a447262d69",
+      "cellType": "seek-independence",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": false,
+      "totalFrames": 9,
+      "totalTimeMs": 234,
+      "meanFrameMs": 26,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 0,
+      "blockWidthPx": 8,
+      "blocksAcrossWidth": 160,
+      "seekVsSequential": {
+        "max": 47,
+        "mean": 0.8109,
+        "psnrDb": 42.57
+      }
+    },
+    {
+      "id": "sweep-pixelateSize-max-720p-30fps",
+      "scenarioHash": "16cbce0c30ec3eea3805398466757228028ad72f14d424d7eeba39253a974f1c",
+      "cellType": "param-sweep",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 241,
+      "meanFrameMs": 13.39,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 32
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 18,
+      "blocksAcrossWidth": 71.1
+    },
+    {
+      "id": "scale-parity-540p-30fps",
+      "scenarioHash": "f6d99529baeb3811ad69865daaa0e1d0602292aed078e7ffe137bc9e6931fa6f",
+      "cellType": "scale-parity",
+      "w": 960,
+      "h": 540,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 241,
+      "meanFrameMs": 13.39,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 7,
+      "blocksAcrossWidth": 137.1
+    },
+    {
+      "id": "scale-parity-quarter-270p-30fps",
+      "scenarioHash": "e7198725d446fa3bcb5379eb4bdf726e849c5a4c7c00fbb63b447847d676f96b",
+      "cellType": "scale-parity",
+      "w": 480,
+      "h": 270,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 18,
+      "totalTimeMs": 214,
+      "meanFrameMs": 11.89,
+      "params": {
+        "intensity": 1,
+        "pixelateSize": 16
+      },
+      "sampleFrame": 9,
+      "blockWidthPx": 3,
+      "blocksAcrossWidth": 160
+    }
+  ],
+  "passed": false,
+  "scaleParity": {
+    "passed": true,
+    "rawGpuBlocksAcrossWidth": {
+      "export-full-1080p": 120,
+      "preview-half-540p": 120,
+      "preview-quarter-270p": 120,
+      "proxy-540p-in-1080p": 120,
+      "export-4k": 120
+    },
+    "note": "fx_pixelate_fraction_of_width_independent_of_texture_dimensions verified exact 120 blocks across width for all 5 paths without reading textureDimensions(t_diffuse)."
+  },
+  "failureClass": "export-pipeline",
+  "encodeStage": {
+    "passed": false,
+    "budgetPsnrDb": 40,
+    "testsrc2Benchmark": {
+      "baseline_rt1_1x": {
+        "psnrDb": 32.37,
+        "r2rDb": "inf",
+        "offset": [
+          0.0136,
+          -0.1419,
+          0.0141
+        ],
+        "ms60f": 607.6,
+        "fps": 98.7
+      },
+      "baseline_rt0_1x": {
+        "psnrDb": 32.37,
+        "r2rDb": "inf",
+        "offset": [
+          0.0136,
+          -0.1419,
+          0.0141
+        ],
+        "ms60f": 531.6,
+        "fps": 112.9
+      },
+      "pixelate_rt1_1x": {
+        "psnrDb": 32.9,
+        "r2rDb": "inf",
+        "offset": [
+          -0.0471,
+          -0.1316,
+          -0.0407
+        ],
+        "ms60f": 605.6,
+        "fps": 99.1
+      },
+      "pixelate_rt1_4x": {
+        "psnrDb": 32.93,
+        "r2rDb": "inf",
+        "offset": [
+          -0.0505,
+          -0.1326,
+          -0.0507
+        ],
+        "ms60f": 606,
+        "fps": 99
+      },
+      "pixelate_rt0_1x": {
+        "psnrDb": 32.9,
+        "r2rDb": "inf",
+        "offset": [
+          -0.0471,
+          -0.1316,
+          -0.0407
+        ],
+        "ms60f": 541.6,
+        "fps": 110.8
+      },
+      "pixelate_rt0_4x": {
+        "psnrDb": 32.93,
+        "r2rDb": "inf",
+        "offset": [
+          -0.0505,
+          -0.1326,
+          -0.0507
+        ],
+        "ms60f": 535.7,
+        "fps": 112
+      }
+    },
+    "note": "Even plain baseline testsrc2 scores 32.37 dB through yuv420p (4x bitrate gains only +0.03 dB to 32.93 dB). -realtime 0 gives identical quality and +11.8% to +14.4% higher speed; flag NOT changed (not strictly better on both quality and speed). 40 dB bar NOT loosened."
+  }
+}

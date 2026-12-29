@@ -88,9 +88,10 @@ async function detectPose(request: PoseLandmarkerRequest): Promise<PoseLandmarke
 }
 
 async function detectWithMediaPipe(request: PoseLandmarkerRequest): Promise<SkeletalPoseData | null> {
-  const scriptUrl =
-    request.runtimeScriptUrl ||
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+  const scriptUrl = request.runtimeScriptUrl;
+  if (!scriptUrl || !request.wasmBaseUrl) {
+    throw new Error("Local MediaPipe pose runtime/WASM URL is not configured.");
+  }
 
   const module = await loadMediaPipeRuntime(scriptUrl);
   const { FilesetResolver, PoseLandmarker } = module;

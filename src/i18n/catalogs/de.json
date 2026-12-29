@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "Kopiert",
   "export.recommendation.bestMatch": "Beste Wahl",
   "export.recommendation.upscaleTitle": "Upscale-Warnung ({source} → {target})",
-  "export.recommendation.upscaleBody": "Das Quellmaterial ist {source}. Ein Export in {target} vergrößert die Datei ohne echten Detailgewinn."
+  "export.recommendation.upscaleBody": "Das Quellmaterial ist {source}. Ein Export in {target} vergrößert die Datei ohne echten Detailgewinn.",
+  "compatibility.updateRequired": "Update erforderlich",
+  "compatibility.requiresVersion": "Erfordert Clypra {{version}} oder neuer",
+  "compatibility.updateAction": "Clypra aktualisieren",
+  "compatibility.rendererUnsupported": "Dieses Element erfordert Renderer {{version}}, der neuer als diese Clypra-Version ({{current}}) ist.",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "Unvalidierte Katalogeffekte anzeigen (Dev)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "Zeigt Entwürfe und lokal validierte Effekte, Filter und Übergänge in Entwicklungs-Builds an.",
+  "effects.unavailable.title": "Effekt nicht verfügbar",
+  "effects.unavailable.desc": "Der Effekt \"{{id}}\" ist in diesem Katalog nicht verfügbar. Das Projekt bleibt bearbeitbar und kann ohne ihn gespeichert und exportiert werden.",
+  "effects.unavailable.exportWarning": "{{count}} nicht verfügbare(r) Effekt(e) werden beim Export übersprungen.",
+  "bodyEffects.liveWorkerBlockedRelease": "Die Live-Körpervorschau erfordert in Release-Builds ein lokal gebündeltes Modell. Erstelle eine Motiv-Maske, um diesen Effekt anzuzeigen und zu exportieren.",
+  "bodyEffects.liveWorkerOffline": "Die Live-Körpersegmentierung ist offline nicht verfügbar. Erstelle eine lokale Motiv-Maske, um fortzufahren.",
+  "thumbnail.cutoutUnavailableRelease": "Der Motiv-Ausschnitt für Thumbnails erfordert in Release-Builds ein lokales natives Segmentierungsmodell. Das Thumbnail wurde ohne Ausschnitt erstellt.",
+  "thumbnail.cutoutUnavailable": "Der Motiv-Ausschnitt konnte für dieses Thumbnail nicht erstellt werden.",
+  "bodyEffects.captureUnavailableRelease": "Live-Körper- und Posenerfassung erfordern in Release-Builds ein lokal gebündeltes Modell. Erstelle eine Motiv-Maske, um fortzufahren."
 }

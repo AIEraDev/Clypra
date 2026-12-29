@@ -240,6 +240,7 @@ export const NativeProgramPreviewStage: React.FC<
                   height: displayHeight,
                   imageRendering: "auto",
                   background: "transparent",
+                  opacity: presenter === "native-surface" && isPlaying ? 0 : 1,
                 }}
               />
               <canvas

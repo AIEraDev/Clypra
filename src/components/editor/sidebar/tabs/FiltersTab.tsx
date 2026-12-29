@@ -17,6 +17,12 @@ import { useProjectStore } from "@/store/projectStore";
 import { FiltersApi } from "@/features/filters/api/filtersApi";
 import { filterCacheManager } from "@/features/filters/cache/filterCache";
 import type { FilterAsset } from "@/features/filters/types";
+import { isCatalogItemVisibleInEditor } from "@/lib/catalog/catalogAvailability";
+import {
+  getLocalFilterPresetsForCategory,
+  LOCAL_FILTER_CATEGORIES,
+} from "@/lib/catalog/localCatalogSlice";
+import { useFeatureFlag } from "@/core/config/featureFlags";
 import { useFavoritesStore } from "@/store/favoritesStore";
 
 type FilterCategory = string;
@@ -44,17 +50,8 @@ const FILTER_ICONS: Record<
 
 const DEFAULT_ICON = FilterIcon;
 
-const DEFAULT_FILTER_CATEGORIES = [
-  { id: "essentials", name: "Essentials" },
-  { id: "portrait", name: "Portrait" },
-  { id: "landscape", name: "Landscape" },
-  { id: "cinematic", name: "Cinematic" },
-  { id: "movies", name: "Movies" },
-  { id: "vintage", name: "Vintage" },
-  { id: "vibrant", name: "Vibrant" },
-  { id: "mono", name: "Mono" },
-  { id: "aesthetic", name: "Aesthetic" },
-  { id: "life", name: "Life" },
+const DEFAULT_FILTER_CATEGORIES: Array<{ id: string; name: string }> = [
+  ...LOCAL_FILTER_CATEGORIES,
 ];
 
 export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
@@ -66,6 +63,7 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const allowUnvalidated = useFeatureFlag("showUnvalidatedCatalogItems");
   const { favorites, toggleFavorite } = useFavoritesStore();
 
   // Initialize cache on mount
@@ -98,14 +96,21 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       setError(null);
 
       try {
-        const data = await FiltersApi.getByCategory(activeCategory);
-        setFilters(data);
+        const remote = await FiltersApi.getByCategory(activeCategory);
+        const local = getLocalFilterPresetsForCategory(activeCategory);
+        const seen = new Set(local.map((f) => f.id));
+        const merged = [...local, ...remote.filter((f) => !seen.has(f.id))];
+        setFilters(merged);
       } catch (err) {
         console.error(
           `[FiltersTab] Failed to load category ${activeCategory}:`,
           err,
         );
-        setError(err instanceof Error ? err.message : "Failed to load filters");
+        const local = getLocalFilterPresetsForCategory(activeCategory);
+        setFilters(local);
+        if (local.length === 0) {
+          setError(err instanceof Error ? err.message : "Failed to load filters");
+        }
       } finally {
         setLoading(false);
       }
@@ -118,6 +123,14 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const filteredFilters = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return filters.filter((filter) => {
+      if (
+        !isCatalogItemVisibleInEditor(filter as any, {
+          isDev: import.meta.env.DEV,
+          allowUnvalidated,
+        })
+      ) {
+        return false;
+      }
       const matchesSearch =
         !query ||
         filter.name.toLowerCase().includes(query) ||
@@ -125,7 +138,7 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
         filter.category.includes(query);
       return matchesSearch;
     });
-  }, [filters, searchQuery]);
+  }, [filters, searchQuery, allowUnvalidated]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-surface/5 select-none">

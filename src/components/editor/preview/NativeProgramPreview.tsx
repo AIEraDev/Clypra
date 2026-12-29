@@ -132,6 +132,7 @@ import {
   closeNativePlaybackPushStream,
   listenForNativePlaybackProgress,
   listenForPerfDriverTransport,
+  listenForPerfDriverExport,
   listenForPerfDriverProbe,
   emitNativeDiagnostic,
   getRuntimeFlagProfile,
@@ -875,6 +876,7 @@ export const NativeProgramPreview: React.FC = () => {
     let unlistenPlaybackStats: (() => void) | null = null;
     let unlistenPlaybackProgress: (() => void) | null = null;
     let unlistenPerfDriverTransport: (() => void) | null = null;
+    let unlistenPerfDriverExport: (() => void) | null = null;
     let unlistenPerfDriverProbe: (() => void) | null = null;
     let unlistenDemandPresentation: (() => void) | null = null;
     let unlistenDemandTerminal: (() => void) | null = null;
@@ -946,7 +948,7 @@ export const NativeProgramPreview: React.FC = () => {
         if (!isActive) fn();
         else unlistenPlaybackProgress = fn;
       });
-      void listenForPerfDriverTransport(({ action }) => {
+      void listenForPerfDriverTransport(({ action, timeSeconds }) => {
         const wasPlaying = clock.state === "playing";
         const activeTransportAuthority =
           getActiveSessionOrNull()?.transportAuthority ?? null;
@@ -955,6 +957,17 @@ export const NativeProgramPreview: React.FC = () => {
           activeTransportAuthority?.play();
         } else if (action === "pause") {
           activeTransportAuthority?.pause();
+        } else if (action === "seek") {
+          const targetTime =
+            typeof timeSeconds === "number" && Number.isFinite(timeSeconds)
+              ? Math.max(0, timeSeconds)
+              : 0;
+          if (activeTransportAuthority) {
+            activeTransportAuthority.setActiveContext("program");
+            activeTransportAuthority.seek(targetTime);
+          } else {
+            clock.seek(targetTime, { keepPlaying: false });
+          }
         }
         if (clock.state === "playing") {
           import("@tauri-apps/api/core")
@@ -1004,6 +1017,83 @@ export const NativeProgramPreview: React.FC = () => {
       }).then((fn) => {
         if (!isActive) fn();
         else unlistenPerfDriverProbe = fn;
+      });
+      void listenForPerfDriverExport((req) => {
+        void (async () => {
+          const { invoke } = await import("@tauri-apps/api/core");
+          try {
+            const [{ exportVideo }, { ExportBlockedError }] = await Promise.all([
+              import("@/lib/export/videoExport"),
+              import("@/lib/export/exportPreflight"),
+            ]);
+            const pState = useProjectStore.getState();
+            const tState = useTimelineStore.getState();
+            const proj = pState.project;
+            if (!proj) {
+              await invoke("notify_perf_driver_export_result", {
+                requestId: req.requestId,
+                result: { ok: false, blocked: false, error: "No active project loaded" },
+              });
+              return;
+            }
+            const endTime = Math.max(
+              0.1,
+              ...tState.clips.map((c) => c.startTime + c.duration),
+            );
+            try {
+              const out = await exportVideo({
+                clips: tState.clips,
+                tracks: tState.tracks,
+                transitions: tState.transitions,
+                assets: pState.mediaAssets,
+                project: proj,
+                epoch: tState.epoch,
+                startTime: 0,
+                endTime,
+                outputPath: req.outputPath,
+                width: req.width ?? proj.canvasWidth ?? 1280,
+                height: req.height ?? proj.canvasHeight ?? 720,
+                frameRate: req.frameRate ?? proj.frameRate ?? 25,
+                directGpuPipe: true,
+              });
+              await invoke("notify_perf_driver_export_result", {
+                requestId: req.requestId,
+                result: {
+                  ok: true,
+                  blocked: false,
+                  outputPath: req.outputPath,
+                  totalFrames: out.totalFrames,
+                  totalTimeMs: out.totalTimeMs,
+                  cancelled: Boolean(out.cancelled),
+                  ...(out.unavailableEffects ? { unavailableEffects: out.unavailableEffects } : {}),
+                },
+              });
+            } catch (err) {
+              const isBlocked = err instanceof ExportBlockedError;
+              await invoke("notify_perf_driver_export_result", {
+                requestId: req.requestId,
+                result: {
+                  ok: false,
+                  blocked: isBlocked,
+                  error: err instanceof Error ? err.message : String(err),
+                  missingSubjectMattes: isBlocked ? err.missingSubjectMattes : undefined,
+                },
+              });
+            }
+          } catch (outerErr) {
+            await invoke("notify_perf_driver_export_result", {
+              requestId: req.requestId,
+              result: {
+                ok: false,
+                blocked: false,
+                error: outerErr instanceof Error ? outerErr.message : String(outerErr),
+              },
+            });
+          }
+        })();
+      }).then((fn) => {
+        if (!isActive) fn();
+        else unlistenPerfDriverExport = fn;
       });
     }
     const nativeEditorOverlayManager = new NativeEditorOverlayManager();
@@ -4552,6 +4642,7 @@ export const NativeProgramPreview: React.FC = () => {
       unlistenPlaybackStats?.();
       unlistenPlaybackProgress?.();
       unlistenPerfDriverTransport?.();
+      unlistenPerfDriverExport?.();
       unlistenPerfDriverProbe?.();
       unlistenDemandPresentation?.();
       unlistenDemandTerminal?.();

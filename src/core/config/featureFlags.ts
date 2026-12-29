@@ -6,14 +6,19 @@ import { useSettingsStore } from "@/store/settingsStore";
  * Risky motion features (speed ramping, reverse playback/shuttle) can be
  * disabled at runtime via Settings or build-time via VITE_CLYPRA_FF_* env vars.
  */
-export type FeatureFlagKey = "speedRamping" | "reversePlayback" | "subjectMatteModels";
+export type FeatureFlagKey =
+  | "speedRamping"
+  | "reversePlayback"
+  | "subjectMatteModels"
+  | "showUnvalidatedCatalogItems";
 
 export interface FeatureFlagDefinition {
   key: FeatureFlagKey;
   envVar:
     | "VITE_CLYPRA_FF_SPEED_RAMPING"
     | "VITE_CLYPRA_FF_REVERSE_PLAYBACK"
-    | "VITE_CLYPRA_FF_SUBJECT_MATTE_MODELS";
+    | "VITE_CLYPRA_FF_SUBJECT_MATTE_MODELS"
+    | "VITE_CLYPRA_FF_SHOW_UNVALIDATED_CATALOG";
   defaultEnabled: boolean;
   labelKey: string;
   descriptionKey: string;
@@ -40,6 +45,13 @@ export const FEATURE_FLAGS: Record<FeatureFlagKey, FeatureFlagDefinition> = {
     defaultEnabled: false,
     labelKey: "settings.editor.flags.subjectMatteModels",
     descriptionKey: "settings.editor.flags.subjectMatteModelsDesc",
+  },
+  showUnvalidatedCatalogItems: {
+    key: "showUnvalidatedCatalogItems",
+    envVar: "VITE_CLYPRA_FF_SHOW_UNVALIDATED_CATALOG",
+    defaultEnabled: false,
+    labelKey: "settings.editor.flags.showUnvalidatedCatalogItems",
+    descriptionKey: "settings.editor.flags.showUnvalidatedCatalogItemsDesc",
   },
 };
 

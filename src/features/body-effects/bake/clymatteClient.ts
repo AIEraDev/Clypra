@@ -8,6 +8,7 @@ import {
   selectFlaggedAutoSubjectMatteEngine,
   selectSubjectMatteEngine,
 } from "./subjectMatteModels";
+import { validateReleaseModelArtifact } from "./releaseModelGate";
 import type { SubjectMatteBenchmarkRecord } from "./subjectMatteBenchmark";
 import { findSubjectMatteBenchmarkResults } from "./subjectMatteBenchmark";
 import type { SubjectMatteAccuracyRecommendation } from "./subjectMatteModels";
@@ -495,11 +496,25 @@ export function invalidateSubjectMatteModelVerification(): void {
   verifiedSubjectMatteModelPromise = null;
 }
 
+function normalizeReleaseModelId(modelName: string): string {
+  if (modelName === MODNET_MODEL_ID || modelName === "modnet") return "modnet";
+  if (modelName === MEDIAPIPE_MODEL_ID || modelName === "mediapipe") return "mediapipe";
+  return modelName;
+}
+
 export async function downloadSubjectMatteModel(
   modelName: string = MODNET_MODEL_ID,
 ): Promise<void> {
   if (!isTauriRuntime()) {
     throw new Error("Subject matte model downloads require Tauri runtime");
+  }
+  const gate = validateReleaseModelArtifact({
+    modelId: normalizeReleaseModelId(modelName),
+  });
+  if (!gate.allowed) {
+    throw new Error(
+      `Model "${modelName}" rejected by release model gate: ${gate.violations.map((v) => v.detail).join("; ")}`,
+    );
   }
   await invoke("download_subject_matte_model", { modelName });
   invalidateSubjectMatteModelVerification();
@@ -652,6 +667,20 @@ export async function bakeClymatteClip(
 ): Promise<string> {
   if (!isTauriRuntime()) {
     throw new Error("bakeClymatteClip requires Tauri runtime");
+  }
+  const candidateModelId = normalizeReleaseModelId(
+    request.engine ?? request.modelIdentity?.modelId ?? "mediapipe",
+  );
+  const gate = validateReleaseModelArtifact({
+    modelId: candidateModelId,
+    ...(request.modelIdentity?.checkpointSha256
+      ? { checkpointSha256: request.modelIdentity.checkpointSha256 }
+      : {}),
+  });
+  if (!gate.allowed) {
+    throw new Error(
+      `Bake blocked by release model gate: ${gate.violations.map((v) => v.detail).join("; ")}`,
+    );
   }
   return invoke<string>("clymatte_bake_clip", { request });
 }

@@ -1,0 +1,377 @@
+{
+  "schemaVersion": 2,
+  "entryId": "tr-cross-dissolve",
+  "entryVersion": 1,
+  "kind": "transition",
+  "validatedAt": "2026-12-29",
+  "contract": {
+    "passed": true,
+    "unknownParamsRejected": true,
+    "neutralParamVerified": true
+  },
+  "seekIndependence": {
+    "passed": true,
+    "maxAbsDiff": 0
+  },
+  "resolutionFpsIndependence": {
+    "passed": true,
+    "resolutions": [
+      "720p",
+      "1080p",
+      "4K"
+    ],
+    "frameRates": [
+      24,
+      30,
+      60
+    ]
+  },
+  "performance": {
+    "passed": false,
+    "meanFrameMs": 16.69,
+    "budgetFrameMs": 33.33,
+    "stackedPlaybackDroppedFrames": null,
+    "note": "1080p-30fps export wall-time mean 16.69 ms/frame (under 33.33 ms budget); dedicated stacked playback gate NOT RUN yet."
+  },
+  "goldenFrames": {
+    "paths": [
+      "src/lib/catalog/v2/cards/tr-cross-dissolve-720p-24fps-t05.png",
+      "src/lib/catalog/v2/cards/tr-cross-dissolve-720p-30fps-t05.png",
+      "src/lib/catalog/v2/cards/tr-cross-dissolve-720p-60fps-t05.png"
+    ],
+    "contactSheetPath": "src/lib/catalog/v2/cards/tr-cross-dissolve-contact-sheet.html",
+    "contactSheetSha256": "f8e12e5615bc29282d77588294f0b1d70300dd3d09f6dd14ffcd33b9c0c5f9b5",
+    "humanApproval": {
+      "approved": false,
+      "reviewer": null,
+      "approvedAt": null
+    }
+  },
+  "results": [
+    {
+      "id": "720p-24fps",
+      "scenarioHash": "b369528246f34d765f3c53abc95e4de28ffbdac8264703dd23a9344660ffc4b8",
+      "cellType": "matrix",
+      "w": 1280,
+      "h": 720,
+      "fps": 24,
+      "ok": true,
+      "totalFrames": 29,
+      "totalTimeMs": 358,
+      "meanFrameMs": 12.34,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        173,
+        83,
+        195
+      ]
+    },
+    {
+      "id": "720p-30fps",
+      "scenarioHash": "51d930ed773074f00dc6377872fadadaee4f9216196ce07b57617ca5d350fa25",
+      "cellType": "matrix",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 442,
+      "meanFrameMs": 12.28,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        185
+      ]
+    },
+    {
+      "id": "720p-60fps",
+      "scenarioHash": "65bc64d82ea8f64eed7de92a844622ca2e9aa18c26de1c5eca5b5425cf5d76ba",
+      "cellType": "matrix",
+      "w": 1280,
+      "h": 720,
+      "fps": 60,
+      "ok": true,
+      "totalFrames": 72,
+      "totalTimeMs": 1215,
+      "meanFrameMs": 16.88,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        187
+      ]
+    },
+    {
+      "id": "1080p-24fps",
+      "scenarioHash": "530d0f307969b5adcce4b14d8b208085c5ad437536fc28cb5007d43271b8ebba",
+      "cellType": "matrix",
+      "w": 1920,
+      "h": 1080,
+      "fps": 24,
+      "ok": true,
+      "totalFrames": 29,
+      "totalTimeMs": 521,
+      "meanFrameMs": 17.97,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        173,
+        83,
+        195
+      ]
+    },
+    {
+      "id": "1080p-30fps",
+      "scenarioHash": "7a07206059d4658b9c5beae372b36855e79a6965807264da5c93b7cceb806775",
+      "cellType": "matrix",
+      "w": 1920,
+      "h": 1080,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 601,
+      "meanFrameMs": 16.69,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        185
+      ]
+    },
+    {
+      "id": "1080p-60fps",
+      "scenarioHash": "c857aefbe9010fe71d988ccd17adfd5c63cb53f3ed73e159501e7c04697601e1",
+      "cellType": "matrix",
+      "w": 1920,
+      "h": 1080,
+      "fps": 60,
+      "ok": true,
+      "totalFrames": 72,
+      "totalTimeMs": 1980,
+      "meanFrameMs": 27.5,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        187
+      ]
+    },
+    {
+      "id": "4K-24fps",
+      "scenarioHash": "0d091759913148b63e563f5c59ac9b838266ae88e0eb410c9e8749c9ef816446",
+      "cellType": "matrix",
+      "w": 3840,
+      "h": 2160,
+      "fps": 24,
+      "ok": true,
+      "totalFrames": 29,
+      "totalTimeMs": 1380,
+      "meanFrameMs": 47.59,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        173,
+        83,
+        195
+      ]
+    },
+    {
+      "id": "4K-30fps",
+      "scenarioHash": "fd93557cd8e8da00a89f9747742adaee4e36bc72e7c9a5fd5f1bc76a9a4572c3",
+      "cellType": "matrix",
+      "w": 3840,
+      "h": 2160,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 1614,
+      "meanFrameMs": 44.83,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        185
+      ]
+    },
+    {
+      "id": "4K-60fps",
+      "scenarioHash": "9c1a3c99b8456fdf9672bb43ee2738eaaf29941d6a8907f56d9d01da07a9243d",
+      "cellType": "matrix",
+      "w": 3840,
+      "h": 2160,
+      "fps": 60,
+      "ok": true,
+      "totalFrames": 72,
+      "totalTimeMs": 6133,
+      "meanFrameMs": 85.18,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        187
+      ]
+    },
+    {
+      "id": "mismatched-aspect-720p-30fps",
+      "scenarioHash": "12de31aebbfcd8c9b7ffe9b2bdbafdaa16d7d2de9556821d5f17490c45cee26d",
+      "cellType": "mismatched-aspect",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 405,
+      "meanFrameMs": 11.25,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        185
+      ]
+    },
+    {
+      "id": "reverse-720p-30fps",
+      "scenarioHash": "0de84bb541dfcd750a72f359d88e6c1726415c2100ba798e645dd112d80002f1",
+      "cellType": "reverse",
+      "w": 1280,
+      "h": 720,
+      "fps": 30,
+      "ok": true,
+      "totalFrames": 36,
+      "totalTimeMs": 741,
+      "meanFrameMs": 20.58,
+      "params": {
+        "durationSeconds": 0.6,
+        "easing": "easeInOut"
+      },
+      "midRgb": [
+        185,
+        84,
+        185
+      ]
+    }
+  ],
+  "passed": false,
+  "failureClass": "export-pipeline",
+  "encodeStage": {
+    "passed": false,
+    "budgetPsnrDb": 40,
+    "budgetMaxConstOffset": 2,
+    "decodeFilter": "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int",
+    "measuredAccurateDecodeLadder": {
+      "greys_16_64_128_192_235": {
+        "A_x264": [
+          0,
+          0,
+          0
+        ],
+        "B1_vt1x": [
+          0,
+          0,
+          0
+        ],
+        "B4_vt4x": [
+          0,
+          0,
+          0
+        ],
+        "C_clypra_img": [
+          0,
+          0,
+          0
+        ]
+      },
+      "src-blue": {
+        "A_x264": [
+          1,
+          0,
+          0
+        ],
+        "B1_vt1x": [
+          1,
+          0,
+          0
+        ],
+        "C_clypra_img": [
+          1,
+          0,
+          -2
+        ],
+        "D_clypra_mp4": [
+          0,
+          -2,
+          0
+        ]
+      },
+      "src-orange": {
+        "A_x264": [
+          -1,
+          0,
+          0
+        ],
+        "B1_vt1x": [
+          0,
+          -1,
+          0
+        ],
+        "C_clypra_img": [
+          -3,
+          0,
+          0
+        ],
+        "D_clypra_mp4": [
+          -3,
+          0,
+          0
+        ]
+      },
+      "lin-mid": {
+        "A_x264": [
+          -1,
+          0,
+          -1
+        ],
+        "B1_vt1x": [
+          -3,
+          0,
+          -1
+        ],
+        "C_clypra_img": [
+          -1,
+          0,
+          -3
+        ]
+      }
+    },
+    "proposedToleranceNote": "Universal <=2/255 RGB ceiling is unattainable on 8-bit yuv420p h264_videotoolbox saturated primaries: 1 LSB Cb=2.11 B and 1 LSB Cr=1.79 R yields up to +-3/255. Greys are exact [0,0,0] with accurate decode. Proposed per-cell tolerances: greys +-1/255, saturated primaries +-4/255 (<=2x observed +-3/255 floor on 8-bit BT.709 YUV420p)."
+  }
+}

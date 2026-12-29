@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "已複製",
   "export.recommendation.bestMatch": "最佳匹配",
   "export.recommendation.upscaleTitle": "放大匯出提示 ({source} → {target})",
-  "export.recommendation.upscaleBody": "原始素材為 {source}。匯出為 {target} 會增加檔案大小，但不會提升真實細節。"
+  "export.recommendation.upscaleBody": "原始素材為 {source}。匯出為 {target} 會增加檔案大小，但不會提升真實細節。",
+  "compatibility.updateRequired": "需要更新",
+  "compatibility.requiresVersion": "需要 Clypra {{version}} 或更新版本",
+  "compatibility.updateAction": "更新 Clypra",
+  "compatibility.rendererUnsupported": "此項目需要算繪器 {{version}}，高於目前 Clypra 版本（{{current}}）。",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "顯示未驗證的目錄效果（開發）",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "在開發版本中顯示草稿與本機驗證的效果、濾鏡和轉場。",
+  "effects.unavailable.title": "效果無法使用",
+  "effects.unavailable.desc": "此目錄中找不到效果「{{id}}」。專案仍可繼續編輯、儲存與匯出（將略過該效果）。",
+  "effects.unavailable.exportWarning": "匯出時將略過 {{count}} 個無法使用的效果。",
+  "bodyEffects.liveWorkerBlockedRelease": "正式版即時人物預覽需要本地內建模型。請先烘焙主體遮罩以預覽與匯出此效果。",
+  "bodyEffects.liveWorkerOffline": "離線狀態下無法使用即時人物分割。請烘焙本地主體遮罩以繼續。",
+  "thumbnail.cutoutUnavailableRelease": "正式版縮圖主體去背需要本地原生分割器。本次已以無去背方式產生縮圖。",
+  "thumbnail.cutoutUnavailable": "無法為此縮圖產生主體去背。",
+  "bodyEffects.captureUnavailableRelease": "正式版即時人物與姿態捕捉需要本地內建模型。請先烘焙主體遮罩以繼續。"
 }

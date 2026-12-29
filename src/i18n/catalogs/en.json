@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "Copied",
   "export.recommendation.bestMatch": "Best match",
   "export.recommendation.upscaleTitle": "Upscale warning ({source} → {target})",
-  "export.recommendation.upscaleBody": "Source footage is {source}. Exporting at {target} creates a larger file without adding real detail."
+  "export.recommendation.upscaleBody": "Source footage is {source}. Exporting at {target} creates a larger file without adding real detail.",
+  "compatibility.updateRequired": "Update required",
+  "compatibility.requiresVersion": "Requires Clypra {{version}} or newer",
+  "compatibility.updateAction": "Update Clypra",
+  "compatibility.rendererUnsupported": "This item requires renderer {{version}}, which is newer than this version of Clypra ({{current}}).",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "Show unvalidated catalog effects (dev)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "Reveal draft and local-validated effects, filters, and transitions in development builds.",
+  "effects.unavailable.title": "Effect unavailable",
+  "effects.unavailable.desc": "The effect \"{{id}}\" is not available in this catalog. The project remains editable and can still be saved and exported without it.",
+  "effects.unavailable.exportWarning": "{{count}} unavailable effect(s) will be skipped during export.",
+  "bodyEffects.liveWorkerBlockedRelease": "Live body preview requires a local bundled model in release builds. Bake a subject matte to preview and export this effect.",
+  "bodyEffects.liveWorkerOffline": "Live body segmentation is unavailable offline. Bake a local subject matte to continue.",
+  "thumbnail.cutoutUnavailableRelease": "Subject cutout for thumbnails requires a local native segmenter in release builds. Thumbnail was generated without a cutout.",
+  "thumbnail.cutoutUnavailable": "Subject cutout could not be generated for this thumbnail.",
+  "bodyEffects.captureUnavailableRelease": "Live body and pose capture require a local bundled model in release builds. Bake a subject matte to continue."
 }

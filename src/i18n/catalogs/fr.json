@@ -1361,5 +1361,19 @@
   "settings.about.diagnosticsCopied": "Copié",
   "export.recommendation.bestMatch": "Meilleur choix",
   "export.recommendation.upscaleTitle": "Avertissement de mise à l'échelle ({source} → {target})",
-  "export.recommendation.upscaleBody": "La source est en {source}. Exporter en {target} alourdit le fichier sans ajouter de vrais détails."
+  "export.recommendation.upscaleBody": "La source est en {source}. Exporter en {target} alourdit le fichier sans ajouter de vrais détails.",
+  "compatibility.updateRequired": "Mise à jour requise",
+  "compatibility.requiresVersion": "Nécessite Clypra {{version}} ou version ultérieure",
+  "compatibility.updateAction": "Mettre à jour Clypra",
+  "compatibility.rendererUnsupported": "Cet élément nécessite le moteur de rendu {{version}}, plus récent que cette version de Clypra ({{current}}).",
+  "settings.editor.flags.showUnvalidatedCatalogItems": "Afficher les effets non validés du catalogue (dev)",
+  "settings.editor.flags.showUnvalidatedCatalogItemsDesc": "Affiche les brouillons ainsi que les effets, filtres et transitions validés localement en mode développement.",
+  "effects.unavailable.title": "Effet indisponible",
+  "effects.unavailable.desc": "L’effet \"{{id}}\" n’est pas disponible dans ce catalogue. Le projet reste modifiable et peut être enregistré et exporté sans lui.",
+  "effects.unavailable.exportWarning": "{{count}} effet(s) indisponible(s) seront ignorés lors de l’exportation.",
+  "bodyEffects.liveWorkerBlockedRelease": "L’aperçu en direct nécessite un modèle local intégré dans les versions de production. Générez un masque de sujet pour prévisualiser et exporter cet effet.",
+  "bodyEffects.liveWorkerOffline": "La segmentation corporelle en direct est indisponible hors ligne. Générez un masque local pour continuer.",
+  "thumbnail.cutoutUnavailableRelease": "Le détourage de sujet pour les miniatures nécessite un segmenteur natif local en production. La miniature a été générée sans détourage.",
+  "thumbnail.cutoutUnavailable": "Le détourage de sujet n’a pas pu être généré pour cette miniature.",
+  "bodyEffects.captureUnavailableRelease": "La capture corporelle et de posture en direct nécessite un modèle local intégré en production. Générez un masque de sujet pour continuer."
 }

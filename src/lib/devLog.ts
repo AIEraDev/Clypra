@@ -443,7 +443,10 @@ export async function initDevLog(): Promise<void> {
     if (anyLevelEnabled(s.levels)) {
       await runHandshake();
       if (!s.resyncTimer) {
-        s.resyncTimer = setInterval(() => void runResyncSample(), RESYNC_INTERVAL_MS);
+        s.resyncTimer = setInterval(() => {
+          void runResyncSample();
+          void flushBatch();
+        }, RESYNC_INTERVAL_MS);
       }
     }
 

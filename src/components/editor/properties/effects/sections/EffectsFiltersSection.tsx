@@ -5,6 +5,11 @@ import type { Clip } from "@/types";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
 import { PropertySection } from "../../primitives/PropertySection";
+import { EffectUnavailablePlaceholder } from "@/components/ui/EffectUnavailablePlaceholder";
+import {
+  isEffectUnavailable,
+  isFilterUnavailable,
+} from "@/lib/catalog/catalogAvailability";
 
 interface EffectsFiltersSectionProps {
   selectedClip: Clip;
@@ -67,6 +72,9 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
           icon={<FilterIcon className="w-3.5 h-3.5 text-accent-soft" />}
         >
           <div className="space-y-3">
+            {isFilterUnavailable(appliedFilter) && (
+              <EffectUnavailablePlaceholder effectId={appliedFilter.id} />
+            )}
             <div className="flex items-center justify-between bg-surface-elevated border border-border-default rounded-lg p-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-text-primary truncate">
@@ -124,6 +132,11 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
                 key={effect.id}
                 className="space-y-2 border-b border-border-default pb-3 last:border-0 last:pb-0"
               >
+                {isEffectUnavailable(effect) && (
+                  <EffectUnavailablePlaceholder
+                    effectId={effect.effectId || effect.renderer || effect.id}
+                  />
+                )}
                 <div className="flex items-center justify-between bg-surface-elevated border border-border-default rounded-lg p-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-text-primary truncate">

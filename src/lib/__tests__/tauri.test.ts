@@ -937,4 +937,33 @@ describe("getNativePreviewSurfaceGeometry", () => {
       viewportCropH: 0.5,
     });
   });
+
+  it("snaps fractional DOM coordinates outward so native surface fully covers the canvas", async () => {
+    mockInnerPosition.mockResolvedValueOnce({ Physical: { x: 200, y: 150 } });
+    const mockElement = {
+      getBoundingClientRect: () => ({
+        left: 40.3,
+        top: 60.7,
+        width: 800.4,
+        height: 450.2,
+      }),
+    } as unknown as HTMLElement;
+
+    Object.defineProperty(window, "devicePixelRatio", {
+      value: 2,
+      configurable: true,
+    });
+
+    const geometry = await getNativePreviewSurfaceGeometry(mockElement);
+
+    // left: floor(200 + 80.6) = 280, right: ceil(200 + 1681.4) = 1882 => width 1602
+    // top:  floor(150 + 121.4) = 271, bottom: ceil(150 + 1021.8) = 1172 => height 901
+    expect(geometry).toEqual({
+      xPhysical: 280,
+      yPhysical: 271,
+      widthPhysical: 1602,
+      heightPhysical: 901,
+      devicePixelRatio: 2,
+    });
+  });
 });

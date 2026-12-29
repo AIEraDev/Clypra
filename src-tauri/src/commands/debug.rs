@@ -625,6 +625,42 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                         }
                     }
                 }),
+            )
+            .route(
+                "/debug/run_export",
+                axum::routing::post({
+                    let app = app.clone();
+                    let expected_token = expected_token.clone();
+                    move |headers: axum::http::HeaderMap,
+                          axum::Json(payload): axum::Json<serde_json::Value>| {
+                        let app = app.clone();
+                        let expected_token = expected_token.clone();
+                        async move {
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            }
+                            let Some(output_path) = payload.get("outputPath").and_then(serde_json::Value::as_str) else {
+                                return (axum::http::StatusCode::BAD_REQUEST, "outputPath is required").into_response();
+                            };
+                            let request_id = format!("exp-{}", uuid::Uuid::new_v4());
+                            let rx = crate::commands::perf_driver::register_perf_driver_export(request_id.clone());
+                            let mut event_payload = payload.clone();
+                            if let Some(obj) = event_payload.as_object_mut() {
+                                obj.insert("requestId".to_string(), serde_json::Value::String(request_id));
+                                obj.insert("outputPath".to_string(), serde_json::Value::String(output_path.to_string()));
+                            }
+                            use tauri::Emitter;
+                            if let Err(err) = app.emit("clypra://perf-driver-export", event_payload) {
+                                return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response();
+                            }
+                            match tokio::time::timeout(std::time::Duration::from_secs(120), rx).await {
+                                Ok(Ok(result)) => (axum::http::StatusCode::OK, axum::Json(result)).into_response(),
+                                Ok(Err(_)) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "export channel closed").into_response(),
+                                Err(_) => (axum::http::StatusCode::GATEWAY_TIMEOUT, "export timed out").into_response(),
+                            }
+                        }
+                    }
+                }),
             );
         if let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:1422").await {
             log::info!("[Perf Driver IPC] listening on http://127.0.0.1:1422");

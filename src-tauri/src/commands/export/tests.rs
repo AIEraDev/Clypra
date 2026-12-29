@@ -83,7 +83,7 @@ mod tests {
             },
         ];
 
-        let filter_complex = build_export_audio_filter_complex(&clips, 5.0);
+        let filter_complex = build_export_audio_filter_complex(&clips, 5.0, "h264");
 
         // CLY-BUG-003: amix must specify normalize=0 to avoid automatic attenuation
         assert!(
@@ -92,9 +92,44 @@ mod tests {
             filter_complex
         );
         assert!(
+            filter_complex.contains("[0:v]scale=out_color_matrix=bt709:out_range=tv[v];"),
+            "Expected Rec.709 limited-range conversion in export filter_complex, got: {}",
+            filter_complex
+        );
+        assert!(
             !filter_complex.contains(":normalize=1"),
             "amix must never normalize=1 in Clypra export"
         );
+    }
+
+    #[test]
+    fn test_export_video_scale_filter_both_branches_and_gif_exclusion() {
+        let expected = "scale=out_color_matrix=bt709:out_range=tv";
+        for yuv_codec in ["h264", "h265", "hevc", "prores", "vp9", "webm"] {
+            assert_eq!(
+                export_video_scale_filter(yuv_codec),
+                Some(expected),
+                "video-only branch must convert RGBA->BT.709 TV range for {yuv_codec}"
+            );
+            let fc = build_export_audio_filter_complex(&[], 2.0, yuv_codec);
+            assert!(
+                fc.starts_with(&format!("[0:v]{expected}[v];")),
+                "audio-mix branch must emit BT.709 TV conversion for {yuv_codec}, got: {fc}"
+            );
+        }
+
+        for rgb_codec in ["gif", "png", "bmp", "tiff", "rgba", "rgb24"] {
+            assert_eq!(
+                export_video_scale_filter(rgb_codec),
+                None,
+                "RGB/palette codec {rgb_codec} must never receive out_range=tv"
+            );
+            let fc = build_export_audio_filter_complex(&[], 2.0, rgb_codec);
+            assert!(
+                !fc.contains("out_range=tv") && fc.starts_with("[0:v]null[v];"),
+                "audio-mix branch must not emit out_range=tv for {rgb_codec}, got: {fc}"
+            );
+        }
     }
 
     #[test]
@@ -129,7 +164,7 @@ mod tests {
             downmix: None,
         };
 
-        let filter = build_export_audio_filter_complex(&[clip_2x], 10.0);
+        let filter = build_export_audio_filter_complex(&[clip_2x], 10.0, "h264");
         // atrim must cover 5.0 * 2.0 = 10.0 seconds of source audio
         assert!(filter.contains("atrim=start=0.000:end=10.000"));
         // atempo filter must be included

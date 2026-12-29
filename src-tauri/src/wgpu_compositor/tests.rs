@@ -1363,4 +1363,475 @@ mod tests {
         assert!(comp_max_p999 <= 8, "compositor stage p99.9 {comp_max_p999} > 8/255");
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
+
+    #[tokio::test]
+    async fn tr_cross_dissolve_preview_export_readback_and_linear_blend() {
+        use crate::wgpu_compositor::multi_track_composer::TransitionUniforms;
+
+        let make_gpu_and_compositor = |format: wgpu::TextureFormat| async move {
+            let renderer = NativeWgpuRenderer::new().await.ok()?;
+            let comp = MultiTrackCompositor::new_with_target_format(
+                &renderer.device,
+                &renderer.queue,
+                128,
+                72,
+                format,
+            );
+            Some((renderer.device, renderer.queue, comp))
+        };
+
+        let (
+            Some((dev_prev, q_prev, comp_prev)),
+            Some((dev_exp, q_exp, comp_exp)),
+            Some((dev_bgra, q_bgra, comp_bgra)),
+        ) = (
+            make_gpu_and_compositor(wgpu::TextureFormat::Rgba8UnormSrgb).await,
+            make_gpu_and_compositor(wgpu::TextureFormat::Rgba8UnormSrgb).await,
+            make_gpu_and_compositor(wgpu::TextureFormat::Bgra8UnormSrgb).await,
+        )
+        else {
+            eprintln!("Skipping tr-cross-dissolve GPU readback test: no GPU adapter");
+            return;
+        };
+
+        let w = 128u32;
+        let h = 72u32;
+        let make_solid = |rgb: [u8; 3]| -> Vec<u8> {
+            let mut buf = Vec::with_capacity((w * h * 4) as usize);
+            for _ in 0..(w * h) {
+                buf.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+            buf
+        };
+        let blue = make_solid([0, 68, 255]);
+        let orange = make_solid([255, 102, 0]);
+
+        let upload = |dev: &wgpu::Device, q: &wgpu::Queue, rgba: &[u8], label: &str| {
+            let tex = dev.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            q.write_texture(
+                wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                rgba,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            tex
+        };
+
+        let render_and_read = |dev: &wgpu::Device,
+                               q: &wgpu::Queue,
+                               comp: &MultiTrackCompositor,
+                               format: wgpu::TextureFormat,
+                               from_t: &wgpu::Texture,
+                               to_t: &wgpu::Texture,
+                               progress: f32|
+         -> Vec<u8> {
+            let target = dev.create_texture(&wgpu::TextureDescriptor {
+                label: Some("tr-cd-target"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let t_view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            let f_view = from_t.create_view(&wgpu::TextureViewDescriptor::default());
+            let to_view = to_t.create_view(&wgpu::TextureViewDescriptor::default());
+            let uniforms = TransitionUniforms {
+                progress,
+                transition_type: 0,
+                ..Default::default()
+            };
+            comp.composite_transition(
+                dev,
+                q,
+                &t_view,
+                &f_view,
+                &to_view,
+                &uniforms,
+                Some(wgpu::Color::BLACK),
+            )
+            .expect("composite_transition failed");
+
+            let bytes_per_row = ((w * 4 + 255) / 256) * 256;
+            let readback = dev.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("tr-cd-readback"),
+                size: u64::from(bytes_per_row * h),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut enc = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: &target, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(h) } },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            q.submit(std::iter::once(enc.finish()));
+            let slice = readback.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| { let _ = tx.send(res); });
+            dev.poll(wgpu::Maintain::Wait);
+            rx.recv().unwrap().unwrap();
+            let mapped = slice.get_mapped_range();
+            let mut out = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h as usize {
+                let src = &mapped[y * bytes_per_row as usize..y * bytes_per_row as usize + (w * 4) as usize];
+                let dst = &mut out[y * (w * 4) as usize..(y + 1) * (w * 4) as usize];
+                dst.copy_from_slice(src);
+            }
+            drop(mapped);
+            readback.unmap();
+            out
+        };
+
+        let fp = upload(&dev_prev, &q_prev, &blue, "prev-from");
+        let tp = upload(&dev_prev, &q_prev, &orange, "prev-to");
+        let fe = upload(&dev_exp, &q_exp, &blue, "exp-from");
+        let te = upload(&dev_exp, &q_exp, &orange, "exp-to");
+        let fb = upload(&dev_bgra, &q_bgra, &blue, "bgra-from");
+        let tb = upload(&dev_bgra, &q_bgra, &orange, "bgra-to");
+
+        let mut max_prev_vs_exp = 0u8;
+        let mut max_bgra_vs_exp = 0u8;
+        let mut seq_mid = Vec::new();
+        for p in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+            let prev = render_and_read(&dev_prev, &q_prev, &comp_prev, wgpu::TextureFormat::Rgba8UnormSrgb, &fp, &tp, p);
+            let exp = render_and_read(&dev_exp, &q_exp, &comp_exp, wgpu::TextureFormat::Rgba8UnormSrgb, &fe, &te, p);
+            let bgra = render_and_read(&dev_bgra, &q_bgra, &comp_bgra, wgpu::TextureFormat::Bgra8UnormSrgb, &fb, &tb, p);
+            for i in 0..prev.len() {
+                max_prev_vs_exp = max_prev_vs_exp.max(prev[i].abs_diff(exp[i]));
+            }
+            for px in (0..bgra.len()).step_by(4) {
+                let swizzled = [bgra[px + 2], bgra[px + 1], bgra[px], bgra[px + 3]];
+                for c in 0..4 {
+                    max_bgra_vs_exp = max_bgra_vs_exp.max(swizzled[c].abs_diff(exp[px + c]));
+                }
+            }
+            let mid = ((h / 2) * w + (w / 2)) as usize * 4;
+            println!(
+                "TR_CROSS_DISSOLVE_READBACK p={p:.2} rgb=[{},{},{}] a={}",
+                exp[mid], exp[mid + 1], exp[mid + 2], exp[mid + 3]
+            );
+            if (p - 0.0).abs() < 1e-6 {
+                assert_eq!(&exp[mid..mid + 3], &[0, 68, 255], "p=0 endpoint mismatch");
+            }
+            if (p - 1.0).abs() < 1e-6 {
+                assert_eq!(&exp[mid..mid + 3], &[255, 102, 0], "p=1 endpoint mismatch");
+            }
+            if (p - 0.5).abs() < 1e-6 {
+                // Exact linear-light sRGB mix of [0,68,255] and [255,102,0] is [188, 87, 188]
+                // (vs gamma-space mix [128, 85, 128]).
+                assert!(exp[mid].abs_diff(188) <= 1, "expected linear-light R~188, got {}", exp[mid]);
+                assert!(exp[mid + 1].abs_diff(87) <= 1, "expected linear-light G~87, got {}", exp[mid + 1]);
+                assert!(exp[mid + 2].abs_diff(188) <= 1, "expected linear-light B~188, got {}", exp[mid + 2]);
+                seq_mid = exp;
+            }
+        }
+        // Seek independence: fresh compositor directly rendering p=0.5
+        let (_, _, comp_seek) = make_gpu_and_compositor(wgpu::TextureFormat::Rgba8UnormSrgb).await.unwrap();
+        let seek_mid = render_and_read(&dev_exp, &q_exp, &comp_seek, wgpu::TextureFormat::Rgba8UnormSrgb, &fe, &te, 0.5);
+        let seek_diff = seek_mid.iter().zip(seq_mid.iter()).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        println!("TR_CROSS_DISSOLVE_PARITY prev_vs_exp_max={max_prev_vs_exp} bgra_vs_exp_max={max_bgra_vs_exp} seek_independence_max={seek_diff}");
+        assert_eq!(max_prev_vs_exp, 0, "preview Rgba8UnormSrgb != export Rgba8UnormSrgb");
+        assert_eq!(max_bgra_vs_exp, 0, "preview Bgra8UnormSrgb != export Rgba8UnormSrgb");
+        assert_eq!(seek_diff, 0, "seek-independent midpoint != sequential midpoint");
+    }
+
+    #[tokio::test]
+    async fn fx_pixelate_seek_independence_raw_readback() {
+        use crate::wgpu_compositor::chroma_key::ChromaKeyUniforms;
+        use crate::wgpu_compositor::multi_track_composer::{
+            BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer,
+            CropMargins, LayerTransform,
+        };
+
+        let make_comp = || async {
+            let renderer = NativeWgpuRenderer::new().await.ok()?;
+            let comp = MultiTrackCompositor::new_with_target_format(
+                &renderer.device,
+                &renderer.queue,
+                128,
+                72,
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            );
+            Some((renderer.device, renderer.queue, comp))
+        };
+        let (Some((dev_a, q_a, comp_seq)), Some((dev_b, q_b, comp_seek))) =
+            (make_comp().await, make_comp().await)
+        else {
+            eprintln!("Skipping fx-pixelate raw readback test: no GPU adapter");
+            return;
+        };
+
+        let w = 128u32;
+        let h = 72u32;
+        let mut checkerboard = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = ((y * w + x) * 4) as usize;
+                let v = if ((x + y) & 1) == 0 { 240u8 } else { 16u8 };
+                checkerboard[idx] = v;
+                checkerboard[idx + 1] = ((x * 2) % 255) as u8;
+                checkerboard[idx + 2] = ((y * 3) % 255) as u8;
+                checkerboard[idx + 3] = 255;
+            }
+        }
+
+        let render_once = |dev: &wgpu::Device,
+                           q: &wgpu::Queue,
+                           comp: &MultiTrackCompositor,
+                           pixelate_size: f32|
+         -> Vec<u8> {
+            let src = dev.create_texture(&wgpu::TextureDescriptor {
+                label: Some("fx-px-src"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            q.write_texture(
+                wgpu::TexelCopyTextureInfo { texture: &src, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                &checkerboard,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            let target = dev.create_texture(&wgpu::TextureDescriptor {
+                label: Some("fx-px-target"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let src_view = src.create_view(&wgpu::TextureViewDescriptor::default());
+            let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            let layer = CompositeLayer {
+                texture_view: &src_view,
+                lut: None,
+                z_index: 0,
+                opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    translate_x: 0.0,
+                    translate_y: 0.0,
+                    scale_x: 1.0,
+                    scale_y: 1.0,
+                    rotation_rad: 0.0,
+                    canvas_aspect_ratio: w as f32 / h as f32,
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms {
+                    pixelate_size,
+                    ..Default::default()
+                },
+                mask_view: None,
+                body_effect: BodyEffectUniforms::default(),
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: false,
+            };
+            comp.composite_layers(dev, q, &target_view, &[layer], Some(wgpu::Color::BLACK))
+                .expect("composite_layers failed");
+
+            let bytes_per_row = ((w * 4 + 255) / 256) * 256;
+            let readback = dev.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("fx-px-readback"),
+                size: u64::from(bytes_per_row * h),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut enc = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: &target, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(h) } },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            q.submit(std::iter::once(enc.finish()));
+            let slice = readback.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| { let _ = tx.send(res); });
+            dev.poll(wgpu::Maintain::Wait);
+            rx.recv().unwrap().unwrap();
+            let mapped = slice.get_mapped_range();
+            let mut out = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h as usize {
+                let s = &mapped[y * bytes_per_row as usize..y * bytes_per_row as usize + (w * 4) as usize];
+                let d = &mut out[y * (w * 4) as usize..(y + 1) * (w * 4) as usize];
+                d.copy_from_slice(s);
+            }
+            drop(mapped);
+            readback.unmap();
+            out
+        };
+
+        // Sequential warmup (neutral -> 8/1920 -> 16/1920) vs fresh direct seek to 16/1920
+        let neutral = render_once(&dev_a, &q_a, &comp_seq, 0.0);
+        let _warm = render_once(&dev_a, &q_a, &comp_seq, 8.0 / 1920.0);
+        let seq_16 = render_once(&dev_a, &q_a, &comp_seq, 16.0 / 1920.0);
+        let seek_16 = render_once(&dev_b, &q_b, &comp_seek, 16.0 / 1920.0);
+
+        let neutral_diff = neutral
+            .iter()
+            .zip(checkerboard.iter())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
+        let seek_diff = seq_16
+            .iter()
+            .zip(seek_16.iter())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
+        let active_diff = seq_16
+            .iter()
+            .zip(neutral.iter())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
+        println!("FX_PIXELATE_RAW_READBACK neutral_diff={neutral_diff} seek_diff={seek_diff} active_diff={active_diff}");
+        assert_eq!(neutral_diff, 0, "neutral pixelate != source");
+        assert_eq!(seek_diff, 0, "fresh seek pixelate != sequential pixelate");
+        assert!(active_diff > 100, "pixelate=16/1920 produced insufficient change ({active_diff})");
+    }
+
+    #[test]
+    fn fx_pixelate_fraction_of_width_independent_of_texture_dimensions() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let renderer = match rt.block_on(crate::wgpu_compositor::NativeWgpuRenderer::new()) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("Skipping test (no GPU adapter): {e}");
+                return;
+            }
+        };
+        let count_horizontal_blocks = |tex_w: u32, tex_h: u32, out_w: u32, out_h: u32| -> usize {
+            let compositor = MultiTrackCompositor::new(&renderer.device, &renderer.queue, out_w, out_h);
+            let mut src_bytes = vec![0u8; (tex_w * tex_h * 4) as usize];
+            for y in 0..tex_h {
+                for x in 0..tex_w {
+                    let i = ((y * tex_w + x) * 4) as usize;
+                    src_bytes[i] = ((x as f32 / tex_w as f32) * 255.0) as u8;
+                    src_bytes[i + 1] = ((y as f32 / tex_h as f32) * 255.0) as u8;
+                    src_bytes[i + 2] = 128;
+                    src_bytes[i + 3] = 255;
+                }
+            }
+            let src = renderer.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("fx-px-ind-src"),
+                size: wgpu::Extent3d { width: tex_w, height: tex_h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            renderer.queue.write_texture(
+                wgpu::TexelCopyTextureInfo { texture: &src, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                &src_bytes,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(tex_w * 4), rows_per_image: Some(tex_h) },
+                wgpu::Extent3d { width: tex_w, height: tex_h, depth_or_array_layers: 1 },
+            );
+            let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("fx-px-ind-target"),
+                size: wgpu::Extent3d { width: out_w, height: out_h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let src_view = src.create_view(&wgpu::TextureViewDescriptor::default());
+            let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            let layer = CompositeLayer {
+                texture_view: &src_view,
+                lut: None,
+                z_index: 0,
+                opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    canvas_aspect_ratio: out_w as f32 / out_h as f32,
+                    ..Default::default()
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms {
+                    pixelate_size: 16.0 / 1920.0, // 120 blocks across width
+                    ..Default::default()
+                },
+                mask_view: None,
+                body_effect: BodyEffectUniforms::default(),
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: false,
+            };
+            compositor
+                .composite_layers(&renderer.device, &renderer.queue, &target_view, &[layer], Some(wgpu::Color::BLACK))
+                .expect("composite_layers failed");
+            let bpr = ((out_w * 4 + 255) / 256) * 256;
+            let buf = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("fx-px-ind-rb"),
+                size: u64::from(bpr * out_h),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut enc = renderer.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: &target, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(out_h) } },
+                wgpu::Extent3d { width: out_w, height: out_h, depth_or_array_layers: 1 },
+            );
+            renderer.queue.submit(std::iter::once(enc.finish()));
+            let slice = buf.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |r| { let _ = tx.send(r); });
+            renderer.device.poll(wgpu::Maintain::Wait);
+            rx.recv().unwrap().unwrap();
+            let mapped = slice.get_mapped_range();
+            let row_off = (out_h / 2) as usize * bpr as usize;
+            let mut transitions = 1usize;
+            let mut prev_r = mapped[row_off];
+            for x in 1..out_w as usize {
+                let r = mapped[row_off + x * 4];
+                if r != prev_r {
+                    transitions += 1;
+                    prev_r = r;
+                }
+            }
+            drop(mapped);
+            buf.unmap();
+            transitions
+        };
+
+        // 1920x1080 src -> export full (1920x1080), half (960x540), quarter (480x270)
+        // plus 540p edit proxy (960x540 src -> 1920x1080 preview) — all must have 120 blocks!
+        let cases = [
+            ("export-full-1080p", 1920, 1080, 1920, 1080),
+            ("preview-half-540p", 1920, 1080, 960, 540),
+            ("preview-quarter-270p", 1920, 1080, 480, 270),
+            ("proxy-540p-in-1080p", 960, 540, 1920, 1080),
+            ("export-4k", 1920, 1080, 3840, 2160),
+        ];
+        for (label, tw, th, ow, oh) in cases {
+            let blocks = count_horizontal_blocks(tw, th, ow, oh);
+            println!("FX_PIXELATE_BLOCKS {label} tex={tw}x{th} out={ow}x{oh} blocks={blocks}");
+            assert!(
+                (blocks as i32 - 120).abs() <= 2,
+                "{label}: expected ~120 blocks across width, got {blocks}"
+            );
+        }
+    }
 }
