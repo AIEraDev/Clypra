@@ -937,11 +937,16 @@ struct ExportOverlayView: View {
 struct SendToDesktopSheetView: View {
     @ObservedObject var store: PrototypeStore
     @StateObject private var client = LocalSendClient()
-    @State private var sendMode: String = "project" // "project" | "export"
+    @State private var sendMode: String = "project" // "project" | "export" | "file"
     @State private var manualHost: String = ""
     @State private var didScan: Bool = false
+    @State private var showAnyFilePicker: Bool = false
+    @State private var pickedFile: LocalSendFileSpec? = nil
 
     private var payloadFiles: [LocalSendFileSpec] {
+        if sendMode == "file" {
+            return pickedFile.map { [$0] } ?? []
+        }
         if sendMode == "export" {
             return LocalSendClient.latestExportFile().map { [$0] } ?? []
         }
@@ -986,12 +991,13 @@ struct SendToDesktopSheetView: View {
             HStack(spacing: 8) {
                 payloadPill(id: "project", title: "Project Bundle", p: p, isDark: isDark)
                 payloadPill(id: "export", title: "Latest Export", p: p, isDark: isDark)
+                payloadPill(id: "file", title: "Any File", p: p, isDark: isDark)
             }
 
             HStack {
                 Text(files.isEmpty
-                     ? (sendMode == "export" ? "No exported MP4 found yet." : "Project has no files.")
-                     : "\(files.count) file\(files.count == 1 ? "" : "s") · \(payloadSizeLabel)")
+                     ? (sendMode == "export" ? "No exported MP4 found yet." : (sendMode == "file" ? "Tap Any File to pick a file." : "Project has no files."))
+                     : (sendMode == "file" ? "\(files[0].fileName) · \(payloadSizeLabel)" : "\(files.count) file\(files.count == 1 ? "" : "s") · \(payloadSizeLabel)"))
                     .font(ClypraFont.sans(11, weight: .medium))
                     .foregroundColor(p.textMuted)
                 Spacer()
@@ -1073,7 +1079,43 @@ struct SendToDesktopSheetView: View {
                 await client.discoverPeers()
             }
         }
-        .onDisappear { client.cancel() }
+        .fileImporter(isPresented: $showAnyFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("localsend_tmp", isDirectory: true)
+            try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            let safeName = url.lastPathComponent.isEmpty ? "shared_file" : url.lastPathComponent
+            let dest = tmpDir.appendingPathComponent(safeName)
+            try? FileManager.default.removeItem(at: dest)
+            do {
+                try FileManager.default.copyItem(at: url, to: dest)
+                let size = ((try? FileManager.default.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                if size > 0 {
+                    if let prev = pickedFile, prev.fileURL != dest {
+                        try? FileManager.default.removeItem(at: prev.fileURL)
+                    }
+                    pickedFile = LocalSendFileSpec(
+                        id: "picked-\(safeName)",
+                        fileName: safeName,
+                        fileURL: dest,
+                        sizeBytes: size,
+                        mimeType: LocalSendHelpers.mimeTypeForFileName(safeName)
+                    )
+                    sendMode = "file"
+                } else {
+                    try? FileManager.default.removeItem(at: dest)
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: dest)
+            }
+        }
+        .onDisappear {
+            if let prev = pickedFile {
+                try? FileManager.default.removeItem(at: prev.fileURL)
+            }
+            client.cancel()
+        }
     }
 
     private func peerRow(peer: LocalSendPeer, files: [LocalSendFileSpec], p: ClypraPalette, cardBg: Color) -> some View {
@@ -1113,7 +1155,11 @@ struct SendToDesktopSheetView: View {
         let bg: Color = on ? p.accentPrimary : (isDark ? p.surfaceRaised : Color(hex: 0xF3F6FA))
         let fg: Color = on ? p.accentOnPrimary : p.textPrimary
         return Button {
-            sendMode = id
+            if id == "file" {
+                showAnyFilePicker = true
+            } else {
+                sendMode = id
+            }
             store.haptic(0)
         } label: {
             Text(title)

@@ -40,6 +40,27 @@ data class LocalSendFileSpec(
 object LocalSendHelpers {
     val defaultPorts = listOf(53317, 53318, 53319)
 
+    fun mimeTypeForFileName(fileName: String): String {
+        return when (fileName.substringAfterLast('.', "").lowercase()) {
+            "mp4", "m4v" -> "video/mp4"
+            "mov" -> "video/quicktime"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "mp3" -> "audio/mpeg"
+            "m4a", "aac" -> "audio/mp4"
+            "wav" -> "audio/wav"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            "json" -> "application/json"
+            "srt", "vtt", "txt" -> "text/plain"
+            else -> "application/octet-stream"
+        }
+    }
+
     fun parseEndpoint(raw: String): Pair<String, Int>? {
         var s = raw.trim()
         if (s.isEmpty()) return null

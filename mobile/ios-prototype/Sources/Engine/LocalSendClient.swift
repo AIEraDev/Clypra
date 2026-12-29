@@ -22,6 +22,28 @@ struct LocalSendFileSpec: Identifiable, Equatable {
 enum LocalSendHelpers {
     static let defaultPorts = [53317, 53318, 53319]
 
+    static func mimeTypeForFileName(_ fileName: String) -> String {
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        switch ext {
+        case "mp4", "m4v": return "video/mp4"
+        case "mov": return "video/quicktime"
+        case "mkv": return "video/x-matroska"
+        case "webm": return "video/webm"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "png": return "image/png"
+        case "webp": return "image/webp"
+        case "gif": return "image/gif"
+        case "mp3": return "audio/mpeg"
+        case "m4a", "aac": return "audio/mp4"
+        case "wav": return "audio/wav"
+        case "pdf": return "application/pdf"
+        case "zip": return "application/zip"
+        case "json": return "application/json"
+        case "srt", "vtt", "txt": return "text/plain"
+        default: return "application/octet-stream"
+        }
+    }
+
     /// Parses `"192.168.1.25"` or `"192.168.1.25:53318"` (or `"http://127.0.0.1:53317"`).
     /// Returns `(host, port)` strictly for IPv4 / localhost / `.local` hosts; rejects invalid inputs.
     static func parseEndpoint(_ raw: String) -> (host: String, port: Int)? {

@@ -1360,12 +1360,67 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
         var errorText by remember { mutableStateOf<String?>(null) }
         var doneText by remember { mutableStateOf<String?>(null) }
         var uploadProgress by remember { mutableStateOf(0f) }
+        var pickedSpec by remember { mutableStateOf<com.clypra.mobile.prototype.engine.LocalSendFileSpec?>(null) }
 
-        val files = remember(sendMode, store.activeProject?.id, store.projects.firstOrNull()?.id) {
-            if (sendMode == "export") {
-                listOfNotNull(com.clypra.mobile.prototype.engine.LocalSendClient.latestExportFile(ctx))
-            } else {
-                (store.activeProject ?: store.projects.firstOrNull())?.let { com.clypra.mobile.prototype.engine.LocalSendClient.collectProjectFiles(ctx, it) }.orEmpty()
+        val anyFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val resolver = ctx.contentResolver
+                    val displayName = resolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null, null, null
+                    )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "shared_${System.currentTimeMillis()}"
+                    val safeName = displayName.replace(Regex("[^A-Za-z0-9._\\- ]"), "_").trim().ifBlank { "shared_file" }
+                    val transferDir = java.io.File(ctx.cacheDir, "localsend_tmp").apply { mkdirs() }
+                    val dest = java.io.File(transferDir, safeName)
+                    resolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: return@runCatching
+                    if (!dest.exists() || dest.length() <= 0L) {
+                        dest.delete()
+                        return@runCatching
+                    }
+                    val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() }
+                        ?: com.clypra.mobile.prototype.engine.LocalSendHelpers.mimeTypeForFileName(safeName)
+                    val spec = com.clypra.mobile.prototype.engine.LocalSendFileSpec(
+                        id = "picked-${dest.name}",
+                        fileName = safeName,
+                        file = dest,
+                        sizeBytes = dest.length(),
+                        mimeType = mime
+                    )
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        pickedSpec?.file?.let { prev -> if (prev.absolutePath != dest.absolutePath) prev.delete() }
+                        pickedSpec = spec
+                        sendMode = "file"
+                        errorText = null
+                        doneText = null
+                    }
+                }.onFailure { err ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        errorText = "Couldn't read selected file: ${err.message ?: "unknown error"}"
+                    }
+                }
+            }
+        }
+
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                pickedSpec?.file?.delete()
+            }
+        }
+
+        val files = remember(sendMode, pickedSpec, store.activeProject?.id, store.projects.firstOrNull()?.id) {
+            when (sendMode) {
+                "file" -> listOfNotNull(pickedSpec)
+                "export" -> listOfNotNull(com.clypra.mobile.prototype.engine.LocalSendClient.latestExportFile(ctx))
+                else -> (store.activeProject ?: store.projects.firstOrNull())?.let { com.clypra.mobile.prototype.engine.LocalSendClient.collectProjectFiles(ctx, it) }.orEmpty()
             }
         }
         val totalMB = files.sumOf { it.sizeBytes } / 1_048_576.0
@@ -1405,15 +1460,21 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("project" to "Project Bundle", "export" to "Latest Export").forEach { (id, lbl) ->
+                listOf("project" to "Project Bundle", "export" to "Latest Export", "file" to "Any File").forEach { (id, lbl) ->
                     val on = sendMode == id
                     Surface(
                         color = if (on) palette.accentPrimary else cardBg,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).clickable { sendMode = id }
+                        modifier = Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                            if (id == "file") {
+                                anyFilePicker.launch(arrayOf("*/*"))
+                            } else {
+                                sendMode = id
+                            }
+                        }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(lbl, color = if (on) palette.accentOnPrimary else palette.textPrimary, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                            Text(lbl, color = if (on) palette.accentOnPrimary else palette.textPrimary, fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
@@ -1421,8 +1482,13 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (files.isEmpty()) (if (sendMode == "export") "No exported MP4 found yet." else "Project has no files.")
-                    else String.format(java.util.Locale.US, "%d file%s · %.1f MB", files.size, if (files.size == 1) "" else "s", totalMB),
+                    when {
+                        files.isEmpty() && sendMode == "export" -> "No exported MP4 found yet."
+                        files.isEmpty() && sendMode == "file" -> "Tap Any File to pick a file."
+                        files.isEmpty() -> "Project has no files."
+                        sendMode == "file" -> String.format(java.util.Locale.US, "%s · %.1f MB", files[0].fileName, totalMB)
+                        else -> String.format(java.util.Locale.US, "%d file%s · %.1f MB", files.size, if (files.size == 1) "" else "s", totalMB)
+                    },
                     color = palette.textMuted,
                     fontSize = 11.sp,
                     modifier = Modifier.weight(1f)
