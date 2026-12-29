@@ -3037,15 +3037,16 @@ pub async fn clymatte_bake_clip(
     let clip_id = request.clip_id.clone();
     let job_id = request.job_id.clone();
     let cancel_token = CancellationToken::new();
-    if ACTIVE_BAKE_TASKS.contains_key(&clip_id) {
-        return Err(format!(
-            "A matte bake is already active for clip '{clip_id}'"
-        ));
+    match ACTIVE_BAKE_TASKS.entry(clip_id.clone()) {
+        dashmap::mapref::entry::Entry::Occupied(_) => {
+            return Err(format!(
+                "A matte bake is already active for clip '{clip_id}'"
+            ));
+        }
+        dashmap::mapref::entry::Entry::Vacant(slot) => {
+            slot.insert((request.job_id.clone(), cancel_token.clone()));
+        }
     }
-    ACTIVE_BAKE_TASKS.insert(
-        clip_id.clone(),
-        (request.job_id.clone(), cancel_token.clone()),
-    );
 
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {

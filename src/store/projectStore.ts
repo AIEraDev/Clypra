@@ -352,9 +352,9 @@ async function captureCurrentProjectSnapshot(): Promise<ProjectPersistenceSnapsh
 async function persistProjectPayload(
   payload: string,
 ): Promise<ProjectSaveResult> {
-  // Serialize saves so a close/update flush cannot race an already-running
-  // debounced save and leave the disk file behind the in-memory state.
-  if (saveInProgress) {
+  // Serialize saves so overlapping close/update/autosave flushes cannot race
+  // and let an older snapshot overwrite a newer one.
+  while (saveInProgress) {
     await saveInProgress.catch(() => undefined);
   }
 
@@ -1969,7 +1969,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   saveCurrentProject: async () => {
     // Capture only after any earlier save has completed so this explicit
     // flush reflects the latest in-memory state, not an older queued payload.
-    if (saveInProgress) {
+    while (saveInProgress) {
       await saveInProgress.catch(() => undefined);
     }
     const snapshot = await captureCurrentProjectSnapshot();
@@ -2097,14 +2097,22 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
         // Periodic checkpoint or initial save: full persistence to disk
         const result = await persistCurrentProjectSnapshot(snapshot);
+        if (get().project?.id !== scheduledProjectId) {
+          return;
+        }
         if (result?.verified) {
           lastPersistedSnapshot = snapshot.rustProject as any;
           lastPersistedProjectId = scheduledProjectId;
           accumulatedOpfsPatches = [];
           void client.clearOpfs(`${scheduledProjectId}.patches.json`);
           set({ isDirty: false });
+          get().showToast("Project saved");
+        } else {
+          console.warn(
+            "[ProjectStore] Autosave completed without verification:",
+            result,
+          );
         }
-        get().showToast("Project saved");
 
         // ── Canonical Project Thumbnail Generation ───────────────────────
         try {
@@ -2127,7 +2135,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           // Non-fatal background task
         }
       } catch (error) {
-        // Background operation — silent fail
+        console.error("[ProjectStore] Autosave failed:", error);
+        if (get().project?.id === scheduledProjectId) {
+          get().showToast("Failed to save project", "error");
+        }
       }
     }, AUTO_SAVE_DELAY);
   },

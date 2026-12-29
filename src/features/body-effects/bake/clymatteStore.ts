@@ -66,6 +66,8 @@ interface ClymatteBakeState {
 
 let unlisten: (() => void) | null = null;
 let listenerRefCount = 0;
+let listenerGeneration = 0;
+let listenerInitInFlight = false;
 const completionListeners = new Set<BakeCompletionListener>();
 
 export function onClymatteBakeCompletion(
@@ -270,7 +272,7 @@ function commitBakeFailureToTargetTextClip(
 
 function commitBakeToTargetEffectClips(completion: ClymatteBakeCompletion): void {
   const targetIds = completion.targetEffectClipIds;
-  const { artifact, clipId } = completion;
+  const { artifact, clipId, clipHash } = completion;
   if (!targetIds?.length || !artifact) return;
 
   const timelineState = useTimelineStore.getState();
@@ -284,6 +286,24 @@ function commitBakeToTargetEffectClips(completion: ClymatteBakeCompletion): void
     const currentSource = params.matteSourceClipId;
     if (typeof currentSource === "string" && currentSource !== clipId) {
       continue;
+    }
+    const existingArtifact = params.matteArtifact as PersistedSubjectMatteArtifact | undefined;
+    if (existingArtifact) {
+      const expectedHash = clipHash ?? artifact.clipHash;
+      if (
+        existingArtifact.clipHash &&
+        expectedHash &&
+        existingArtifact.clipHash !== expectedHash
+      ) {
+        continue;
+      }
+      if (
+        existingArtifact.modelSignature &&
+        artifact.modelSignature &&
+        existingArtifact.modelSignature !== artifact.modelSignature
+      ) {
+        continue;
+      }
     }
     timelineState.updateClip(targetEffectClipId, {
       params: {
@@ -391,6 +411,7 @@ export async function autoBakeBodyEffectClip(
     return { started: false, reused: false, sourceClipId: sourceClip.id };
   }
 
+  const initialProjectId = useProjectStore.getState().project?.id ?? null;
   const baseParams = ((effectClip as any).params ?? {}) as Record<string, unknown>;
   const artifact = createPersistedMatteArtifact(sourceClip, sourceAsset);
 
@@ -412,10 +433,20 @@ export async function autoBakeBodyEffectClip(
       artifact.clipHash,
       artifact.modelSignature,
     );
+    if ((useProjectStore.getState().project?.id ?? null) !== initialProjectId) {
+      return { started: false, reused: false };
+    }
+    const freshAfterCheck = useTimelineStore
+      .getState()
+      .clips.find((c) => c.id === effectClipId && c.kind === "body-effect");
+    if (!freshAfterCheck) {
+      return { started: false, reused: false };
+    }
     if (status.exists) {
-      timelineState.updateClip(effectClipId, {
+      const freshParams = ((freshAfterCheck as any).params ?? {}) as Record<string, unknown>;
+      useTimelineStore.getState().updateClip(effectClipId, {
         params: {
-          ...baseParams,
+          ...freshParams,
           matteSourceClipId: sourceClip.id,
           matteArtifact: { ...artifact, status: "ready" },
         },
@@ -427,10 +458,21 @@ export async function autoBakeBodyEffectClip(
     // Proceed to background bake if status check fails.
   }
 
+  if ((useProjectStore.getState().project?.id ?? null) !== initialProjectId) {
+    return { started: false, reused: false };
+  }
+  const freshEffectClip = useTimelineStore
+    .getState()
+    .clips.find((c) => c.id === effectClipId && c.kind === "body-effect");
+  if (!freshEffectClip) {
+    return { started: false, reused: false };
+  }
+  const freshBaseParams = ((freshEffectClip as any).params ?? {}) as Record<string, unknown>;
+
   // Attach pending matte metadata immediately so inspector shows live status.
-  timelineState.updateClip(effectClipId, {
+  useTimelineStore.getState().updateClip(effectClipId, {
     params: {
-      ...baseParams,
+      ...freshBaseParams,
       matteSourceClipId: sourceClip.id,
       matteArtifact: { ...artifact, status: "missing" },
     },
@@ -439,6 +481,16 @@ export async function autoBakeBodyEffectClip(
   const store = useClymatteStore.getState();
   const existingBake = store.bakingClips[sourceClip.id];
   if (existingBake) {
+    const hashMatches =
+      !existingBake.clipHash || existingBake.clipHash === artifact.clipHash;
+    const modelMatches =
+      !existingBake.artifact?.modelSignature ||
+      existingBake.artifact.modelSignature === artifact.modelSignature;
+    if (!hashMatches || !modelMatches) {
+      // Mismatched in-flight bake for the same clip (e.g. trimmed or model changed);
+      // do not piggyback stale matte results onto this effect clip.
+      return { started: false, reused: false, sourceClipId: sourceClip.id };
+    }
     // Piggyback on the in-flight bake instead of starting duplicate inference.
     useClymatteStore.setState((state) => {
       const current = state.bakingClips[sourceClip.id];
@@ -648,7 +700,9 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
   },
   initProgressListener: () => {
     listenerRefCount += 1;
-    if (!unlisten && listenerRefCount === 1) {
+    if (!unlisten && !listenerInitInFlight) {
+      const gen = ++listenerGeneration;
+      listenerInitInFlight = true;
       let active = true;
       void onClymatteProgress((payload: ClymatteProgressPayload) => {
         if (!active) return;
@@ -661,18 +715,27 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
         } else {
           get().setBakeProgress(payload);
         }
-      }).then((unsub) => {
-        if (listenerRefCount <= 0) {
+      })
+        .then((unsub) => {
+          if (gen !== listenerGeneration || listenerRefCount <= 0) {
+            active = false;
+            unsub();
+            return;
+          }
+          listenerInitInFlight = false;
+          unlisten = () => {
+            active = false;
+            unsub();
+            unlisten = null;
+          };
+        })
+        .catch((error) => {
+          if (gen === listenerGeneration) {
+            listenerInitInFlight = false;
+          }
           active = false;
-          unsub();
-          return;
-        }
-        unlisten = () => {
-          active = false;
-          unsub();
-          unlisten = null;
-        };
-      });
+          console.warn("[clymatteStore] Failed to register progress listener", error);
+        });
     }
 
     let released = false;
@@ -680,8 +743,12 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
       if (released) return;
       released = true;
       listenerRefCount = Math.max(0, listenerRefCount - 1);
-      if (listenerRefCount === 0 && unlisten) {
-        unlisten();
+      if (listenerRefCount === 0) {
+        listenerGeneration += 1;
+        listenerInitInFlight = false;
+        if (unlisten) {
+          unlisten();
+        }
       }
     };
   },
