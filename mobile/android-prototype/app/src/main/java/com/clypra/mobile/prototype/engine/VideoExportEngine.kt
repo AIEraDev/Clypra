@@ -739,6 +739,7 @@ object VideoExportEngine {
             }
 
             var lastPct = -1
+            var lastSubmittedOutUs = -1L
             val lutCache = mutableMapOf<String, Pair<Int, ByteArray>>()
             var activeLutKey = ""
             for (clip in baseVideoClips) {
@@ -747,6 +748,7 @@ object VideoExportEngine {
                 val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
                 val clipStartUs = (clip.startTimeSec * 1_000_000.0).toLong()
                 val clipEndUs = ((clip.startTimeSec + clip.durationSec) * 1_000_000.0).toLong()
+                if (clipEndUs <= lastSubmittedOutUs + 1L) continue
                 val srcTrimUs = (clip.trimStartSec * 1_000_000.0).toLong()
 
                 val dec = videoTex.open(srcPath, srcTrimUs) ?: continue
@@ -757,7 +759,8 @@ object VideoExportEngine {
                     "video_clip_opened",
                     "{\"w\":${videoTex.videoW},\"h\":${videoTex.videoH},\"rot\":${videoTex.rotationDeg},\"dur\":${String.format(Locale.US, "%.2f", clip.durationSec)}}"
                 )
-                var nextEmitOutUs = clipStartUs
+                // Enforce strictly monotonic PTS across overlapping video clips.
+                var nextEmitOutUs = max(clipStartUs, if (lastSubmittedOutUs >= 0L) lastSubmittedOutUs + frameStepUs else clipStartUs)
                 val decInfo = MediaCodec.BufferInfo()
                 var inDone = false
 
@@ -828,6 +831,7 @@ object VideoExportEngine {
                             overlayDirty = false
                             eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
                             eglSurface.swapBuffers()
+                            lastSubmittedOutUs = nextEmitOutUs
                             drainVideoQueued(eos = false)
                             flushPendingIntoMuxer()
                             if (hasAudio && (nextEmitOutUs / 1_000_000.0) + 0.5 > audioCursorSec) {
@@ -903,6 +907,7 @@ object VideoExportEngine {
             }
             return null
             } finally {
+                ExportOverlayComposer.recycleAll(preparedOverlays)
                 if (!overlayBmp.isRecycled) overlayBmp.recycle()
             }
         } finally {

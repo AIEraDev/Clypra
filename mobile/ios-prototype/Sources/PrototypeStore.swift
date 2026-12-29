@@ -1144,7 +1144,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func cycleSelectedSpeed() {
-        guard let clip = selectedClip else { return }
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        guard !TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let next: Float = clip.speed == 1.0 ? 1.5 : (clip.speed == 1.5 ? 2.0 : (clip.speed == 2.0 ? 0.5 : 1.0))
         executeCommand("Speed \(next)x") { tracks, clips in
             (tracks, clips.map { c in var copy = c; if c.id == clip.id { copy.speed = next }; return copy })
@@ -1153,7 +1157,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func toggleSelectedMute() {
-        guard let clip = selectedClip else { return }
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        guard !TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let nextVol: Float = clip.volume > 0 ? 0 : 1
         executeCommand(nextVol == 0 ? "Mute Clip" : "Unmute Clip") { tracks, clips in
             (tracks, clips.map { c in var copy = c; if c.id == clip.id { copy.volume = nextVol }; return copy })
