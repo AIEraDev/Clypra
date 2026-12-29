@@ -36,7 +36,7 @@ object ExportOverlayComposer {
     fun prepareLayers(
         context: Context,
         clips: List<Clip>,
-        mutedTracks: Set<String>,
+        hiddenTracks: Set<String>,
         baseVideoIds: Set<String>,
         outW: Int,
         outH: Int
@@ -44,7 +44,7 @@ object ExportOverlayComposer {
         val appCtx = context.applicationContext
         val result = mutableListOf<PreparedLayer>()
         val ordered = clips
-            .filter { it.trackId !in mutedTracks && it.id !in baseVideoIds }
+            .filter { it.trackId !in hiddenTracks && it.id !in baseVideoIds }
             .sortedBy { it.startTimeSec }
 
         for (clip in ordered) {

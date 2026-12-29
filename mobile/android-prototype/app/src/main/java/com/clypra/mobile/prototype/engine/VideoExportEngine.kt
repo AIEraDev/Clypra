@@ -409,12 +409,13 @@ object VideoExportEngine {
         val totalDurSec = max(0.5, project.totalDurationSec)
         val totalUs = (totalDurSec * 1_000_000.0).toLong()
         val mutedTracks = project.tracks.filter { it.muted }.map { it.id }.toSet()
-        val videoTrackIds = project.tracks.filter { it.type == TrackType.VIDEO }.map { it.id }.toSet()
+        val hiddenTracks = project.tracks.filter { it.hidden }.map { it.id }.toSet()
+        val videoTrackIds = project.tracks.filter { it.type == TrackType.VIDEO && it.id !in hiddenTracks }.map { it.id }.toSet()
         val baseVideoClips = project.clips
             .filter { it.kind == ClipKind.VIDEO && it.trackId in videoTrackIds && it.mediaAssetId?.startsWith("/") == true && File(it.mediaAssetId).exists() }
             .sortedBy { it.startTimeSec }
         val overlayClips = project.clips
-            .filter { it.trackId !in mutedTracks && (it.kind == ClipKind.TEXT || it.kind == ClipKind.CAPTION || (it.kind == ClipKind.IMAGE && it.mediaAssetId?.startsWith("/") == true)) }
+            .filter { it.trackId !in hiddenTracks && (it.kind == ClipKind.TEXT || it.kind == ClipKind.CAPTION || (it.kind == ClipKind.IMAGE && it.mediaAssetId?.startsWith("/") == true)) }
             .sortedBy { it.startTimeSec }
         val audibleClips = project.clips
             .filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.AUDIO) && it.trackId !in mutedTracks && it.volume > 0.001f && it.mediaAssetId?.startsWith("/") == true && File(it.mediaAssetId).exists() }
@@ -529,7 +530,7 @@ object VideoExportEngine {
             val preparedOverlays = ExportOverlayComposer.prepareLayers(
                 context = context,
                 clips = project.clips,
-                mutedTracks = mutedTracks,
+                hiddenTracks = hiddenTracks,
                 baseVideoIds = baseVideoIds,
                 outW = outW,
                 outH = outH
@@ -1349,7 +1350,8 @@ object VideoExportEngine {
             when (bm) {
                 "multiply" -> GLES20.glBlendFunc(GLES20.GL_DST_COLOR, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 "screen" -> GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_COLOR)
-                else -> GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                // Android Bitmaps are premultiplied ARGB_8888; use GL_ONE to avoid dark alpha halos.
+                else -> GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             }
             GLES20.glUseProgram(ovProg)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)

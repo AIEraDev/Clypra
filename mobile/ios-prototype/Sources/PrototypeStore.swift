@@ -1260,9 +1260,9 @@ final class PrototypeStore: ObservableObject {
             proxyEditingEnabled: proxyEditingEnabled,
             autoSaveEnabled: autoSaveEnabled,
             projects: projects,
-            magneticSnapEnabled: magneticSnapEnabled,
-            hapticsEnabled: hapticsEnabled,
-            reduceMotion: reduceMotion,
+            magneticSnapEnabled: scenario.magneticSnapEnabled,
+            hapticsEnabled: scenario.hapticsEnabled,
+            reduceMotion: scenario.reduceMotion,
             isOnline: scenario.isOnline,
             themeTransitionStyle: themeTransitionStyle.rawValue
         ))

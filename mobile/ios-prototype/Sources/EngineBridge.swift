@@ -18,7 +18,9 @@ enum SceneJsonBuilder {
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
         let trackOrder = TimelineRules.layerZIndexMap(tracks: project.tracks)
         let outSpec = TimelineRules.previewOutputSize(canvasWidth: project.width, canvasHeight: project.height, quality: previewQuality)
+        let hiddenTracks = Set(project.tracks.filter { $0.isHidden }.map { $0.id })
         let activeVisuals = project.clips.filter { c in
+            !hiddenTracks.contains(c.trackId) &&
             (c.kind == .video || c.kind == .image) &&
             timeSec >= c.startTimeSec &&
             (timeSec < c.startTimeSec + c.durationSec ||
@@ -30,15 +32,18 @@ enum SceneJsonBuilder {
         if let tr = activeTransition {
             var seen = Set(effectiveVisuals.map { $0.id })
             for c in [tr.outgoingClip, tr.incomingClip] {
-                if seen.insert(c.id).inserted { effectiveVisuals.append(c) }
+                if !hiddenTracks.contains(c.trackId), seen.insert(c.id).inserted {
+                    effectiveVisuals.append(c)
+                }
             }
             effectiveVisuals.sort { (trackOrder[$0.trackId] ?? 0) < (trackOrder[$1.trackId] ?? 0) }
         }
 
-        let layers = effectiveVisuals.compactMap { clip -> String? in
+        let layers = effectiveVisuals.compactMap { clip -> [String: Any]? in
             let z = trackOrder[clip.trackId] ?? 0
             let clipLocalSec = max(0, timeSec - clip.startTimeSec)
-            let localSec = clip.kind == .image ? 0.0 : max(0, clipLocalSec + clip.trimStartSec)
+            let effSpeed = max(0.1, Double(clip.speed))
+            let localSec = clip.kind == .image ? 0.0 : max(0, clipLocalSec * effSpeed + clip.trimStartSec)
             let clipTicks = Int64(localSec * 1_000_000.0)
             let clipFrame = Int(localSec * Double(project.fps))
             let kf = TimelineRules.evaluateClipTransform(clip: clip, localSec: clipLocalSec)
@@ -80,35 +85,82 @@ enum SceneJsonBuilder {
                     ? ProxyManager.resolvePlaybackPath(rawPath, proxyEnabled: useProxy)
                     : rawPath
             }
-            let safePath = playbackPath.replacingOccurrences(of: "\"", with: "\\\"")
             let colorJson = bypassGrades
                 ? "{\"exposure\":0,\"contrast\":1,\"saturation\":1,\"temperature\":0,\"tint\":0,\"brightness\":0,\"sepia\":0,\"grayscale\":0,\"hueRotate\":0,\"vignette\":0,\"grainIntensity\":0,\"blurStrength\":0,\"blurRadius\":0,\"glowStrength\":0}"
                 : Self.colorGradeJson(for: clip, project: project, timeSec: timeSec, catalogRepo: catalogRepo)
-            return String(
-                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"flipX\":%@,\"flipY\":%@,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
-                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX ? "true" : "false", clip.flipY ? "true" : "false", kf.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
-            )
-        }.joined(separator: ",")
-
-        let transitionJson: String
-        if let tr = activeTransition {
-            let safeKey = tr.transitionKey.replacingOccurrences(of: "\"", with: "\\\"")
-            transitionJson = String(
-                format: ",\"transition\":{\"outgoingLayer\":\"%@\",\"incomingLayer\":\"%@\",\"transitionType\":\"%@\",\"progress\":%.4f,\"feather\":0.08,\"intensity\":1.0}",
-                tr.outgoingClip.id, tr.incomingClip.id, safeKey, tr.progress
-            )
-        } else {
-            transitionJson = ""
+            let colorObj = (try? JSONSerialization.jsonObject(with: Data(colorJson.utf8)) as? [String: Any]) ?? [:]
+            return [
+                "layerId": clip.id,
+                "assetId": clip.id,
+                "videoPath": playbackPath,
+                "sourceTime": ["frameIndex": clipFrame, "ticks": clipTicks, "timescale": 1_000_000],
+                "x": Double(x),
+                "y": Double(y),
+                "width": Double(w),
+                "height": Double(h),
+                "rotation": Double(effRotation),
+                "flipX": clip.flipX,
+                "flipY": clip.flipY,
+                "opacity": Double(kf.opacity),
+                "zIndex": z,
+                "blendMode": clip.blendMode.lowercased(),
+                "fitMode": clip.fitMode.lowercased(),
+                "colorGrade": colorObj
+            ]
         }
 
-        return """
-        {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]\(transitionJson)},"outputWidth":\(outSpec.width),"outputHeight":\(outSpec.height),"quality":"\(outSpec.tier)","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
-        """
+        var projectObj: [String: Any] = [
+            "schemaVersion": 1,
+            "projectRevision": project.id,
+            "frameRate": project.fps,
+            "canvasWidth": project.width,
+            "canvasHeight": project.height,
+            "clearColor": [0.003, 0.004, 0.006, 1.0],
+            "videoLayers": layers
+        ]
+        if let tr = activeTransition,
+           !hiddenTracks.contains(tr.outgoingClip.trackId),
+           !hiddenTracks.contains(tr.incomingClip.trackId) {
+            projectObj["transition"] = [
+                "outgoingLayer": tr.outgoingClip.id,
+                "incomingLayer": tr.incomingClip.id,
+                "transitionType": tr.transitionKey,
+                "progress": tr.progress,
+                "feather": 0.08,
+                "intensity": 1.0
+            ]
+        }
+
+        let payload: [String: Any] = [
+            "contractVersion": 2,
+            "requestId": "ios-\(generation)",
+            "frameTime": ["frameIndex": frameIndex, "ticks": ticks, "timescale": 1_000_000],
+            "project": projectObj,
+            "outputWidth": outSpec.width,
+            "outputHeight": outSpec.height,
+            "quality": outSpec.tier,
+            "colorPolicy": [
+                "version": 1,
+                "workingSpace": "linear-rec709",
+                "outputFormat": "rgba8Srgb",
+                "toneMapHdrToSdr": true,
+                "displayProfile": "srgb-reference"
+            ],
+            "renderGraphVersion": 1,
+            "generation": generation
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload),
+           let json = String(data: data, encoding: .utf8) {
+            return json
+        }
+        return "{}"
     }
 
     static func hasRenderableVisual(project: Project, timeSec: Double) -> Bool {
-        project.clips.contains { c in
-            let active = (c.kind == .video || c.kind == .image) &&
+        let hiddenTracks = Set(project.tracks.filter { $0.isHidden }.map { $0.id })
+        return project.clips.contains { c in
+            let active = !hiddenTracks.contains(c.trackId) &&
+                (c.kind == .video || c.kind == .image) &&
                 timeSec >= c.startTimeSec &&
                 (timeSec < c.startTimeSec + c.durationSec ||
                     (project.totalDurationSec > 0 && abs(timeSec - project.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - project.totalDurationSec) < 0.05))

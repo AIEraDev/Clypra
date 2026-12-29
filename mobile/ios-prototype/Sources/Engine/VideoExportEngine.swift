@@ -205,6 +205,7 @@ final class VideoExportEngine: ObservableObject {
         let renderSize = Self.resolveRenderSize(aspectRatio: project.aspectRatio, resolution: config.resolution)
         let fps = max(15, min(60, config.fps))
         let mutedTracks = Set(project.tracks.filter { $0.muted }.map { $0.id })
+        let hiddenTracks = Set(project.tracks.filter { $0.isHidden }.map { $0.id })
 
         let hasCustomName = !config.customFileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let stem = ExportPreflight.sanitizeExportFileName(config.customFileName, fallback: project.name)
@@ -238,13 +239,13 @@ final class VideoExportEngine: ObservableObject {
             return
         }
 
-        let videoTrackIds = Set(project.tracks.filter { $0.type == .video }.map { $0.id })
+        let videoTrackIds = Set(project.tracks.filter { $0.type == .video && !hiddenTracks.contains($0.id) }.map { $0.id })
         let baseVideoClips = project.clips
             .filter { $0.kind == .video && videoTrackIds.contains($0.trackId) && $0.mediaAssetId?.hasPrefix("/") == true }
             .sorted { $0.startTimeSec < $1.startTimeSec }
 
         let allVisualClips = project.clips
-            .filter { ($0.kind == .video || $0.kind == .image) && !mutedTracks.contains($0.trackId) && $0.mediaAssetId?.hasPrefix("/") == true }
+            .filter { ($0.kind == .video || $0.kind == .image) && !hiddenTracks.contains($0.trackId) && $0.mediaAssetId?.hasPrefix("/") == true }
             .sorted { $0.startTimeSec < $1.startTimeSec }
 
         let audioClips = project.clips
@@ -252,7 +253,7 @@ final class VideoExportEngine: ObservableObject {
             .sorted { $0.startTimeSec < $1.startTimeSec }
 
         Task { @MainActor [weak self] in
-            guard let self, !self.cancelled else { return }
+            guard let self, self.exportGeneration == gen, !self.cancelled else { return }
             var audioMixParams: [AVMutableAudioMixInputParameters] = []
             var insertedAnyVideo = false
 
@@ -331,8 +332,8 @@ final class VideoExportEngine: ObservableObject {
             }
 
             if !insertedAnyVideo {
-                if allVisualClips.isEmpty && !project.clips.contains(where: { $0.kind == .text || $0.kind == .caption }) {
-                    onFailure("Nothing to export — add a video, image, or text clip first.")
+                if allVisualClips.isEmpty && !project.clips.contains(where: { !hiddenTracks.contains($0.trackId) && ($0.kind == .text || $0.kind == .caption) }) {
+                    fail(.emptyTimeline, "Nothing to export — add a video, image, or text clip first.")
                     return
                 }
                 guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: 1.0, fps: fps) else {
@@ -358,7 +359,7 @@ final class VideoExportEngine: ObservableObject {
             }
 
             guard insertedAnyVideo else {
-                onFailure("No readable source video files found for export.")
+                fail(.missingMedia, "No readable source video files found for export.")
                 return
             }
 
@@ -412,14 +413,14 @@ final class VideoExportEngine: ObservableObject {
                 )
             }
             onProgress(0.04, "Preparing text & effects…")
-            guard !self.cancelled else { return }
+            guard self.exportGeneration == gen, !self.cancelled else { return }
             let immutableOverlays = await ExportOverlayComposer.prepareOverlays(
                 clips: project.clips,
-                mutedTracks: mutedTracks,
+                hiddenTracks: hiddenTracks,
                 baseVideoIds: baseVideoIds,
                 renderSize: renderSize
             )
-            guard !self.cancelled else { return }
+            guard self.exportGeneration == gen, !self.cancelled else { return }
 
             let canvasRect = CGRect(origin: .zero, size: renderSize)
             let blackBG = CIImage(color: .black).cropped(to: canvasRect)
@@ -428,7 +429,7 @@ final class VideoExportEngine: ObservableObject {
                 let src = request.sourceImage
                 let srcExtent = src.extent
                 var out = blackBG
-                let win = baseVideoTransforms.first { tSec >= $0.startSec && tSec < $0.endSec } ?? baseVideoTransforms.first
+                let win = baseVideoTransforms.first { tSec >= $0.startSec && tSec < $0.endSec }
                 if srcExtent.width > 1 && srcExtent.height > 1 {
                     let sx = renderSize.width / srcExtent.width
                     let sy = renderSize.height / srcExtent.height
@@ -562,6 +563,11 @@ final class VideoExportEngine: ObservableObject {
                     AVVideoCodecKey: codecType,
                     AVVideoWidthKey: Int(renderSize.width),
                     AVVideoHeightKey: Int(renderSize.height),
+                    AVVideoColorPropertiesKey: [
+                        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
+                    ],
                     AVVideoCompressionPropertiesKey: compProps
                 ]
             )
@@ -612,9 +618,17 @@ final class VideoExportEngine: ObservableObject {
                 }
             }
 
+            guard self.exportGeneration == gen, !self.cancelled else { return }
             writer.shouldOptimizeForNetworkUse = true
-            guard reader.startReading(), writer.startWriting() else {
-                let msg = reader.error?.localizedDescription ?? writer.error?.localizedDescription ?? "Could not start hardware export."
+            guard reader.startReading() else {
+                let msg = reader.error?.localizedDescription ?? "Could not start reading media for export."
+                try? FileManager.default.removeItem(at: tmpUrl)
+                fail(.muxOrIntegrity, msg)
+                return
+            }
+            guard writer.startWriting() else {
+                reader.cancelReading()
+                let msg = writer.error?.localizedDescription ?? "Could not start hardware export."
                 try? FileManager.default.removeItem(at: tmpUrl)
                 fail(.muxOrIntegrity, msg)
                 return

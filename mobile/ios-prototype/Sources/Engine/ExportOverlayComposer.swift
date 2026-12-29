@@ -107,13 +107,13 @@ enum ExportOverlayComposer {
 
     static func prepareOverlays(
         clips: [Clip],
-        mutedTracks: Set<String>,
+        hiddenTracks: Set<String>,
         baseVideoIds: Set<String>,
         renderSize: CGSize
     ) async -> [PreparedOverlay] {
         var result: [PreparedOverlay] = []
         let ordered = clips
-            .filter { !mutedTracks.contains($0.trackId) && !baseVideoIds.contains($0.id) }
+            .filter { !hiddenTracks.contains($0.trackId) && !baseVideoIds.contains($0.id) }
             .sorted { $0.startTimeSec < $1.startTimeSec }
 
         for clip in ordered {

@@ -88,6 +88,7 @@ struct TimelineAreaView: View {
     @State private var snapAnchorSec: Double? = nil
     @State private var lastSnapSec: Double? = nil
     @State private var scrubBaseSec: Double? = nil
+    @State private var pinchBasePps: CGFloat? = nil
     @State private var flingVelSecPerSec: Double = 0
     @State private var lastFlingTick: Double = 0
     @State private var isClipDragging: Bool = false
@@ -490,11 +491,19 @@ struct TimelineAreaView: View {
                                     }
                             )
                             .simultaneousGesture(
-                                MagnificationGesture().onChanged { val in
-                                    flingVelSecPerSec = 0
-                                    let dynamicMin = min(CGFloat(24), TimelineMath.fitPps(totalDurationSec: project.totalDurationSec, laneWidth: laneW))
-                                    store.pixelsPerSecond = max(dynamicMin, min(TimelineMetrics.maxPps, store.pixelsPerSecond * val))
-                                }
+                                MagnificationGesture()
+                                    .onChanged { val in
+                                        flingVelSecPerSec = 0
+                                        if pinchBasePps == nil {
+                                            pinchBasePps = store.pixelsPerSecond
+                                        }
+                                        let base = pinchBasePps ?? store.pixelsPerSecond
+                                        let dynamicMin = min(CGFloat(24), TimelineMath.fitPps(totalDurationSec: project.totalDurationSec, laneWidth: laneW))
+                                        store.pixelsPerSecond = max(dynamicMin, min(TimelineMetrics.maxPps, base * val))
+                                    }
+                                    .onEnded { _ in
+                                        pinchBasePps = nil
+                                    }
                             )
                         }
                     }

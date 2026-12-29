@@ -32,8 +32,10 @@ object SceneJsonBuilder {
         val trackOrder = TimelineRules.layerZIndexMap(project.tracks)
         val outSpec = TimelineRules.previewOutputSize(project.width, project.height, previewQuality)
 
+        val hiddenTracks = project.tracks.filter { it.hidden }.map { it.id }.toSet()
         val activeVisuals = project.clips
             .filter { c ->
+                c.trackId !in hiddenTracks &&
                 (c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE) &&
                     timeSec >= c.startTimeSec &&
                     (timeSec < c.startTimeSec + c.durationSec ||
@@ -105,8 +107,10 @@ object SceneJsonBuilder {
     }
 
     fun hasRenderableVisual(project: Project, timeSec: Double): Boolean {
+        val hiddenTracks = project.tracks.filter { it.hidden }.map { it.id }.toSet()
         return project.clips.any { c ->
-            val active = (c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE) &&
+            val active = c.trackId !in hiddenTracks &&
+                (c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE) &&
                 timeSec >= c.startTimeSec &&
                 (timeSec < c.startTimeSec + c.durationSec ||
                     (project.totalDurationSec > 0 &&
@@ -134,7 +138,8 @@ object SceneJsonBuilder {
         liveTransform: LiveElementTransform? = null
     ): String? {
         val clipLocalSec = (timeSec - clip.startTimeSec).coerceAtLeast(0.0)
-        val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (clipLocalSec + clip.trimStartSec).coerceAtLeast(0.0)
+        val effSpeed = clip.speed.toDouble().coerceAtLeast(0.1)
+        val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (clipLocalSec * effSpeed + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
         val clipFrame = (localSec * project.fps).toInt()
         val kf = TimelineRules.evaluateClipTransform(clip, clipLocalSec)
