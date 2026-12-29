@@ -724,7 +724,12 @@ object RemoteCatalogClient {
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val parsed = parse(kind, body)
-            if (parsed.isNotEmpty()) {
+            val isValidJson = runCatching {
+                val trimmed = body.trim()
+                if (trimmed.startsWith("[")) JSONArray(trimmed) else JSONObject(trimmed)
+                true
+            }.getOrDefault(false)
+            if (parsed.isNotEmpty() || isValidJson) {
                 saveCache(kind, parsed)
             }
             val elapsedMs = (System.nanoTime() - startMs) / 1_000_000.0
@@ -1232,6 +1237,44 @@ class CatalogRepository {
     fun hasRemote(kind: CatalogKind): Boolean = !remoteItemsByKind[kind].isNullOrEmpty()
 
     fun hasAttemptedRemote(kind: CatalogKind): Boolean = remoteItemsByKind.containsKey(kind)
+
+    /**
+     * Returns true when a clip references a filter/effect/transition missing from both built-in
+     * presets and the loaded/cached remote catalog (e.g. after v1 items are unpublished or an empty
+     * catalog response clears stale items). Ignores `"None"`, empty values, and custom `.cube` LUT paths.
+     */
+    fun isAppliedPresetUnavailable(kind: CatalogKind, nameOrId: String?): Boolean {
+        val raw = nameOrId?.trim().orEmpty()
+        if (raw.isEmpty() || raw == "None") return false
+        if (kind == CatalogKind.FILTER && (raw.startsWith("/") || raw.endsWith(".cube", ignoreCase = true))) {
+            return false
+        }
+        if (allCatalogItems.any { it.kind == kind && it.isBuiltIn && (it.title == raw || it.id == raw) }) {
+            return false
+        }
+        val remote = remoteItemsByKind[kind] ?: RemoteCatalogClient.loadCache(kind)
+        if (remote.any { it.title == raw || it.id == raw }) {
+            return false
+        }
+        return hasAttemptedRemote(kind) || remote.isNotEmpty()
+    }
+
+    fun unavailableAppliedItems(project: Project): List<String> {
+        val out = linkedSetOf<String>()
+        for (clip in project.clips) {
+            if (isAppliedPresetUnavailable(CatalogKind.FILTER, clip.filterPreset)) {
+                out.add("Filter: ${clip.filterPreset}")
+            }
+            if (isAppliedPresetUnavailable(CatalogKind.VIDEO_EFFECT, clip.effectKind)) {
+                out.add("Effect: ${clip.effectKind}")
+            }
+            val tr = clip.transitionAfter
+            if (!tr.isNullOrBlank() && isAppliedPresetUnavailable(CatalogKind.TRANSITION, tr)) {
+                out.add("Transition: $tr")
+            }
+        }
+        return out.toList()
+    }
 
     /** Returns all unique API-sourced items currently loaded in memory or disk cache (zero static dummy items). */
     fun allCachedApiItems(): List<CatalogItem> {

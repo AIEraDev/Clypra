@@ -194,6 +194,7 @@ enum ExportPreflight {
         project: Project?,
         config: ExportConfig,
         device: ExportDeviceSnapshot,
+        unavailableEffects: [String] = [],
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> ExportPreflightReport {
         var blockers: [ExportPreflightIssue] = []
@@ -334,6 +335,19 @@ enum ExportPreflight {
                 code: .missingMedia,
                 title: "Offline text effect",
                 detail: "One or more Studio text effects aren't cached locally and will fall back to base typography.",
+                clipIds: []
+            ))
+        }
+
+        if !unavailableEffects.isEmpty {
+            let preview = unavailableEffects.prefix(4).joined(separator: ", ")
+            let suffix = unavailableEffects.count > 4 ? " +\(unavailableEffects.count - 4) more" : ""
+            warnings.append(ExportPreflightIssue(
+                id: "unavailable-effects",
+                severity: .warn,
+                code: .missingMedia,
+                title: "Some effects are unavailable",
+                detail: "\(preview)\(suffix) will be skipped during export.",
                 clipIds: []
             ))
         }

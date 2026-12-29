@@ -155,7 +155,13 @@ struct ExportFlowView: View {
     }
 
     private var preflight: ExportPreflightReport {
-        ExportPreflight.evaluate(project: proj, config: store.exportConfig, device: effectiveDevice)
+        let unavailable = proj.map { store.catalogRepo.unavailableAppliedItems(for: $0) } ?? []
+        return ExportPreflight.evaluate(
+            project: proj,
+            config: store.exportConfig,
+            device: effectiveDevice,
+            unavailableEffects: unavailable
+        )
     }
 
     private var pipelineStep: Int {
