@@ -97,8 +97,10 @@ object UnifiedMobileCache {
         val kept = mutableListOf<File>()
         dir.walkTopDown().filter { it.isFile }.forEach { f ->
             val len = f.length()
-            val isStaleTmp = f.name.endsWith(".tmp") && f.lastModified() < staleTempCutoffMs
-            if (len == 0L || isStaleTmp) {
+            val isStale = f.lastModified() < staleTempCutoffMs
+            val isStaleZeroByte = len == 0L && isStale
+            val isStaleTmp = f.name.endsWith(".tmp") && isStale
+            if (isStaleZeroByte || isStaleTmp) {
                 if (runCatching { f.delete() }.getOrDefault(false)) removed++
             } else {
                 kept.add(f)
@@ -138,6 +140,10 @@ object UnifiedMobileCache {
             cleared += res.clearedFiles
             freed += res.freedBytes
         }
+        // Clear matching in-memory bitmap caches so stale frames are not served after disk wipe.
+        runCatching { com.clypra.mobile.prototype.engine.StudioTextEffectRenderer.clearAllRamCaches() }
+        runCatching { com.clypra.mobile.prototype.engine.ImageRgbaCache.clearAll(context) }
+        runCatching { com.clypra.mobile.prototype.ui.components.ProjectThumbnailService.clearMemoryCache() }
         return CacheClearResult(clearedFiles = cleared, freedBytes = freed)
     }
 

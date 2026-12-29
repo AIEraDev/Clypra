@@ -149,6 +149,12 @@ object StudioTextEffectRenderer {
         tplRamCache.evictAll()
     }
 
+    fun clearAllRamCaches() {
+        ramCache.evictAll()
+        tplRamCache.evictAll()
+        capRamCache.evictAll()
+    }
+
     fun getCachedTemplateFrame(
         context: Context,
         rawJson: String,

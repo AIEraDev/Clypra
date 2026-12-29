@@ -1189,7 +1189,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func toggleKeyframeAtPlayhead() {
-        guard let clip = selectedClip else { return }
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        guard !TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let offset = max(0, min(clip.durationSec, playheadSec - clip.startTimeSec))
         let existing = clip.keyframes.first { abs($0.timeOffsetSec - offset) < 0.15 }
         executeCommand(existing != nil ? "Remove Keyframe" : "Add Keyframe") { tracks, clips in
@@ -1656,16 +1660,22 @@ final class PrototypeStore: ObservableObject {
                 if FileManager.default.fileExists(atPath: dst.path) {
                     importMediaAssets([MediaAsset(id: dst.path, name: item.title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: item.colorSeedHex)], asOverlay: true)
                     showToast("Added sticker: \(item.title)")
+                } else if !scenario.isOnline {
+                    showToast("Connect online to download sticker assets")
                 } else {
                     showToast("Downloading \(item.title)…")
                     let title = item.title
                     let seed = item.colorSeedHex
+                    let targetProjectId = activeProjectId
                     Task {
                         if let (data, resp) = try? await URLSession.shared.data(from: url),
                            (resp as? HTTPURLResponse)?.statusCode == 200,
-                           data.count > 64 {
+                           data.count > 64,
+                           data.count <= 16 * 1024 * 1024,
+                           UIImage(data: data) != nil {
                             try? data.write(to: dst, options: .atomic)
                             await MainActor.run {
+                                guard self.activeProjectId == targetProjectId else { return }
                                 self.importMediaAssets([MediaAsset(id: dst.path, name: title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: seed)], asOverlay: true)
                                 self.showToast("Added sticker: \(title)")
                             }
@@ -1713,7 +1723,11 @@ final class PrototypeStore: ObservableObject {
         fitMode: String? = nil,
         label: String = "Transform Clip"
     ) {
-        guard let target = selectedClip else { return }
+        guard let proj = activeProject, let target = selectedClip else { return }
+        guard !TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         executeCommand(label) { tracks, clips in
             let updated = clips.map { c -> Clip in
                 guard c.id == target.id else { return c }
@@ -1802,7 +1816,11 @@ final class PrototypeStore: ObservableObject {
         loopSpeed: Float? = nil,
         recordHistory: Bool = true
     ) {
-        guard let target = selectedClip else { return }
+        guard let proj = activeProject, let target = selectedClip else { return }
+        guard !TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let applyBlock: ([Track], [Clip]) -> ([Track], [Clip]) = { tracks, clips in
             let updated = clips.map { c -> Clip in
                 guard c.id == target.id else { return c }
@@ -1843,7 +1861,11 @@ final class PrototypeStore: ObservableObject {
         pan: Float? = nil,
         recordHistory: Bool = true
     ) {
-        guard let target = selectedClip, target.kind == .audio || target.kind == .video else { return }
+        guard let proj = activeProject, let target = selectedClip, target.kind == .audio || target.kind == .video else { return }
+        guard !TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         let applyBlock: ([Track], [Clip]) -> ([Track], [Clip]) = { tracks, clips in
             let updated = clips.map { c -> Clip in
                 guard c.id == target.id else { return c }
@@ -2000,8 +2022,13 @@ final class PrototypeStore: ObservableObject {
         effectKind: String? = nil,
         recordHistory: Bool = true
     ) {
-        let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image })
+        guard let proj = activeProject else { return }
+        let target = selectedClip ?? proj.clips.first(where: { $0.kind == .video || $0.kind == .image })
         guard let target else { return }
+        guard !TimelineRules.isTrackLocked(target.trackId, tracks: proj.tracks) else {
+            showToast("Track is locked")
+            return
+        }
         if recordHistory {
             executeCommand("Adjust Color/Effects") { tracks, clips in
                 let updated = clips.map { c -> Clip in

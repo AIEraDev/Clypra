@@ -1179,7 +1179,9 @@ class PrototypeStore {
     }
 
     fun cycleSelectedSpeed() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
         val next = when (clip.speed) {
             1.0f -> 1.5f
             1.5f -> 2.0f
@@ -1212,7 +1214,9 @@ class PrototypeStore {
     }
 
     fun toggleSelectedMute() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
         val nextVol = if (clip.volume > 0f) 0f else 1f
         executeCommand(if (nextVol == 0f) "Mute Clip" else "Unmute Clip", flashClipId = clip.id) { tracks, clips ->
             tracks to clips.map { if (it.id == clip.id) it.copy(volume = nextVol) else it }
@@ -1220,7 +1224,9 @@ class PrototypeStore {
     }
 
     fun toggleKeyframeAtPlayhead() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
         val offset = (playheadSec - clip.startTimeSec).coerceIn(0.0, clip.durationSec)
         val existing = clip.keyframes.find { abs(it.timeOffsetSec - offset) < 0.15 }
         executeCommand(if (existing != null) "Remove Keyframe" else "Add Keyframe", flashClipId = clip.id) { tracks, clips ->
