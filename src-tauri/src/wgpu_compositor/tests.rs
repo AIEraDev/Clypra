@@ -1027,14 +1027,24 @@ mod tests {
         let out_mp4 = temp_dir.join("export.mp4");
         let ffmpeg_bin = "ffmpeg";
         let enc_started = std::time::Instant::now();
-        let mut enc = Command::new(&ffmpeg_bin)
-            .args([
-                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
-                "-i", "pipe:0",
-                "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                "-c:v", "h264_videotoolbox", "-b:v", "12500000", "-allow_sw", "1", "-pix_fmt", "yuv420p",
-                "-movflags", "+faststart", "-y",
-            ])
+        let encoder_name = if cfg!(target_os = "macos") {
+            "h264_videotoolbox"
+        } else {
+            "libx264"
+        };
+        let mut enc_cmd = Command::new(&ffmpeg_bin);
+        enc_cmd.args([
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
+            "-i", "pipe:0",
+            "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        ]);
+        if cfg!(target_os = "macos") {
+            enc_cmd.args(["-c:v", "h264_videotoolbox", "-b:v", "12500000", "-allow_sw", "1"]);
+        } else {
+            enc_cmd.args(["-c:v", "libx264", "-preset", "ultrafast", "-b:v", "12500000"]);
+        }
+        let mut enc = enc_cmd
+            .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y"])
             .arg(&out_mp4)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -1062,7 +1072,7 @@ mod tests {
         assert_eq!(decoded_rgba.len(), exp_rgba.len());
         let (e_mae, e_psnr, e_p999, e_off, e_edge) = stats(&exp_rgba, &decoded_rgba, &edge_band_indices);
         println!(
-            "REAL_SPIKE encode_induced encoder=h264_videotoolbox pix_fmt=yuv420p range=tv matrix=bt709 \
+            "REAL_SPIKE encode_induced encoder={encoder_name} pix_fmt=yuv420p range=tv matrix=bt709 \
              mp4_bytes={} encode_ms={encode_ms:.2} decode_back_ms={decode_back_ms:.2} \
              mae={e_mae:.6} psnr={e_psnr:.2} p999={e_p999} max_const_offset={e_off:.6} edge_mae={e_edge:?}",
             std::fs::metadata(&out_mp4).map(|m| m.len()).unwrap_or(0),
@@ -1227,16 +1237,28 @@ mod tests {
         let mut exported_frames = Vec::with_capacity(frame_count);
         let mut comp_max_p999 = 0u8;
         let out_mp4 = temp_dir.join("body_glow_export.mp4");
-        let mut enc = Command::new("ffmpeg")
-            .args([
-                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
-                "-i", "pipe:0",
-                "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        let mut enc_cmd = Command::new("ffmpeg");
+        enc_cmd.args([
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
+            "-i", "pipe:0",
+            "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        ]);
+        if cfg!(target_os = "macos") {
+            enc_cmd.args([
                 "-c:v", "h264_videotoolbox", "-b:v", &prod_bitrate.to_string(),
                 "-maxrate", &(prod_bitrate * 10 / 7).to_string(),
                 "-bufsize", &(prod_bitrate * 2).to_string(),
-                "-allow_sw", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y",
-            ])
+                "-allow_sw", "1",
+            ]);
+        } else {
+            enc_cmd.args([
+                "-c:v", "libx264", "-preset", "ultrafast", "-b:v", &prod_bitrate.to_string(),
+                "-maxrate", &(prod_bitrate * 10 / 7).to_string(),
+                "-bufsize", &(prod_bitrate * 2).to_string(),
+            ]);
+        }
+        let mut enc = enc_cmd
+            .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y"])
             .arg(&out_mp4)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -1313,17 +1335,29 @@ mod tests {
         }
         // Also compare with explicit BT.709 matrix conversion (`scale=out_color_matrix=bt709:out_range=tv`).
         let bt709_mp4 = temp_dir.join("body_glow_export_bt709.mp4");
-        let mut enc709 = Command::new("ffmpeg")
-            .args([
-                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
-                "-i", "pipe:0",
-                "-vf", "scale=out_color_matrix=bt709:out_range=tv",
-                "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        let mut enc709_cmd = Command::new("ffmpeg");
+        enc709_cmd.args([
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
+            "-i", "pipe:0",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+            "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        ]);
+        if cfg!(target_os = "macos") {
+            enc709_cmd.args([
                 "-c:v", "h264_videotoolbox", "-b:v", &prod_bitrate.to_string(),
                 "-maxrate", &(prod_bitrate * 10 / 7).to_string(),
                 "-bufsize", &(prod_bitrate * 2).to_string(),
-                "-allow_sw", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y",
-            ])
+                "-allow_sw", "1",
+            ]);
+        } else {
+            enc709_cmd.args([
+                "-c:v", "libx264", "-preset", "ultrafast", "-b:v", &prod_bitrate.to_string(),
+                "-maxrate", &(prod_bitrate * 10 / 7).to_string(),
+                "-bufsize", &(prod_bitrate * 2).to_string(),
+            ]);
+        }
+        let mut enc709 = enc709_cmd
+            .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y"])
             .arg(&bt709_mp4)
             .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
             .spawn().unwrap();

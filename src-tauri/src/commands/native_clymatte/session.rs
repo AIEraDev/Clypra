@@ -250,6 +250,7 @@ pub async fn clymatte_unregister_active_matte(
 /// Remove only the explicitly requested clip's cached matte. This is used by
 /// the perf-driver to guarantee that each bake arm measures a fresh artifact;
 /// it never performs broad cache cleanup.
+#[cfg(all(not(debug_assertions), feature = "perf-driver"))]
 pub(crate) async fn clymatte_clear_artifact_for_perf(
     app: AppHandle,
     clip_id: String,

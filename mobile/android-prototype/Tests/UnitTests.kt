@@ -470,6 +470,48 @@ fun main() {
     expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "4K", fps = 30, quality = "Master", codec = "h264")), 43.5, 0.01, "golden bitrate 4K Master")
     expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "4K", fps = 30, quality = "High", codec = "hevc")), 20.4, 0.01, "golden bitrate 4K HEVC")
 
+    // Verify Catalog v2 unavailable-effect pre-flight warning (non-blocking WARN)
+    val dummyDevice = com.clypra.mobile.prototype.engine.ExportDeviceSnapshot(
+        freeBytes = 10L * 1024L * 1024L * 1024L,
+        batteryPercent = 90,
+        isCharging = true,
+        isThermalThrottled = false,
+        supports4k60 = true,
+        supportsHevc = true,
+        isOnline = true,
+        osLabel = "Android 15",
+        deviceLabel = "Test"
+    )
+    val dummyProj = com.clypra.mobile.prototype.model.Project(
+        id = "p-unavail",
+        name = "Test",
+        aspectRatio = "9:16",
+        width = 1080,
+        height = 1920,
+        fps = 30,
+        tracks = listOf(com.clypra.mobile.prototype.model.Track("t1", com.clypra.mobile.prototype.model.TrackType.VIDEO, "Main", 0)),
+        clips = listOf(makeClip("c1", "t1", start = 0.0, dur = 4.0)),
+        updatedAtLabel = "Now"
+    )
+    val warnReport = ep.evaluate(
+        project = dummyProj,
+        config = com.clypra.mobile.prototype.model.ExportConfig(),
+        device = dummyDevice,
+        unavailableEffects = listOf("Filter: cinema-grain", "Transition: whip-pan-fast"),
+        fileExists = { true }
+    )
+    expect(warnReport.canExport, "unavailable effects warning does not block export")
+    val unavailIssue = warnReport.warnings.firstOrNull { it.id == "unavailable-effects" }
+    expect(unavailIssue != null, "unavailable-effects warning is emitted")
+    expect(unavailIssue?.detail?.contains("Filter: cinema-grain") == true && unavailIssue.detail.contains("Transition: whip-pan-fast"), "unavailable-effects detail lists skipped items")
+    val cleanReport = ep.evaluate(
+        project = dummyProj,
+        config = com.clypra.mobile.prototype.model.ExportConfig(),
+        device = dummyDevice,
+        fileExists = { true }
+    )
+    expect(cleanReport.warnings.none { it.id == "unavailable-effects" }, "clean export emits no unavailable-effects warning")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

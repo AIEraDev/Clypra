@@ -581,6 +581,48 @@ struct MobileUnitTests {
             expect(false, "loaded mobile/shared/fixtures/export-preflight.json")
         }
 
+        // Catalog v2 unavailable-effect pre-flight warning (non-blocking WARN)
+        let dummyDevice = ExportDeviceSnapshot(
+            freeBytes: 10 * 1024 * 1024 * 1024,
+            batteryPercent: 90,
+            isCharging: true,
+            isThermalThrottled: false,
+            supports4k60: true,
+            supportsHevc: true,
+            isOnline: true,
+            osLabel: "iOS 18",
+            deviceLabel: "Test"
+        )
+        let dummyProj = Project(
+            id: "p-unavail",
+            name: "Test",
+            aspectRatio: "9:16",
+            width: 1080,
+            height: 1920,
+            fps: 30,
+            tracks: [Track(id: "t1", type: .video, name: "Main", index: 0)],
+            clips: [makeClip(id: "c1", trackId: "t1", start: 0, dur: 4)],
+            updatedAtLabel: "Now"
+        )
+        let warnReport = ExportPreflight.evaluate(
+            project: dummyProj,
+            config: ExportConfig(),
+            device: dummyDevice,
+            unavailableEffects: ["Filter: cinema-grain", "Transition: whip-pan-fast"],
+            fileExists: { _ in true }
+        )
+        expect(warnReport.canExport, "unavailable effects warning does not block export")
+        let unavailIssue = warnReport.warnings.first { $0.id == "unavailable-effects" }
+        expect(unavailIssue != nil, "unavailable-effects warning is emitted")
+        expect(unavailIssue?.detail.contains("Filter: cinema-grain") == true && unavailIssue?.detail.contains("Transition: whip-pan-fast") == true, "unavailable-effects detail lists skipped items")
+        let cleanReport = ExportPreflight.evaluate(
+            project: dummyProj,
+            config: ExportConfig(),
+            device: dummyDevice,
+            fileExists: { _ in true }
+        )
+        expect(!cleanReport.warnings.contains { $0.id == "unavailable-effects" }, "clean export emits no unavailable-effects warning")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

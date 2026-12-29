@@ -1643,13 +1643,16 @@ mod still_image_tests {
         #[test]
         fn test_8_existing_non_alpha_video_decoding_regression() {
             let fixture = fixture_path();
-            let mut decoder = VideoDecoder::open(fixture.to_str().unwrap()).unwrap();
+            let mut legacy_decoder = VideoDecoder::open(fixture.to_str().unwrap()).unwrap();
+            let mut canonical_decoder = VideoDecoder::open(fixture.to_str().unwrap()).unwrap();
 
-            // Legacy decode_frame returns raw bytes matching DecodedVideoFrame.data
-            let legacy_bytes = decoder
+            // Legacy decode_frame returns raw bytes matching DecodedVideoFrame.data.
+            // Use fresh decoders so the second call at t=0.0 does not advance past frame 0
+            // due to the intentional sequential pts_tolerance window.
+            let legacy_bytes = legacy_decoder
                 .decode_frame(0.0, 640, 360)
                 .expect("Legacy decode_frame");
-            let canonical_frame = decoder
+            let canonical_frame = canonical_decoder
                 .decode_video_frame_scaled(0.0, 640, 360)
                 .expect("Canonical decode_video_frame");
 

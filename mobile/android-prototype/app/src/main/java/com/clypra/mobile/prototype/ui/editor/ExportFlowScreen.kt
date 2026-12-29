@@ -215,8 +215,11 @@ fun ExportFlowScreen(store: PrototypeStore) {
             isOnline = store.scenario.isOnline
         )
     }
-    val preflight = remember(proj, store.exportConfig, effectiveDevice) {
-        ExportPreflight.evaluate(proj, store.exportConfig, effectiveDevice)
+    val unavailableEffects = remember(proj, store.catalogRevision) {
+        proj?.let { store.catalogRepo.unavailableAppliedItems(it) }.orEmpty()
+    }
+    val preflight = remember(proj, store.exportConfig, effectiveDevice, unavailableEffects) {
+        ExportPreflight.evaluate(proj, store.exportConfig, effectiveDevice, unavailableEffects)
     }
 
     LaunchedEffect(Unit) {

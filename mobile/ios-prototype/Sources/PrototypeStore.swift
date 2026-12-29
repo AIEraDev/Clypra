@@ -134,6 +134,9 @@ final class PrototypeStore: ObservableObject {
     @Published var transferStage: TransferStage = .idle
     @Published var transferProgress: Double = 0.0
     @Published var isRecordingVoiceOver: Bool = false
+    @Published var isImportingSharedMedia: Bool = false
+    @Published var sharedImportLabel: String = "Opening shared media…"
+    @Published var skipInitialSplash: Bool = false
     @Published var toast: ToastMessage? = nil
 
     private var seq = 100
@@ -252,6 +255,67 @@ final class PrototypeStore: ObservableObject {
             pendingImportAsOverlay = false
             activeSheet = .mediaPicker
         }
+    }
+
+    /// Opens media shared or opened from another app directly into a newly created project in the Editor.
+    @discardableResult
+    func openSharedMediaAssets(_ assets: [MediaAsset], totalRequested: Int? = nil) -> Bool {
+        let valid = assets.filter { !$0.isCorrupt }
+        guard !valid.isEmpty else {
+            showToast("Couldn't open shared media. File may be unavailable or unsupported.")
+            return false
+        }
+
+        if activeProjectId != nil {
+            closeEditor()
+        }
+        showSpotlightSearch = false
+        showNewProjectSheet = false
+        projectMenuTarget = nil
+        deleteProjectConfirmTarget = nil
+        showDebugMenu = false
+
+        let primaryVisual = valid.first(where: { $0.kind != .audio }) ?? valid[0]
+        let supportedAspects: Set<String> = ["16:9", "9:16", "1:1", "21:9"]
+        let aspect = supportedAspects.contains(primaryVisual.aspectLabel) ? primaryVisual.aspectLabel : defaultAspect
+        let projectName = RealMediaImporter.suggestProjectName(primaryVisual.name, kind: primaryVisual.kind)
+
+        createProject(name: projectName, aspectRatio: aspect, openPickerAfter: false)
+        importMediaAssets(valid, asOverlay: false)
+        selectedClipId = activeProject?.clips.first?.id
+        playheadSec = 0.0
+
+        let requested = totalRequested ?? assets.count
+        let skipped = max(0, requested - valid.count)
+        let message: String
+        if valid.count == 1 && skipped == 0 {
+            message = "Opened \"\(projectName)\""
+        } else if skipped == 0 {
+            message = "Opened \(valid.count) shared items"
+        } else {
+            message = "Opened \(valid.count) shared item(s) (\(skipped) skipped)"
+        }
+        showToast(message)
+
+        if autoSaveEnabled {
+            ProjectPersistence.save(
+                PersistedAppState(
+                    darkTheme: darkTheme,
+                    defaultAspect: defaultAspect,
+                    defaultFps: defaultFps,
+                    previewQuality: previewQuality,
+                    proxyEditingEnabled: proxyEditingEnabled,
+                    autoSaveEnabled: autoSaveEnabled,
+                    projects: projects,
+                    magneticSnapEnabled: scenario.magneticSnapEnabled,
+                    hapticsEnabled: scenario.hapticsEnabled,
+                    reduceMotion: scenario.reduceMotion,
+                    isOnline: scenario.isOnline,
+                    themeTransitionStyle: themeTransitionStyle.rawValue
+                )
+            )
+        }
+        return true
     }
 
     private static let maxHistoryEntries = 100

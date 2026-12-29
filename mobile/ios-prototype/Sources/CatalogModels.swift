@@ -313,7 +313,7 @@ enum RemoteCatalogClient {
                 return nil
             }
             let parsed = parse(kind: kind, data: data)
-            if !parsed.isEmpty {
+            if !parsed.isEmpty || (try? JSONSerialization.jsonObject(with: data)) != nil {
                 saveCache(kind: kind, items: parsed)
             }
             let ms = Date().timeIntervalSince(start) * 1000.0
@@ -884,6 +884,47 @@ final class CatalogRepository {
 
     func hasAttemptedRemote(_ kind: CatalogKind) -> Bool {
         remoteItemsByKind[kind] != nil
+    }
+
+    /// Returns true when a clip references a filter/effect/transition missing from both built-in
+    /// presets and the loaded/cached remote catalog (e.g. after v1 items are unpublished or an empty
+    /// catalog response clears stale items). Ignores `"None"`, empty values, and custom `.cube` LUT paths.
+    func isAppliedPresetUnavailable(kind: CatalogKind, nameOrId: String?) -> Bool {
+        guard let raw = nameOrId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty, raw != "None" else {
+            return false
+        }
+        if kind == .filter && (raw.hasPrefix("/") || raw.lowercased().hasSuffix(".cube")) {
+            return false
+        }
+        if Self.allCatalogItems.contains(where: { $0.kind == kind && $0.isBuiltIn && ($0.title == raw || $0.id == raw) }) {
+            return false
+        }
+        let remote = remoteItemsByKind[kind] ?? RemoteCatalogClient.loadCache(kind: kind)
+        if remote.contains(where: { $0.title == raw || $0.id == raw }) {
+            return false
+        }
+        return hasAttemptedRemote(kind) || !remote.isEmpty
+    }
+
+    func unavailableAppliedItems(for project: Project) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for clip in project.clips {
+            if isAppliedPresetUnavailable(kind: .filter, nameOrId: clip.filterPreset) {
+                let label = "Filter: \(clip.filterPreset)"
+                if seen.insert(label).inserted { out.append(label) }
+            }
+            if isAppliedPresetUnavailable(kind: .videoEffect, nameOrId: clip.effectKind) {
+                let label = "Effect: \(clip.effectKind)"
+                if seen.insert(label).inserted { out.append(label) }
+            }
+            if let tr = clip.transitionAfter, isAppliedPresetUnavailable(kind: .transition, nameOrId: tr) {
+                let label = "Transition: \(tr)"
+                if seen.insert(label).inserted { out.append(label) }
+            }
+        }
+        return out
     }
 
     /// Returns all unique API-sourced items currently loaded in memory or disk cache (zero static dummy items).

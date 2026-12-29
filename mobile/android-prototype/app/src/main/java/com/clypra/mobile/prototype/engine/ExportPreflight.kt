@@ -201,6 +201,7 @@ object ExportPreflight {
         project: Project?,
         config: ExportConfig,
         device: ExportDeviceSnapshot,
+        unavailableEffects: List<String> = emptyList(),
         fileExists: (String) -> Boolean = { File(it).exists() }
     ): ExportPreflightReport {
         val blockers = mutableListOf<ExportPreflightIssue>()
@@ -352,6 +353,20 @@ object ExportPreflight {
                     code = ExportErrorCode.MISSING_MEDIA,
                     title = "Offline text effect",
                     detail = "One or more Studio text effects aren't cached locally and will fall back to base typography."
+                )
+            )
+        }
+
+        if (unavailableEffects.isNotEmpty()) {
+            val preview = unavailableEffects.take(4).joinToString(", ")
+            val suffix = if (unavailableEffects.size > 4) " +${unavailableEffects.size - 4} more" else ""
+            warnings.add(
+                ExportPreflightIssue(
+                    id = "unavailable-effects",
+                    severity = ExportIssueSeverity.WARN,
+                    code = ExportErrorCode.MISSING_MEDIA,
+                    title = "Some effects are unavailable",
+                    detail = "$preview$suffix will be skipped during export."
                 )
             )
         }

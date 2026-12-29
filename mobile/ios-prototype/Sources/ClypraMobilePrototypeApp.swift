@@ -27,6 +27,7 @@ struct ClypraMobilePrototypeApp: App {
     #endif
     @StateObject private var store = PrototypeStore()
     @State private var lastEditorProject: Project? = nil
+    @State private var didLoadPersistedState = false
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -76,6 +77,24 @@ struct ClypraMobilePrototypeApp: App {
                         .allowsHitTesting(true)
                     }
 
+                    if store.isImportingSharedMedia {
+                        ZStack {
+                            Color(hex: 0x070A0E).opacity(0.90)
+                                .ignoresSafeArea()
+                            VStack(spacing: 14) {
+                                ProgressView()
+                                    .progressViewStyle(.circular)
+                                    .tint(store.palette.accentPrimary)
+                                    .scaleEffect(1.2)
+                                Text(store.sharedImportLabel)
+                                    .font(ClypraFont.sans(15, weight: .medium))
+                                    .foregroundColor(Color(hex: 0xEDF2F4))
+                            }
+                        }
+                        .zIndex(9)
+                        .allowsHitTesting(true)
+                    }
+
                     // Option A — Cinema Frame Splice launch splash overlay
                     CinemaFrameSpliceSplash(store: store)
                         .zIndex(10)
@@ -100,32 +119,20 @@ struct ClypraMobilePrototypeApp: App {
                 DeleteProjectSheetView(store: store, project: target)
             }
             .onAppear {
-                if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                    ClypraEngineHost.initDevLog(rootDir: docs.path)
-                    ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"\(AppUpdateManager.currentVersion)\"}")
-                }
-                VideoExportEngine.cleanupOrphans(olderThanSec: 3600)
-                UnifiedMobileCache.enforceBudgetsAsync()
-                if let saved = ProjectPersistence.load() {
-                    store.darkTheme = saved.darkTheme
-                    store.defaultAspect = saved.defaultAspect
-                    store.defaultFps = saved.defaultFps
-                    store.previewQuality = saved.previewQuality
-                    store.proxyEditingEnabled = saved.proxyEditingEnabled
-                    store.autoSaveEnabled = saved.autoSaveEnabled
-                    store.scenario.magneticSnapEnabled = saved.magneticSnapEnabled ?? true
-                    store.scenario.hapticsEnabled = saved.hapticsEnabled ?? true
-                    store.scenario.reduceMotion = saved.reduceMotion ?? false
-                    store.scenario.isOnline = saved.isOnline ?? true
-                    if let rawStyle = saved.themeTransitionStyle,
-                       let style = ThemeTransitionStyle(rawValue: rawStyle) {
-                        store.themeTransitionStyle = style
-                    }
-                    store.projects = saved.projects
-                    store.syncSeqWithLoadedProjects(saved.projects)
-                }
+                loadPersistedStateIfNeeded()
                 store.engineBridge.initializeAsync()
                 AppUpdateManager.shared.checkOnStartup()
+            }
+            .onOpenURL { url in
+                loadPersistedStateIfNeeded()
+                store.skipInitialSplash = true
+                store.sharedImportLabel = "Opening shared media…"
+                store.isImportingSharedMedia = true
+                Task {
+                    let imported = await RealMediaImporter.importFileURLs([url])
+                    store.isImportingSharedMedia = false
+                    store.openSharedMediaAssets(imported, totalRequested: 1)
+                }
             }
             .onChange(of: store.projects) { _, _ in persistState() }
             .onChange(of: store.darkTheme) { _, _ in persistState() }
@@ -210,6 +217,35 @@ struct ClypraMobilePrototypeApp: App {
 
     private var settingsPersistKey: String {
         "\(store.autoSaveEnabled)-\(store.scenario.magneticSnapEnabled)-\(store.scenario.hapticsEnabled)-\(store.scenario.reduceMotion)-\(store.scenario.isOnline)-\(store.themeTransitionStyle.rawValue)"
+    }
+
+    private func loadPersistedStateIfNeeded() {
+        guard !didLoadPersistedState else { return }
+        didLoadPersistedState = true
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            ClypraEngineHost.initDevLog(rootDir: docs.path)
+            ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"\(AppUpdateManager.currentVersion)\"}")
+        }
+        VideoExportEngine.cleanupOrphans(olderThanSec: 3600)
+        UnifiedMobileCache.enforceBudgetsAsync()
+        if let saved = ProjectPersistence.load() {
+            store.darkTheme = saved.darkTheme
+            store.defaultAspect = saved.defaultAspect
+            store.defaultFps = saved.defaultFps
+            store.previewQuality = saved.previewQuality
+            store.proxyEditingEnabled = saved.proxyEditingEnabled
+            store.autoSaveEnabled = saved.autoSaveEnabled
+            store.scenario.magneticSnapEnabled = saved.magneticSnapEnabled ?? true
+            store.scenario.hapticsEnabled = saved.hapticsEnabled ?? true
+            store.scenario.reduceMotion = saved.reduceMotion ?? false
+            store.scenario.isOnline = saved.isOnline ?? true
+            if let rawStyle = saved.themeTransitionStyle,
+               let style = ThemeTransitionStyle(rawValue: rawStyle) {
+                store.themeTransitionStyle = style
+            }
+            store.projects = saved.projects
+            store.syncSeqWithLoadedProjects(saved.projects)
+        }
     }
 
     private func persistState(force: Bool = false) {
