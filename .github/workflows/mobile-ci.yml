@@ -76,3 +76,19 @@ jobs:
 
       - name: Run iOS pure unit tests & golden fixtures
         run: bash mobile/ios-prototype/Tests/run_unit_tests.sh
+
+      - name: Typecheck iOS SwiftUI app
+        run: |
+          set -o pipefail
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          SWIFT_FILES=()
+          while IFS= read -r file; do
+            SWIFT_FILES+=("$file")
+          done < <(find mobile/ios-prototype/Sources -name "*.swift" | sort)
+          xcrun swiftc \
+            -typecheck \
+            -sdk "$SDK" \
+            -target arm64-apple-ios17.0-simulator \
+            -parse-as-library \
+            -import-objc-header mobile/crates/clypra-engine-ffi/include/clypra_engine.h \
+            "${SWIFT_FILES[@]}"
