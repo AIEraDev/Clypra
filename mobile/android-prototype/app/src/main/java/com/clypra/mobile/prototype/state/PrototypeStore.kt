@@ -286,6 +286,7 @@ class PrototypeStore {
     fun createProject(name: String, aspectRatio: String, openPickerAfter: Boolean) {
         val (w, h) = when (aspectRatio) {
             "16:9" -> 1920 to 1080
+            "4:5" -> 1080 to 1350
             "1:1" -> 1080 to 1080
             "21:9" -> 2520 to 1080
             else -> 1080 to 1920
@@ -334,7 +335,7 @@ class PrototypeStore {
 
         val primaryVisual = valid.firstOrNull { it.kind != MediaKind.AUDIO } ?: valid.first()
         val aspect = when (primaryVisual.aspectLabel) {
-            "16:9", "9:16", "1:1", "21:9" -> primaryVisual.aspectLabel
+            "16:9", "9:16", "4:5", "1:1", "21:9" -> primaryVisual.aspectLabel
             else -> defaultAspect
         }
         val projectName = com.clypra.mobile.prototype.platform.RealMediaImporter
@@ -1754,10 +1755,11 @@ class PrototypeStore {
 
     fun cycleProjectAspectRatio() {
         val current = activeProject ?: return
-        val order = listOf("9:16", "16:9", "1:1", "21:9")
+        val order = listOf("9:16", "4:5", "16:9", "1:1", "21:9")
         val nextRatio = order[(order.indexOf(current.aspectRatio) + 1) % order.size]
         val (newW, newH) = when (nextRatio) {
             "16:9" -> 1920 to 1080
+            "4:5" -> 1080 to 1350
             "1:1" -> 1080 to 1080
             "21:9" -> 2520 to 1080
             else -> 1080 to 1920

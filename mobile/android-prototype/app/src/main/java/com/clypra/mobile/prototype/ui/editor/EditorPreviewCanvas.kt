@@ -92,6 +92,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val palette = LocalClypraPalette.current
     val aspectFloat = when (project.aspectRatio) {
         "16:9" -> 16f / 9f
+        "4:5" -> 4f / 5f
         "1:1" -> 1f
         "21:9" -> 21f / 9f
         else -> 9f / 16f

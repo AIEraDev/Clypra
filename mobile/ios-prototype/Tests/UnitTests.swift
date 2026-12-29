@@ -687,6 +687,14 @@ struct MobileUnitTests {
         expect(formatStorageSize(500) == "< 1 KB", "sub-1KB non-zero size formats as < 1 KB")
         let scrubbed = DiagnosticsExporter.scrub("open \"/Users/Jane Doe/clip.mp4\" api_key=sk_123456 password=secretpw")
         expect(!scrubbed.contains("Jane Doe") && !scrubbed.contains("sk_123456") && !scrubbed.contains("secretpw"), "DiagnosticsExporter scrubs quoted paths and secrets")
+        let exportDiag = ExportPreflight.scrubbedDiagnostics(
+            project: nil,
+            config: ExportConfig(),
+            code: .unknown,
+            detail: "fail \"/Users/Alice Smith/video.mov\" token=tok_98765 ip=192.168.1.25",
+            device: ExportDeviceSnapshot(freeBytes: 1_000_000_000, batteryPercent: 80, isCharging: false, isThermalThrottled: false, supports4k60: true, supportsHevc: true, isOnline: true, osLabel: "iOS 18", deviceLabel: "iPhone")
+        )
+        expect(!exportDiag.contains("Alice Smith") && !exportDiag.contains("tok_98765") && !exportDiag.contains("192.168.1.25"), "ExportPreflight.scrubbedDiagnostics reuses full privacy scrubber")
 
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }

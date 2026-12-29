@@ -26,6 +26,11 @@ enum DiagnosticsExporter {
             with: "$1<redacted>",
             options: .regularExpression
         )
+        out = out.replacingOccurrences(
+            of: #"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])"#,
+            with: "<ip>",
+            options: .regularExpression
+        )
         return out
     }
 

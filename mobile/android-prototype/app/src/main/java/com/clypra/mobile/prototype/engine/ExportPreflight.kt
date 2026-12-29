@@ -407,7 +407,7 @@ object ExportPreflight {
         detail: String,
         device: ExportDeviceSnapshot
     ): String {
-        val sanitized = detail.replace(Regex("/[^\\s\"'(),;:]+"), "<path>")
+        val sanitized = com.clypra.mobile.prototype.persistence.DiagnosticsExporter.scrub(detail)
         val dur = String.format(Locale.US, "%.1fs", project?.totalDurationSec ?: 0.0)
         return buildString {
             appendLine("Clypra Export Diagnostics")

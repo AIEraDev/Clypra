@@ -94,7 +94,7 @@ enum FeedbackService {
                 "deviceModel": model,
                 "osVersion": osVer,
                 "projectCount": projectCount,
-                "engineStatus": engineStatus
+                "engineStatus": DiagnosticsExporter.scrub(engineStatus)
             ]
         }
 

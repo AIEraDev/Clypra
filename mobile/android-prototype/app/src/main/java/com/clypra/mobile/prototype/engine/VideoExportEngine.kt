@@ -749,6 +749,24 @@ object VideoExportEngine {
             var lastSubmittedOutUs = -1L
             val lutCache = mutableMapOf<String, Pair<Int, ByteArray>>()
             var activeLutKey = ""
+            val emitSolidFrame: (Long) -> Unit = { tUs ->
+                val tSec = tUs / 1_000_000.0
+                val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
+                overlayCanvas.drawColor(Color.BLACK)
+                ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
+                overlayRenderer.drawSolidOverlay(overlayBmp)
+                eglSurface.setPresentationTime(tUs * 1000L)
+                eglSurface.swapBuffers()
+                lastSubmittedOutUs = tUs
+                drainVideoQueued(eos = false)
+                flushPendingIntoMuxer()
+                if (hasAudio && tSec + 0.5 > audioCursorSec) {
+                    pumpAudioUpTo(tSec + 1.0)
+                }
+                renderedFrames++
+                lastOverlayKey = ""
+                overlayDirty = true
+            }
             for (clip in baseVideoClips) {
                 if (cancelFlag.get()) break
                 val srcPath = clip.mediaAssetId ?: continue
@@ -757,6 +775,13 @@ object VideoExportEngine {
                 val clipEndUs = ((clip.startTimeSec + clip.durationSec) * 1_000_000.0).toLong()
                 if (clipEndUs <= lastSubmittedOutUs + 1L) continue
                 val srcTrimUs = (clip.trimStartSec * 1_000_000.0).toLong()
+
+                // Fill any leading or inter-clip timeline gap with black/overlay frames so sync holds.
+                var gapUs = if (lastSubmittedOutUs >= 0L) lastSubmittedOutUs + frameStepUs else 0L
+                while (!cancelFlag.get() && gapUs < clipStartUs) {
+                    emitSolidFrame(gapUs)
+                    gapUs += frameStepUs
+                }
 
                 val dec = videoTex.open(srcPath, srcTrimUs) ?: continue
                 activeClipId = clip.id
@@ -792,72 +817,85 @@ object VideoExportEngine {
                     if (outIdx >= 0) {
                         val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                         val pts = decInfo.presentationTimeUs
-                        val render = decInfo.size > 0 && pts >= targetSrcUs - (frameStepUs / 2)
+                        val halfStepUs = frameStepUs / 2L
+                        val render = decInfo.size > 0 && pts >= targetSrcUs - halfStepUs
                         dec.releaseOutputBuffer(outIdx, render)
                         if (render) {
                             videoTex.awaitFrame()
-                            val tSec = nextEmitOutUs / 1_000_000.0
-                            val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
-                            val hasKf = activeOv.any {
-                                val ac = it.clip
-                                ac.keyframes.isNotEmpty() ||
-                                    !ac.animInId.isNullOrBlank() ||
-                                    !ac.animOutId.isNullOrBlank() ||
-                                    !ac.animLoopId.isNullOrBlank()
-                            }
-                            val key = if (hasKf) "kf:$tSec:" + activeOv.joinToString("|") { it.clip.id }
-                                else activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
-                            if (key != lastOverlayKey) {
-                                lastOverlayKey = key
-                                overlayCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                                ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
-                                overlayDirty = true
-                            }
-                            val (effFilterPreset, effFilterIntensity) = com.clypra.mobile.prototype.ui.editor.TimelineRules.effectiveFilter(
-                                clip, project.tracks, project.clips, tSec
-                            )
-                            if (effFilterPreset != activeLutKey) {
-                                activeLutKey = effFilterPreset
-                                val clipLut = if (effFilterPreset.startsWith("builtin:") || effFilterPreset.lowercase(Locale.US).endsWith(".cube")) {
-                                    lutCache.getOrPut(effFilterPreset) { engine.loadLutRgba8(effFilterPreset) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
-                                } else null
-                                overlayRenderer.setLut(clipLut)
-                            }
-                            overlayRenderer.drawFrame(
-                                videoTexId = videoTex.textureId,
-                                stMatrix = videoTex.stMatrix,
-                                srcW = videoTex.videoW,
-                                srcH = videoTex.videoH,
-                                clip = clip,
-                                overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
-                                uploadOverlay = overlayDirty,
-                                localSec = (tSec - clip.startTimeSec).coerceAtLeast(0.0),
-                                overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal",
-                                lutIntensityOverride = effFilterIntensity
-                            )
-                            overlayDirty = false
-                            eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
-                            eglSurface.swapBuffers()
-                            lastSubmittedOutUs = nextEmitOutUs
-                            drainVideoQueued(eos = false)
-                            flushPendingIntoMuxer()
-                            if (hasAudio && (nextEmitOutUs / 1_000_000.0) + 0.5 > audioCursorSec) {
-                                pumpAudioUpTo((nextEmitOutUs / 1_000_000.0) + 1.0)
-                            }
-                            renderedFrames++
+                            do {
+                                val tSec = nextEmitOutUs / 1_000_000.0
+                                val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
+                                val hasKf = activeOv.any {
+                                    val ac = it.clip
+                                    ac.keyframes.isNotEmpty() ||
+                                        !ac.animInId.isNullOrBlank() ||
+                                        !ac.animOutId.isNullOrBlank() ||
+                                        !ac.animLoopId.isNullOrBlank()
+                                }
+                                val key = if (hasKf) "kf:$tSec:" + activeOv.joinToString("|") { it.clip.id }
+                                    else activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
+                                if (key != lastOverlayKey) {
+                                    lastOverlayKey = key
+                                    overlayCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                                    ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
+                                    overlayDirty = true
+                                }
+                                val (effFilterPreset, effFilterIntensity) = com.clypra.mobile.prototype.ui.editor.TimelineRules.effectiveFilter(
+                                    clip, project.tracks, project.clips, tSec
+                                )
+                                if (effFilterPreset != activeLutKey) {
+                                    activeLutKey = effFilterPreset
+                                    val clipLut = if (effFilterPreset.startsWith("builtin:") || effFilterPreset.lowercase(Locale.US).endsWith(".cube")) {
+                                        lutCache.getOrPut(effFilterPreset) { engine.loadLutRgba8(effFilterPreset) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
+                                    } else null
+                                    overlayRenderer.setLut(clipLut)
+                                }
+                                overlayRenderer.drawFrame(
+                                    videoTexId = videoTex.textureId,
+                                    stMatrix = videoTex.stMatrix,
+                                    srcW = videoTex.videoW,
+                                    srcH = videoTex.videoH,
+                                    clip = clip,
+                                    overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
+                                    uploadOverlay = overlayDirty,
+                                    localSec = (tSec - clip.startTimeSec).coerceAtLeast(0.0),
+                                    overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal",
+                                    lutIntensityOverride = effFilterIntensity
+                                )
+                                overlayDirty = false
+                                eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
+                                eglSurface.swapBuffers()
+                                lastSubmittedOutUs = nextEmitOutUs
+                                drainVideoQueued(eos = false)
+                                flushPendingIntoMuxer()
+                                if (hasAudio && (nextEmitOutUs / 1_000_000.0) + 0.5 > audioCursorSec) {
+                                    pumpAudioUpTo((nextEmitOutUs / 1_000_000.0) + 1.0)
+                                }
+                                renderedFrames++
 
-                            nextEmitOutUs += frameStepUs
-                            val pct = (0.10f + 0.85f * (nextEmitOutUs.toFloat() / totalUs.coerceAtLeast(1L))).coerceIn(0.10f, 0.95f)
-                            val pctInt = (pct * 100).toInt()
-                            if (pctInt != lastPct && pctInt % 2 == 0) {
-                                lastPct = pctInt
-                                onProgress(pct, "Rendering ${configLabel(outW, outH)} · $fps fps…")
-                            }
+                                nextEmitOutUs += frameStepUs
+                                val pct = (0.10f + 0.85f * (nextEmitOutUs.toFloat() / totalUs.coerceAtLeast(1L))).coerceIn(0.10f, 0.95f)
+                                val pctInt = (pct * 100).toInt()
+                                if (pctInt != lastPct && pctInt % 2 == 0) {
+                                    lastPct = pctInt
+                                    onProgress(pct, "Rendering ${configLabel(outW, outH)} · $fps fps…")
+                                }
+                                val nextTargetSrcUs = srcTrimUs + ((nextEmitOutUs - clipStartUs) * speed).toLong()
+                            } while (!cancelFlag.get() && nextEmitOutUs < clipEndUs && nextTargetSrcUs <= pts + halfStepUs)
                         }
                         if (isEos) break
                     }
                 }
                 videoTex.close()
+            }
+
+            // Fill trailing timeline gap (e.g. text/audio extending past the last base video clip).
+            if (activeClipId != null && lastSubmittedOutUs >= 0L) {
+                var tailUs = lastSubmittedOutUs + frameStepUs
+                while (!cancelFlag.get() && tailUs < totalUs) {
+                    emitSolidFrame(tailUs)
+                    tailUs += frameStepUs
+                }
             }
 
             // Text/image-only project fallback (no base video clip)
