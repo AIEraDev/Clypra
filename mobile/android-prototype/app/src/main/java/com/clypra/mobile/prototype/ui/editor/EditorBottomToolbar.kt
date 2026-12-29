@@ -199,7 +199,14 @@ internal fun EditorBottomToolbar(
                     (fadeOut() + slideOutHorizontally { -it / 12 })
             },
             label = "ContextualToolbarOptionA"
-        ) { _ ->
+        ) { stateKey ->
+            val keyParts = stateKey.split('|')
+            val targetHasClip = keyParts.getOrNull(0) != "root"
+            val targetKindName = keyParts.getOrNull(1).orEmpty()
+            val targetIsOverlay = keyParts.getOrNull(2) == "true"
+            val targetSubMode = keyParts.getOrNull(3)
+                ?.let { runCatching { ToolbarSubMode.valueOf(it) }.getOrNull() }
+                ?: ToolbarSubMode.NONE
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -209,7 +216,7 @@ internal fun EditorBottomToolbar(
             ) {
                 when {
                     // --- L2: Root › Overlay ---
-                    subMode == ToolbarSubMode.OVERLAY -> {
+                    targetSubMode == ToolbarSubMode.OVERLAY -> {
                         ClypraToolButton(ClypraIcons.LaunchPlus, "Media PIP", palette.accentPrimary) {
                             store.pendingImportAsOverlay = true
                             store.activeSheet = EditorSheet.MEDIA_PICKER
@@ -232,7 +239,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L2: Root › Timeline Tools ---
-                    subMode == ToolbarSubMode.TIMELINE -> {
+                    targetSubMode == ToolbarSubMode.TIMELINE -> {
                         ClypraToolButton(
                             if (store.scenario.magneticSnapEnabled) ClypraIcons.ToolbarSnapOn else ClypraIcons.ToolbarSnapOff,
                             if (store.scenario.magneticSnapEnabled) "Snap ON" else "Snap",
@@ -255,7 +262,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L2: Clip › Trim ---
-                    subMode == ToolbarSubMode.TRIM && clip != null -> {
+                    targetSubMode == ToolbarSubMode.TRIM && targetHasClip && clip != null -> {
                         VectorToolButton(Icons.Rounded.FirstPage, "Trim L", palette.textPrimary) {
                             store.trimStartToPlayhead(); triggerHaptic(HapticFeedbackType.TextHandleMove)
                         }
@@ -270,7 +277,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L2: Caption › Sync All Timing ---
-                    subMode == ToolbarSubMode.CAPTION_TIMING && clip != null -> {
+                    targetSubMode == ToolbarSubMode.CAPTION_TIMING && targetHasClip && clip != null -> {
                         listOf(-0.5 to "-0.5s", -0.1 to "-0.1s", 0.1 to "+0.1s", 0.5 to "+0.5s").forEach { (delta, lbl) ->
                             Surface(
                                 color = palette.surfaceRaised,
@@ -292,7 +299,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L1: Filter Clip Context ---
-                    clip != null && clip.kind == ClipKind.FILTER -> {
+                    targetHasClip && targetKindName == ClipKind.FILTER.name && clip != null -> {
                         ClypraToolButton(ClypraIcons.FiltersTab, "Edit", palette.accentPrimary) {
                             store.activeCatalogKind = CatalogKind.FILTER
                             store.activeSheet = EditorSheet.FILTERS
@@ -312,7 +319,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L1: Caption Cue Context ---
-                    clip != null && clip.kind == ClipKind.CAPTION -> {
+                    targetHasClip && targetKindName == ClipKind.CAPTION.name && clip != null -> {
                         ClypraToolButton(ClypraIcons.Edit, "Edit Cue", palette.accentPrimary) {
                             store.activeSheet = EditorSheet.CAPTIONS
                         }
@@ -343,7 +350,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L1: Text / Effect / Template Context ---
-                    clip != null && clip.kind == ClipKind.TEXT -> {
+                    targetHasClip && targetKindName == ClipKind.TEXT.name && clip != null -> {
                         ClypraToolButton(ClypraIcons.Edit, "Edit", palette.accentPrimary) {
                             store.activeSheet = EditorSheet.TEXT
                         }
@@ -377,7 +384,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L1: Audio / Voiceover Context ---
-                    clip != null && clip.kind == ClipKind.AUDIO -> {
+                    targetHasClip && targetKindName == ClipKind.AUDIO.name && clip != null -> {
                         ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
                             store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                         }
@@ -412,7 +419,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L1: Image / Overlay (PIP) Context ---
-                    clip != null && isOverlayClip -> {
+                    targetHasClip && targetIsOverlay && clip != null -> {
                         ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
                             store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                         }
@@ -450,7 +457,7 @@ internal fun EditorBottomToolbar(
                     }
 
                     // --- L1: Main Video (V1) Context ---
-                    clip != null -> {
+                    targetHasClip && clip != null -> {
                         ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
                             store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                         }

@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Arc;
 use std::time::Instant;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -65,6 +64,7 @@ pub(crate) fn active_bake_count() -> usize {
 /// Return the current lifecycle state for a clip bake without waiting on the
 /// background task. The performance driver uses this to poll a release build
 /// instead of holding an HTTP request open for the whole bake.
+#[cfg(all(not(debug_assertions), feature = "perf-driver"))]
 pub(crate) fn active_bake_status(clip_id: &str) -> serde_json::Value {
     match ACTIVE_BAKE_TASKS.get(clip_id) {
         Some(entry) => serde_json::json!({
@@ -266,8 +266,9 @@ fn build_profile_snapshot() -> serde_json::Value {
     })
 }
 
+#[cfg(target_os = "macos")]
 fn command_output(program: &str, args: &[&str]) -> Option<String> {
-    Command::new(program)
+    crate::process_util::hidden_command(program)
         .args(args)
         .output()
         .ok()
@@ -325,14 +326,14 @@ fn runtime_environment_snapshot() -> serde_json::Value {
                     part.trim_end_matches('%').parse::<f64>().ok()
                 })
             }));
-        return serde_json::json!({
+        serde_json::json!({
             "power_source": power_source,
             "battery_level_percent": battery_level_percent,
             "low_power_mode": low_power_mode,
             "thermal_state": thermal_state,
             "load_1m": load_1m,
             "memory_pressure_free_percent": memory_pressure_free_percent,
-        });
+        })
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -2787,7 +2788,6 @@ fn emit_bake_progress(
     stage: impl Into<String>,
 ) {
     let stage = stage.into();
-    let elapsed_ms = elapsed_ms;
     let _ = app.emit(
         "clymatte-progress",
         ClymatteProgressPayload {
@@ -3571,7 +3571,7 @@ pub async fn clymatte_bake_clip(
                                 &request.clip_id,
                                 started_at,
                                 frame_idx,
-                                (current_time_secs * fps as f64) as i64,
+                                (current_time_secs * fps) as i64,
                                 failure,
                             );
                             crate::diagnostics::dev_log::push_json(
@@ -3644,7 +3644,7 @@ pub async fn clymatte_bake_clip(
                                 &request.clip_id,
                                 started_at,
                                 frame_idx,
-                                (current_time_secs * fps as f64) as i64,
+                                (current_time_secs * fps) as i64,
                                 guard.take_sequential_failure(),
                             );
                             emit_bake_failure(
@@ -3665,7 +3665,7 @@ pub async fn clymatte_bake_clip(
                                 &request.clip_id,
                                 started_at,
                                 frame_idx,
-                                (current_time_secs * fps as f64) as i64,
+                                (current_time_secs * fps) as i64,
                                 guard.take_sequential_failure(),
                             );
                             emit_bake_failure(

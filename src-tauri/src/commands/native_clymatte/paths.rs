@@ -104,7 +104,7 @@ pub(crate) fn parse_hash_32(hex_or_str: Option<&str>) -> [u8; 32] {
                 b'A'..=b'F' => Some(byte - b'A' + 10),
                 _ => None,
             };
-            let valid = bytes.chunks_exact(2).enumerate().all(|(index, pair)| {
+            let valid = bytes.as_chunks::<2>().0.iter().enumerate().all(|(index, pair)| {
                 let high = hex_value(pair[0]);
                 let low = hex_value(pair[1]);
                 match (high, low) {

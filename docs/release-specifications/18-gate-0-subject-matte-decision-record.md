@@ -17,13 +17,13 @@ This is a use-case direction, not a production winner. The harness must continue
 
 ## Gate 0 evidence
 
-The pinned private run is [`keyed-human-run`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/), with the report, analyzer output, saved decoded frames, montages, triage galleries, and cache verification kept outside the repository because they contain private footage.
+The pinned private run is `keyed-human-run/` (outside the repository), with the report, analyzer output, saved decoded frames, montages, triage galleries, and cache verification kept outside the repository because they contain private footage.
 
-- [`manifest.json`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/manifest.json) pins clip/model hashes, decoded frame indices, frame hashes, preprocessing, runtime, decision tolerances, seed, and reference tiers.
-- [`report.md`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/report.md) lists all five keyed clips, per-clip metrics, pairwise model IoU, 48-frame flicker, text-edge flicker, and composite generation status.
-- [`analysis.json`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/analysis.json) records the keyed provisional leader and the all-clip paired bootstrap interval.
-- [`cache-verification.json`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/cache-verification.json) records identical first/second report output after path normalization, with 66 primary frame cache hits in each run.
-- [`a-measurement-debug.md`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/a-measurement-debug.md) and [`a-montages`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/a-montages/) contain the measurement-fault investigation.
+- `manifest.json` (private benchmark dir) pins clip/model hashes, decoded frame indices, frame hashes, preprocessing, runtime, decision tolerances, seed, and reference tiers.
+- `report.md` (private benchmark dir) lists all five keyed clips, per-clip metrics, pairwise model IoU, 48-frame flicker, text-edge flicker, and composite generation status.
+- `analysis.json` (private benchmark dir) records the keyed provisional leader and the all-clip paired bootstrap interval.
+- `cache-verification.json` (private benchmark dir) records identical first/second report output after path normalization, with 66 primary frame cache hits in each run.
+- `a-measurement-debug.md` and `a-montages/` (private benchmark dir) contain the measurement-fault investigation.
 
 Observed analysis result:
 
@@ -122,9 +122,9 @@ The all-clip paired bootstrap interval is `[0.1728042024, 0.3085907568]` over th
 
 ## Performance evidence
 
-The existing performance report is [`performance-720-1440.json`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/performance-720-1440.json). It is **invalid and does not qualify** because machine load was not idle, even though the machine was plugged in, Low Power Mode was off, thermal state was nominal, and memory pressure was acceptable.
+The existing performance report is `performance-720-1440.json` (private benchmark dir). It is **invalid and does not qualify** because machine load was not idle, even though the machine was plugged in, Low Power Mode was off, thermal state was nominal, and memory pressure was acceptable.
 
-The corrected launcher was exercised afterward and wrote [`performance-preflight.json`](/Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/performance-preflight.json): it reported the estimate first, detected the same non-idle condition, aborted before inference, and recorded zero timing results.
+The corrected launcher was exercised afterward and wrote `performance-preflight.json` (private benchmark dir): it reported the estimate first, detected the same non-idle condition, aborted before inference, and recorded zero timing results.
 
 The earlier harness figure of approximately `43 s/min` for MODNet is
 **retracted**. It measured a short clip through the launcher/HTTP control path
