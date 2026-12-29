@@ -217,7 +217,10 @@ pub async fn run_native_export(
             let args = build_segment_args(&plan, clip, &segment_path, &active_encoder);
             let segment_rss = match run_ffmpeg(&args, &cancellation).await {
                 Ok(rss) => rss,
-                Err(err) if active_encoder.hw_type != HwAccelType::Software => {
+                Err(err)
+                    if active_encoder.hw_type != HwAccelType::Software
+                        && !cancellation.is_cancelled() =>
+                {
                     log::debug!(
                         "[run_native_export] Hardware encoder {:?} failed on segment {}: {}. Falling back to software encoder.",
                         active_encoder.hw_type, index, err
