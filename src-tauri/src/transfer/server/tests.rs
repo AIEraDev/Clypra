@@ -151,3 +151,52 @@ fn test_socket_peer_ip_extraction_prevents_ssrf() {
     // Verify that spoofed header strings are never considered
     assert_ne!(peer_ip, "10.0.0.99");
 }
+
+#[test]
+fn test_upload_page_avoids_inner_html_filename_xss() {
+    use std::collections::HashMap;
+    let page = super::template::UPLOAD_PAGE;
+    assert!(!page.contains("downloadList.innerHTML = files.map"));
+    assert!(!page.contains("div.innerHTML"));
+    assert!(page.contains("nameEl.textContent = safeName;"));
+    assert!(page.contains("label.textContent = `${f.name} (${fmtSize(f.size)})`;"));
+    assert!(page.contains("saveLink.setAttribute('download', safeName);"));
+
+    let mut theme = HashMap::new();
+    theme.insert("bg".to_string(), "#000;}</style><script>alert(1)</script>".to_string());
+    theme.insert("accent".to_string(), "url(javascript:alert(1))".to_string());
+    let rendered = super::template::render_upload_page(&theme);
+    assert!(!rendered.contains("<script>alert(1)</script>"));
+    assert!(!rendered.contains("url(javascript:alert(1))"));
+}
+
+#[test]
+fn test_cancel_session_cleans_exact_prefix_tokens_only() {
+    use crate::transfer::session::{SessionState, TransferSession};
+    use crate::transfer::TransferService;
+
+    let svc = TransferService::new();
+    for sid in ["s1", "s10"] {
+        svc.sessions.insert(
+            sid.to_string(),
+            TransferSession {
+                session_id: sid.to_string(),
+                sender_alias: "phone".to_string(),
+                sender_ip: "127.0.0.1".to_string(),
+                state: SessionState::Accepted,
+                files: vec![],
+                received_files: vec![],
+                bytes_received: 0,
+                total_bytes: 0,
+            },
+        );
+        svc.file_tokens
+            .insert(format!("{sid}:file-0"), "tok".to_string());
+    }
+
+    svc.cancel_session("s1");
+    assert_eq!(svc.sessions.get("s1").unwrap().state, SessionState::Cancelled);
+    assert!(!svc.file_tokens.contains_key("s1:file-0"));
+    assert_eq!(svc.sessions.get("s10").unwrap().state, SessionState::Accepted);
+    assert!(svc.file_tokens.contains_key("s10:file-0"));
+}

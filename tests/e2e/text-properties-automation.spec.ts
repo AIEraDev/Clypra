@@ -138,20 +138,21 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
   }) => {
     const panel = page.locator('[data-properties-panel="true"]');
 
-    // Primary tabs for text clips
-    await expect(panel.getByRole("button", { name: /^Text$/i })).toBeVisible();
+    // Primary tabs for text clips (use first() to target top tab bar rather than preset toggle)
+    await expect(panel.getByRole("button", { name: /^Text$/i }).first()).toBeVisible();
     await expect(panel.getByRole("button", { name: /Animation/i })).toBeVisible();
 
-    // Top Transform tab must NOT exist for text clips
-    await expect(panel.getByRole("button", { name: /^Transform$/i })).not.toBeVisible();
+    // Top Transform tab must NOT exist in the primary tab bar
+    const animTab = panel.getByRole("button", { name: /Animation/i });
+    const primaryTabs = await animTab.locator("..").locator("button").allTextContents();
+    expect(primaryTabs.map((s) => s.trim())).not.toContain("Transform");
 
-    // Text sub-tabs: Basic (active) and Bubble (locked with Coming soon)
+    // Text sub-tabs: Basic (active) and Bubble (enabled)
     const basicTab = panel.getByRole("button", { name: /^Basic$/i });
     const bubbleTab = panel.getByRole("button", { name: /^Bubble$/i });
     await expect(basicTab).toBeVisible();
     await expect(bubbleTab).toBeVisible();
-    await expect(bubbleTab).toBeDisabled();
-    await expect(bubbleTab).toHaveAttribute("title", "Coming soon");
+    await expect(bubbleTab).not.toBeDisabled();
     await expect(panel.getByRole("button", { name: /^Effects$/i })).not.toBeVisible();
 
     await expect(panel.getByRole("textbox", { name: /Plain text content/i })).toBeVisible();
@@ -174,12 +175,12 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
     await panel.getByTitle("Underline").click();
     await waitForTextClip(page, (c) => c.textDecoration === "underline");
 
-    // Pattern: Bold
-    await panel.getByTitle("Bold").click();
+    // Pattern: Bold (exact title match avoids matching "Bold cyan highlight..." preset button)
+    await panel.locator('button[title="Bold"]').click();
     await waitForTextClip(page, (c) => c.fontWeight === 700 || c.fontWeight === "bold");
 
-    // Pattern: Italic
-    await panel.getByTitle("Italic").click();
+    // Pattern: Italic (exact title match avoids matching preset card descriptions)
+    await panel.locator('button[title="Italic"]').click();
     await waitForTextClip(page, (c) => c.fontStyle === "italic");
 
     // Case: Uppercase (TT)

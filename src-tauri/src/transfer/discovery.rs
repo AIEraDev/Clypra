@@ -133,6 +133,46 @@ fn build_announcement(service: &TransferService) -> serde_json::Value {
     })
 }
 
+const MAX_DISCOVERED_DEVICES: usize = 64;
+const DEVICE_TTL_SECS: u64 = 120;
+const MAX_ALIAS_CHARS: usize = 64;
+const MAX_FINGERPRINT_LEN: usize = 128;
+
+fn sanitize_alias(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_ALIAS_CHARS)
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        "Peer Device".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn insert_discovered_device(service: &TransferService, device: DiscoveredDevice, now: u64) {
+    service
+        .discovered_devices
+        .retain(|_, existing| now.saturating_sub(existing.last_seen_secs) <= DEVICE_TTL_SECS);
+    if !service.discovered_devices.contains_key(&device.fingerprint)
+        && service.discovered_devices.len() >= MAX_DISCOVERED_DEVICES
+    {
+        if let Some(oldest_key) = service
+            .discovered_devices
+            .iter()
+            .min_by_key(|e| e.value().last_seen_secs)
+            .map(|e| e.key().clone())
+        {
+            service.discovered_devices.remove(&oldest_key);
+        }
+    }
+    service
+        .discovered_devices
+        .insert(device.fingerprint.clone(), device);
+}
+
 fn handle_announcement(service: &TransferService, text: &str, src: SocketAddr) -> Option<String> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -149,7 +189,10 @@ fn handle_announcement(service: &TransferService, text: &str, src: SocketAddr) -
 
     let ann = serde_json::from_str::<Announcement>(text).ok()?;
 
-    if ann.fingerprint.is_empty() || ann.fingerprint == service.device_info.fingerprint {
+    if ann.fingerprint.is_empty()
+        || ann.fingerprint.len() > MAX_FINGERPRINT_LEN
+        || ann.fingerprint == service.device_info.fingerprint
+    {
         return None;
     }
 
@@ -161,20 +204,17 @@ fn handle_announcement(service: &TransferService, text: &str, src: SocketAddr) -
     let ip = src.ip().to_string();
     let effective_port = if ann.port != 0 { ann.port } else { src.port() };
 
-    service.discovered_devices.insert(
-        ann.fingerprint.clone(),
+    insert_discovered_device(
+        service,
         DiscoveredDevice {
-            alias: if ann.alias.is_empty() {
-                "Peer Device".to_string()
-            } else {
-                ann.alias
-            },
-            device_type: ann.device_type,
+            alias: sanitize_alias(&ann.alias),
+            device_type: ann.device_type.map(|t| t.chars().filter(|c| !c.is_control()).take(32).collect()),
             ip,
             port: effective_port,
             fingerprint: ann.fingerprint.clone(),
             last_seen_secs: now,
         },
+        now,
     );
 
     Some(ann.fingerprint)
@@ -226,22 +266,27 @@ pub async fn scan_subnet(
                 }
 
                 let info = resp.json::<PeerInfo>().await.ok()?;
-                if info.fingerprint.is_empty() || info.fingerprint == svc.device_info.fingerprint {
+                if info.fingerprint.is_empty()
+                    || info.fingerprint.len() > MAX_FINGERPRINT_LEN
+                    || info.fingerprint == svc.device_info.fingerprint
+                {
                     return None;
                 }
 
+                let now = unix_secs();
                 let effective_port = info.port.unwrap_or(port);
                 let device = DiscoveredDevice {
-                    alias: info.alias,
-                    device_type: info.device_type,
+                    alias: sanitize_alias(&info.alias),
+                    device_type: info
+                        .device_type
+                        .map(|t| t.chars().filter(|c| !c.is_control()).take(32).collect()),
                     ip: ip_clone,
                     port: effective_port,
                     fingerprint: info.fingerprint.clone(),
-                    last_seen_secs: unix_secs(),
+                    last_seen_secs: now,
                 };
 
-                svc.discovered_devices
-                    .insert(info.fingerprint, device.clone());
+                insert_discovered_device(&svc, device.clone(), now);
                 Some(device)
             });
         }
@@ -251,4 +296,53 @@ pub async fn scan_subnet(
     let results: Vec<Option<DiscoveredDevice>> = stream.collect().await;
 
     results.into_iter().flatten().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_alias_strips_control_chars_and_truncates() {
+        assert_eq!(sanitize_alias("\n\t  \r"), "Peer Device");
+        let long = format!("My\x00Phone-{}", "x".repeat(120));
+        let out = sanitize_alias(&long);
+        assert!(!out.contains('\0'));
+        assert_eq!(out.chars().count(), MAX_ALIAS_CHARS);
+    }
+
+    #[test]
+    fn insert_discovered_device_expires_stale_and_caps_total() {
+        let svc = TransferService::new();
+        let now = 1_000u64;
+        // Insert a stale device that should be pruned on the next insert.
+        svc.discovered_devices.insert(
+            "stale-fp".to_string(),
+            DiscoveredDevice {
+                alias: "Old".to_string(),
+                device_type: None,
+                ip: "192.168.1.2".to_string(),
+                port: 53317,
+                fingerprint: "stale-fp".to_string(),
+                last_seen_secs: now - DEVICE_TTL_SECS - 1,
+            },
+        );
+        for i in 0..(MAX_DISCOVERED_DEVICES + 5) {
+            let fp = format!("fp-{i}");
+            insert_discovered_device(
+                &svc,
+                DiscoveredDevice {
+                    alias: format!("Peer {i}"),
+                    device_type: None,
+                    ip: "192.168.1.10".to_string(),
+                    port: 53317,
+                    fingerprint: fp,
+                    last_seen_secs: now + i as u64,
+                },
+                now + i as u64,
+            );
+        }
+        assert!(!svc.discovered_devices.contains_key("stale-fp"));
+        assert!(svc.discovered_devices.len() <= MAX_DISCOVERED_DEVICES);
+    }
 }

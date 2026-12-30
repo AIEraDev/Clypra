@@ -281,13 +281,22 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     : (project?.frameRate ?? 30);
 
   const exportQualityAdvice = useMemo(() => {
-    const sourceShortSide = computeMaxSourceShortSide(mediaAssets);
+    const usedMediaIds = new Set(
+      clips
+        .map((c) => ("mediaId" in c ? c.mediaId : undefined))
+        .filter((id): id is string => Boolean(id)),
+    );
+    const activeAssets =
+      usedMediaIds.size > 0
+        ? mediaAssets.filter((asset) => usedMediaIds.has(asset.id))
+        : mediaAssets;
+    const sourceShortSide = computeMaxSourceShortSide(activeAssets);
     return evaluateDesktopExportQuality(
       sourceShortSide,
       exportWidth,
       exportHeight,
     );
-  }, [mediaAssets, exportWidth, exportHeight]);
+  }, [clips, mediaAssets, exportWidth, exportHeight]);
 
   // ─── Component Lifecycle & Unmount Teardown ────────────────────────
   useEffect(() => {

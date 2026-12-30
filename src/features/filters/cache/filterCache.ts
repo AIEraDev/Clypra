@@ -133,8 +133,9 @@ class FilterCacheManager {
     }
 
     try {
+      const safeId = filter.id.replace(/[^a-zA-Z0-9._-]+/g, "_");
       const sanitizedName = sanitizeFileName(filter.name);
-      const fileName = `${filter.id}_${sanitizedName}.json`;
+      const fileName = `${safeId}_${sanitizedName}.json`;
       const relativePath = `${CACHE_DIR}/${fileName}`;
 
       // Fetch full detail when none of the render paths are inlined.
@@ -147,29 +148,27 @@ class FilterCacheManager {
         if (!isValidFilterUrl(finalFilter.url)) {
           console.warn(`[FilterCacheManager] Blocked invalid or unsafe filter URL: ${finalFilter.url}`);
         } else {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 10000);
           try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 10000);
-
             const res = await fetch(finalFilter.url, { signal: controller.signal });
-            clearTimeout(timeoutId);
-
-            if (res.ok) {
-              const contentLength = res.headers.get("content-length");
-              if (contentLength && parseInt(contentLength, 10) > MAX_FILTER_PAYLOAD_BYTES) {
-                throw new Error(`Filter payload exceeds maximum size limit (${contentLength} bytes)`);
-              }
-
-              const text = await res.text();
-              if (text.length > MAX_FILTER_PAYLOAD_BYTES) {
-                throw new Error(`Filter payload exceeds maximum size limit (${text.length} bytes)`);
-              }
-
-              const remoteFilter = JSON.parse(text);
-              finalFilter = sanitizeRemoteFilterPayload(remoteFilter, finalFilter);
+            if (!res.ok) {
+              throw new Error(`Failed to fetch filter detail (HTTP ${res.status})`);
             }
-          } catch (fetchErr) {
-            console.warn(`[FilterCacheManager] Error fetching filter details from remote:`, fetchErr);
+            const contentLength = res.headers.get("content-length");
+            if (contentLength && parseInt(contentLength, 10) > MAX_FILTER_PAYLOAD_BYTES) {
+              throw new Error(`Filter payload exceeds maximum size limit (${contentLength} bytes)`);
+            }
+
+            const text = await res.text();
+            if (text.length > MAX_FILTER_PAYLOAD_BYTES) {
+              throw new Error(`Filter payload exceeds maximum size limit (${text.length} bytes)`);
+            }
+
+            const remoteFilter = JSON.parse(text);
+            finalFilter = sanitizeRemoteFilterPayload(remoteFilter, finalFilter);
+          } finally {
+            clearTimeout(timeoutId);
           }
         }
       }
@@ -340,14 +339,20 @@ export const filterCacheManager = new FilterCacheManager();
 
 getCacheCoordinator().register({
   name: "filter-cache",
+  tier: "disk",
+  lifespan: "persistent",
   getBytesUsed: () => filterCacheManager.getCacheStats().totalSize,
   trimTo: (targetBytes) => {
+    let remaining = filterCacheManager.getCacheStats().totalSize;
     let freed = 0;
-    const items = filterCacheManager.getAllCached();
+    const items = filterCacheManager
+      .getAllCached()
+      .sort((a, b) => a.downloadedAt - b.downloadedAt);
     for (const item of items) {
-      if (filterCacheManager.getCacheStats().totalSize <= targetBytes) break;
+      if (remaining <= targetBytes) break;
       const size = item.size;
       filterCacheManager.clearCache(item.id).catch(() => {});
+      remaining -= size;
       freed += size;
     }
     return freed;

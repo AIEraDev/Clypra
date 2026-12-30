@@ -189,6 +189,54 @@ pub fn subject_matte_model_exists(app_data_dir: &Path, model: SubjectMatteModel)
 /// Emits `mediapipe_model_progress` events on `app` during download.
 /// On completion, verifies the file's SHA-256 digest if `model.expected_sha256()`
 /// is set, deleting the file and returning an error on mismatch.
+/// Atomically promote `temp_dest` onto `dest` without deleting a working model first.
+/// Falls back to a rollback-protected backup swap on platforms where rename cannot
+/// overwrite an existing destination (e.g. Windows).
+async fn replace_model_atomically(
+    temp_dest: &std::path::Path,
+    dest: &std::path::Path,
+) -> Result<(), String> {
+    match tokio::fs::rename(temp_dest, dest).await {
+        Ok(()) => Ok(()),
+        Err(first_err) => {
+            if !dest.exists() {
+                let _ = tokio::fs::remove_file(temp_dest).await;
+                return Err(format!("Failed to publish downloaded model: {first_err}"));
+            }
+            let backup = dest.with_file_name(format!(
+                ".{}.bak.{}",
+                dest.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("model"),
+                Uuid::new_v4()
+            ));
+            if let Err(err) = tokio::fs::rename(dest, &backup).await {
+                let _ = tokio::fs::remove_file(temp_dest).await;
+                return Err(format!("Failed to stage existing model backup: {err}"));
+            }
+            match tokio::fs::rename(temp_dest, dest).await {
+                Ok(()) => {
+                    let _ = tokio::fs::remove_file(&backup).await;
+                    Ok(())
+                }
+                Err(err) => {
+                    let _ = tokio::fs::rename(&backup, dest).await;
+                    let _ = tokio::fs::remove_file(temp_dest).await;
+                    Err(format!("Failed to publish downloaded model (restored previous): {err}"))
+                }
+            }
+        }
+    }
+}
+
+fn model_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(600))
+        .build()
+        .map_err(|e| format!("Failed to initialize HTTP client: {e}"))
+}
+
 pub async fn download_model(
     app: &tauri::AppHandle,
     model: &MediaPipeModel,
@@ -216,7 +264,10 @@ pub async fn download_model(
     ));
     let model_id = model.id().to_string();
 
-    let response = reqwest::get(model.url())
+    let client = model_http_client()?;
+    let response = client
+        .get(model.url())
+        .send()
         .await
         .map_err(|e| format!("Download request failed: {e}"))?;
 
@@ -291,14 +342,7 @@ pub async fn download_model(
         }
     }
 
-    if dest.exists() {
-        tokio::fs::remove_file(&dest)
-            .await
-            .map_err(|e| format!("Failed to replace existing model: {e}"))?;
-    }
-    tokio::fs::rename(&temp_dest, &dest)
-        .await
-        .map_err(|e| format!("Failed to publish downloaded model: {e}"))?;
+    replace_model_atomically(&temp_dest, &dest).await?;
 
     Ok(dest)
 }
@@ -325,7 +369,10 @@ pub async fn download_subject_matte_model(
 
     let dest = subject_matte_model_path(&app_data_dir, model);
     let temp_dest = dest.with_file_name(format!(".{}.tmp.{}", model.id(), Uuid::new_v4()));
-    let response = reqwest::get(model.url())
+    let client = model_http_client()?;
+    let response = client
+        .get(model.url())
+        .send()
         .await
         .map_err(|e| format!("MODNet download request failed: {e}"))?;
     if !response.status().is_success() {
@@ -373,14 +420,7 @@ pub async fn download_subject_matte_model(
         return Err(error);
     }
 
-    if dest.exists() {
-        tokio::fs::remove_file(&dest)
-            .await
-            .map_err(|e| format!("Failed to replace existing MODNet model: {e}"))?;
-    }
-    tokio::fs::rename(&temp_dest, &dest)
-        .await
-        .map_err(|e| format!("Failed to publish MODNet model: {e}"))?;
+    replace_model_atomically(&temp_dest, &dest).await?;
     Ok(dest)
 }
 

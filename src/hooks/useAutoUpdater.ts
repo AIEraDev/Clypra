@@ -29,8 +29,8 @@ export function useAutoUpdater(): UseAutoUpdaterReturn {
 
   useEffect(() => {
     if (!isTauriDesktop() || startupCheckScheduled) return;
-    startupCheckScheduled = true;
     const timer = window.setTimeout(() => {
+      startupCheckScheduled = true;
       void autoUpdateManager.check({ silent: true, autoDownload: true });
     }, 3000);
     return () => {

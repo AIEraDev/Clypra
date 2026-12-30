@@ -6,6 +6,7 @@ import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getAppVersion, getAppVersionSync } from "@/lib/app/appVersion";
 import { buildDesktopDiagnosticsBundle } from "@/services/diagnosticsBundle";
+import { getActivePreviewRoute } from "@/components/editor/preview/programPreviewPresenterState";
 import { useProjectStore } from "@/store/projectStore";
 
 // ─── Brand Icons ─────────────────────────────────────────────────────────
@@ -90,16 +91,26 @@ export const AboutTab: React.FC = () => {
     const recentCount = useProjectStore.getState().recentProjects.length;
     const osLabel =
       typeof navigator !== "undefined" ? navigator.userAgent : "unknown";
+    const route = getActivePreviewRoute();
+    const presenterMode = route
+      ? `${route.presenter} (${route.sceneSource})`
+      : isDesktop
+        ? "tauri-desktop (unmounted)"
+        : "web";
     const report = buildDesktopDiagnosticsBundle({
       appVersion: appVersion || "unknown",
       osLabel,
-      presenterMode: isDesktop ? "tauri-desktop" : "web",
+      presenterMode,
       projectCount: recentCount,
     });
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(report);
-      setDiagnosticsCopied(true);
-      setTimeout(() => setDiagnosticsCopied(false), 2500);
+      try {
+        await navigator.clipboard.writeText(report);
+        setDiagnosticsCopied(true);
+        setTimeout(() => setDiagnosticsCopied(false), 2500);
+      } catch (err) {
+        console.warn("[AboutTab] Failed to copy diagnostics report:", err);
+      }
     }
   };
 

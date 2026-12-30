@@ -105,6 +105,10 @@ const autoSaveImpl: AutoSaveImpl = (f) => (set, get, store) => {
         project: activeProject,
         tracks: newState.tracks,
         clips: newState.clips,
+        transitions: newState.transitions,
+        gaps: newState.gaps,
+        markers: newState.markers,
+        mediaAssets: useProjectStore.getState().mediaAssets,
       });
     }
   };

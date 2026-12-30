@@ -47,11 +47,16 @@ pub fn build_segment_args(
         clip.path.clone(),
     ]);
 
+    let out_format = if encoder.hw_type == HwAccelType::Vaapi {
+        "format=nv12,hwupload".to_string()
+    } else {
+        format!("format={}", plan.pixel_format)
+    };
     let filter = format!(
         "color=c=black:s={}x{}:r={}:d={}[base];\
          [0:v]scale={}:{}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,\
          tpad=stop_mode=clone:stop_duration={},trim=duration={},fps={}[fg];\
-         [base][fg]overlay=x={}:y={}:shortest=1,format={}[v]",
+         [base][fg]overlay=x={}:y={}:shortest=1,{}[v]",
         plan.width,
         plan.height,
         frame_rate,
@@ -63,7 +68,7 @@ pub fn build_segment_args(
         frame_rate,
         clip.x,
         clip.y,
-        plan.pixel_format,
+        out_format,
     );
     args.extend([
         "-filter_complex".into(),

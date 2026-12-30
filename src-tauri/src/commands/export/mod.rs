@@ -85,8 +85,17 @@ pub async fn start_video_export(
     // Generate session ID
     let session_id = uuid::Uuid::new_v4().to_string();
 
+    // Select encoder before input args so VAAPI can initialize `-vaapi_device` upfront.
+    let encoder = crate::commands::native_export::detect_best_encoder(&config.codec);
+
     // Build FFmpeg command
     let mut cmd = crate::commands::binary_resolver::create_async_command("ffmpeg");
+
+    if encoder.hw_type == crate::commands::native_export::HwAccelType::Vaapi {
+        if let Some(ref node) = encoder.hwaccel_flag {
+            cmd.arg("-vaapi_device").arg(node);
+        }
+    }
 
     // Input 0: raw RGBA frames from stdin
     cmd.arg("-thread_queue_size")
@@ -135,11 +144,18 @@ pub async fn start_video_export(
         cmd.arg("-i").arg(&clip.path);
     }
 
-    // Build filter complex for mixing if we have valid audio clips
-    if !valid_audio_clips.is_empty() {
+    // Build filter complex for mixing if we have valid audio clips.
+    // GIF is a video-only palette format and must never mux AAC or skip palettegen.
+    if !valid_audio_clips.is_empty() && config.codec != "gif" {
         let total_duration = config.total_frames as f64 / config.frame_rate;
-        let filter_complex =
+        let raw_filter_complex =
             build_export_audio_filter_complex(&valid_audio_clips, total_duration, &config.codec);
+        let filter_complex =
+            if encoder.hw_type == crate::commands::native_export::HwAccelType::Vaapi {
+                raw_filter_complex.replace("[v];", ",format=nv12,hwupload[v];")
+            } else {
+                raw_filter_complex
+            };
         cmd.arg("-filter_complex").arg(filter_complex);
 
         // Map streams explicitly: compositor video [v], mixed audio [a]
@@ -161,13 +177,12 @@ pub async fn start_video_export(
             {
                 cmd.arg("-vf").arg(vf);
             }
-        } else if let Some(vf) = export_video_scale_filter(&config.codec) {
+        } else if let Some(vf) = export_video_filter_for_encoder(&config.codec, &encoder) {
             cmd.arg("-vf").arg(vf);
         }
     }
 
     // Video codec settings with hardware acceleration and Rec.709 color tagging
-    let encoder = crate::commands::native_export::detect_best_encoder(&config.codec);
     apply_export_codec_args(&mut cmd, &config, &encoder)?;
 
     // Calculate atomic temporary output path on the same filesystem volume
@@ -175,10 +190,11 @@ pub async fn start_video_export(
     let extension = final_output_path
         .extension()
         .and_then(|ext| ext.to_str())
-        .unwrap_or(if config.codec == "prores" {
-            "mov"
-        } else {
-            "mp4"
+        .unwrap_or(match config.codec.as_str() {
+            "prores" => "mov",
+            "gif" => "gif",
+            "vp9" | "webm" => "webm",
+            _ => "mp4",
         });
     let file_stem = final_output_path
         .file_stem()
@@ -188,7 +204,9 @@ pub async fn start_video_export(
         final_output_path.with_file_name(format!("{}.tmp-{}.{}", file_stem, session_id, extension));
 
     // Output settings
-    cmd.arg("-movflags").arg("+faststart"); // Enable streaming
+    if !matches!(config.codec.as_str(), "gif" | "vp9" | "webm") {
+        cmd.arg("-movflags").arg("+faststart"); // Enable streaming for MP4/MOV
+    }
     cmd.arg("-y"); // Overwrite output file
     cmd.arg(&temp_output_path);
 
@@ -473,9 +491,14 @@ pub async fn write_export_frames_batch(request: Request<'_>) -> Result<(), Strin
 
     let mut session = session_arc.lock().await;
 
-    // Validate total batch size
-    let frame_size = (session.width * session.height * 4) as usize;
-    let expected_batch_size = frame_size * frame_count as usize;
+    // Validate total batch size without integer overflow
+    let frame_size = (session.width as usize)
+        .checked_mul(session.height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| "Export frame buffer dimensions overflow".to_string())?;
+    let expected_batch_size = frame_size
+        .checked_mul(frame_count as usize)
+        .ok_or_else(|| "Export batch size overflow".to_string())?;
     let actual_batch_size = batch_data.len();
 
     if actual_batch_size != expected_batch_size {

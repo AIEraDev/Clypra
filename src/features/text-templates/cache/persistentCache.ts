@@ -36,7 +36,10 @@ export class TextTemplatePersistentCache {
     if (this.initPromise) return this.initPromise;
     this.initPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onerror = () => reject(request.error ?? new Error("Failed to open template cache"));
+      request.onerror = () => {
+        this.initPromise = null;
+        reject(request.error ?? new Error("Failed to open template cache"));
+      };
       request.onsuccess = () => {
         this.db = request.result;
         resolve();

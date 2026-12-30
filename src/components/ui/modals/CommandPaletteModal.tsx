@@ -60,6 +60,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [isOpen]);
 
   const items = useMemo<CommandItem[]>(() => {
+    const isMac =
+      typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+    const mod = isMac ? "⌘" : "Ctrl+";
+    const shiftMod = isMac ? "⇧⌘" : "Ctrl+Shift+";
     const ui = useUIStore.getState();
     const list: CommandItem[] = [];
 
@@ -68,7 +73,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: "open-export",
         group: "actions",
         label: t("commandPalette.openExport"),
-        shortcut: "⌘E",
+        shortcut: `${mod}E`,
         icon: Download,
         run: () => ui.toggleExportModal(),
       });
@@ -86,7 +91,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: "open-settings",
         group: "actions",
         label: t("commandPalette.openSettings"),
-        shortcut: "⌘,",
+        shortcut: `${mod},`,
         icon: Settings,
         run: () => ui.toggleSettingsModal(),
       },
@@ -94,7 +99,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: "open-shortcuts",
         group: "actions",
         label: t("commandPalette.openShortcuts"),
-        shortcut: "⌘/",
+        shortcut: `${mod}/`,
         icon: Keyboard,
         run: () => ui.setShortcutsModal(true),
       },
@@ -112,7 +117,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: "undo",
         group: "actions",
         label: t("commandPalette.undo"),
-        shortcut: "⌘Z",
+        shortcut: `${mod}Z`,
         icon: Undo2,
         run: () => useHistoryStore.getState().undo(),
       });
@@ -123,7 +128,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: "redo",
         group: "actions",
         label: t("commandPalette.redo"),
-        shortcut: "⇧⌘Z",
+        shortcut: `${shiftMod}Z`,
         icon: Redo2,
         run: () => useHistoryStore.getState().redo(),
       });

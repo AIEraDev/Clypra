@@ -169,13 +169,20 @@ impl UnifiedDiskCacheManager {
     }
 
     /// Resolve absolute path for an artifact in a specific namespace.
-    /// Creates the namespace directory synchronously if missing.
+    /// Creates the namespace directory synchronously if missing and strips any
+    /// traversal or root components so callers cannot escape the namespace dir.
     pub fn resolve_path(&self, namespace: CacheNamespace, filename: &str) -> PathBuf {
         let ns_dir = self.root_dir.join(namespace.as_str());
         if !ns_dir.exists() {
             let _ = std::fs::create_dir_all(&ns_dir);
         }
-        ns_dir.join(filename)
+        let mut safe_rel = PathBuf::new();
+        for comp in Path::new(filename).components() {
+            if let std::path::Component::Normal(part) = comp {
+                safe_rel.push(part);
+            }
+        }
+        ns_dir.join(safe_rel)
     }
 
     /// Retrieve comprehensive live statistics across all namespaces.
@@ -320,7 +327,7 @@ impl UnifiedDiskCacheManager {
                                     true
                                 };
 
-                                if should_delete {
+                                if should_delete && !self.is_active_write(&path) {
                                     if let Ok(bytes) = safe_delete_file(&path).await {
                                         purged_files += 1;
                                         purged_bytes += bytes;
@@ -447,7 +454,7 @@ impl UnifiedDiskCacheManager {
                                     false
                                 };
 
-                                if is_old_temp || is_zero_byte {
+                                if (is_old_temp || is_zero_byte) && !self.is_active_write(&path) {
                                     if let Ok(bytes) = safe_delete_file(&path).await {
                                         removed_orphans += 1;
                                         reclaimed_bytes += bytes;
@@ -476,6 +483,66 @@ impl UnifiedDiskCacheManager {
         })
     }
 
+    /// Recursively moves files from `legacy_dir` into `target_dir`, falling back to
+    /// copy+delete across filesystems, and only removes empty directories (never `remove_dir_all`)
+    /// so failed moves or subdirectories are never silently destroyed.
+    async fn migrate_dir_safely(legacy_dir: &Path, target_dir: &Path) -> usize {
+        if !legacy_dir.exists() || legacy_dir == target_dir {
+            return 0;
+        }
+        let mut migrated_count = 0usize;
+        let mut dirs_postorder: Vec<PathBuf> = Vec::new();
+        let mut stack: Vec<PathBuf> = vec![legacy_dir.to_path_buf()];
+
+        while let Some(current) = stack.pop() {
+            dirs_postorder.push(current.clone());
+            let Ok(mut entries) = tokio::fs::read_dir(&current).await else {
+                continue;
+            };
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let src = entry.path();
+                let Ok(meta) = entry.metadata().await else {
+                    continue;
+                };
+                if meta.is_dir() {
+                    stack.push(src);
+                    continue;
+                }
+                if !meta.is_file() {
+                    continue;
+                }
+                let Ok(rel) = src.strip_prefix(legacy_dir) else {
+                    continue;
+                };
+                let dst = target_dir.join(rel);
+                if let Some(parent) = dst.parent() {
+                    if tokio::fs::create_dir_all(parent).await.is_err() {
+                        continue;
+                    }
+                }
+                if dst.exists() {
+                    let _ = tokio::fs::remove_file(&src).await;
+                    continue;
+                }
+                match tokio::fs::rename(&src, &dst).await {
+                    Ok(()) => migrated_count += 1,
+                    Err(_) => {
+                        if tokio::fs::copy(&src, &dst).await.is_ok() {
+                            let _ = tokio::fs::remove_file(&src).await;
+                            migrated_count += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Remove only empty directories from deepest to root.
+        for dir in dirs_postorder.into_iter().rev() {
+            let _ = tokio::fs::remove_dir(&dir).await;
+        }
+        migrated_count
+    }
+
     /// Migrate legacy uncoordinated cache directories into the unified namespace hierarchy.
     /// Reclaims unmanaged space from older Clypra versions.
     pub async fn migrate_legacy_folders(&self, app_cache_dir: &Path) -> Result<usize, String> {
@@ -498,41 +565,8 @@ impl UnifiedDiskCacheManager {
         ];
 
         for (legacy_dir, ns) in mappings {
-            if !legacy_dir.exists() {
-                continue;
-            }
-
-            // Ensure destination namespace directory exists
             let target_dir = self.root_dir.join(ns.as_str());
-            if legacy_dir == target_dir {
-                continue; // Already points to the unified path
-            }
-
-            let _ = tokio::fs::create_dir_all(&target_dir).await;
-
-            if let Ok(mut entries) = tokio::fs::read_dir(&legacy_dir).await {
-                while let Ok(Some(entry)) = entries.next_entry().await {
-                    let src = entry.path();
-                    if let Ok(meta) = entry.metadata().await {
-                        if meta.is_file() {
-                            if let Some(file_name) = src.file_name() {
-                                let dst = target_dir.join(file_name);
-                                if !dst.exists() {
-                                    if tokio::fs::rename(&src, &dst).await.is_ok() {
-                                        migrated_count += 1;
-                                    }
-                                } else {
-                                    // Remove redundant duplicate in legacy folder
-                                    let _ = tokio::fs::remove_file(&src).await;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Attempt to remove empty legacy directory
-            let _ = tokio::fs::remove_dir_all(&legacy_dir).await;
+            migrated_count += Self::migrate_dir_safely(&legacy_dir, &target_dir).await;
         }
 
         // Migrate legacy stickers and smart-overlays into assets/ subdirectories
@@ -552,33 +586,7 @@ impl UnifiedDiskCacheManager {
         ];
 
         for (legacy_dir, target_dir) in asset_mappings {
-            if !legacy_dir.exists() || legacy_dir == target_dir {
-                continue;
-            }
-
-            let _ = tokio::fs::create_dir_all(&target_dir).await;
-
-            if let Ok(mut entries) = tokio::fs::read_dir(&legacy_dir).await {
-                while let Ok(Some(entry)) = entries.next_entry().await {
-                    let src = entry.path();
-                    if let Ok(meta) = entry.metadata().await {
-                        if meta.is_file() {
-                            if let Some(file_name) = src.file_name() {
-                                let dst = target_dir.join(file_name);
-                                if !dst.exists() {
-                                    if tokio::fs::rename(&src, &dst).await.is_ok() {
-                                        migrated_count += 1;
-                                    }
-                                } else {
-                                    let _ = tokio::fs::remove_file(&src).await;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            let _ = tokio::fs::remove_dir_all(&legacy_dir).await;
+            migrated_count += Self::migrate_dir_safely(&legacy_dir, &target_dir).await;
         }
 
         if migrated_count > 0 {

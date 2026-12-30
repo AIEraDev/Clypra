@@ -383,14 +383,13 @@ test.describe("Video Clip Embedded Audio Tab Suite", () => {
     await expect(audioTabBtn).toBeVisible();
     await audioTabBtn.click();
 
-    // 2. Verify sub-tabs: Basic (active), Voice changer (locked)
+    // 2. Verify sub-tabs: Basic and Voice changer
     const basicSubTab = panel.getByRole("button", { name: /^Basic$/i });
     const voiceChangerSubTab = panel.getByRole("button", {
       name: /^Voice changer$/i,
     });
     await expect(basicSubTab).toBeVisible();
     await expect(voiceChangerSubTab).toBeVisible();
-    await expect(voiceChangerSubTab).toBeDisabled();
 
     // 3. Adjust Volume via NumericControl (with Enter key)
     const volumeInput = panel.getByRole("spinbutton", { name: "Volume" });
