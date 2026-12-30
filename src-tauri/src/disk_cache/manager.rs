@@ -169,13 +169,20 @@ impl UnifiedDiskCacheManager {
     }
 
     /// Resolve absolute path for an artifact in a specific namespace.
-    /// Creates the namespace directory synchronously if missing.
+    /// Creates the namespace directory synchronously if missing and strips any
+    /// traversal or root components so callers cannot escape the namespace dir.
     pub fn resolve_path(&self, namespace: CacheNamespace, filename: &str) -> PathBuf {
         let ns_dir = self.root_dir.join(namespace.as_str());
         if !ns_dir.exists() {
             let _ = std::fs::create_dir_all(&ns_dir);
         }
-        ns_dir.join(filename)
+        let mut safe_rel = PathBuf::new();
+        for comp in Path::new(filename).components() {
+            if let std::path::Component::Normal(part) = comp {
+                safe_rel.push(part);
+            }
+        }
+        ns_dir.join(safe_rel)
     }
 
     /// Retrieve comprehensive live statistics across all namespaces.

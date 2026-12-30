@@ -259,7 +259,18 @@ export async function exportVideo(
         preflight.missingSubjectMattes,
       );
     }
-    if (preflight.missingSubjectMattes.length > 0 || !config.forceExportWithBaseTypography) {
+    if (
+      preflight.missingSubjectMattes.length > 0 ||
+      !config.forceExportWithBaseTypography
+    ) {
+      if (
+        preflight.missingEffects.length === 0 &&
+        preflight.missingSubjectMattes.length === 0 &&
+        preflight.missingFonts.length > 0
+      ) {
+        const fontList = preflight.missingFonts.join(", ");
+        throw new Error(`Export blocked: Missing fonts (${fontList}).`);
+      }
       throw new ExportBlockedError(
         preflight.missingEffects,
         [],
