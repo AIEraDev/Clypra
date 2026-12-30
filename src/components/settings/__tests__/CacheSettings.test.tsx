@@ -135,4 +135,11 @@ describe("CacheSettings component", () => {
     expect(screen.getByRole("button", { name: /^WebView$/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^GPU Cache$/i })).toBeDisabled();
   });
+
+  it("clarifies that persistent offline media and baked mattes are preserved", () => {
+    render(<CacheSettings />);
+    expect(
+      screen.getByText(/baked subject mattes \(\.clymatte\) are preserved/i),
+    ).toBeInTheDocument();
+  });
 });

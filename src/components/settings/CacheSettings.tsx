@@ -408,6 +408,14 @@ export const CacheSettings: React.FC = () => {
 
       {/* General Cache Actions */}
       <section className="space-y-2">
+        {/* Regenerable cache preservation note */}
+        <div className="flex items-start gap-2 rounded-lg border border-border-subtle bg-surface-raised/25 px-3 py-2 text-[10px] text-text-muted">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+          <span>
+            Regenerable caches only — downloaded offline media, extracted audio stems, and baked subject mattes (.clymatte) are preserved.
+          </span>
+        </div>
+
         {/* Clear All — prominent row */}
         <button
           onClick={() => clearAllCaches({ localStorage: false })}
@@ -422,7 +430,7 @@ export const CacheSettings: React.FC = () => {
               Clear All Caches
             </div>
             <div className="text-[10px] text-text-muted truncate">
-              App cache, WebView, GPU, and IndexedDB
+              Regenerable app cache, WebView, GPU, and IndexedDB
             </div>
           </div>
           {isClearing && (
