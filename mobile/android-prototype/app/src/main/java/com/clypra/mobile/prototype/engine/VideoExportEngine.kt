@@ -562,10 +562,13 @@ object VideoExportEngine {
             // Keep pending video frames queued into muxer until audio track format arrives cleanly.
             val pendingVideoSamples = if (hasAudio) mutableListOf<Pair<ByteBuffer, MediaCodec.BufferInfo>>() else null
             fun drainVideoQueued(eos: Boolean) {
+                var eosIdleTries = 0
                 while (true) {
                     val idx = vEncoder.dequeueOutputBuffer(vInfo, if (eos) 10_000 else 0)
                     when {
-                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos) break
+                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                            if (!eos || ++eosIdleTries > 500) break
+                        }
                         idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             if (vTrackIdx < 0) {
                                 vTrackIdx = muxer.addTrack(vEncoder.outputFormat)
@@ -608,15 +611,20 @@ object VideoExportEngine {
             var audioPtsUs = 0L
             var audioFormatReported = false
             var audioEosSent = !hasAudio
+            var audioEosDrained = !hasAudio
             val aChunkOutInfo = MediaCodec.BufferInfo()
             val pendingAudioChunks = mutableListOf<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
 
             fun drainAudioEncoder(eos: Boolean) {
                 val enc = aEncoder ?: return
+                if (audioEosDrained) return
+                var eosIdleTries = 0
                 while (true) {
                     val idx = enc.dequeueOutputBuffer(aChunkOutInfo, if (eos) 10_000 else 0)
                     when {
-                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos) break
+                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                            if (!eos || ++eosIdleTries > 500) break
+                        }
                         idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             if (!audioFormatReported) {
                                 audioFormatReported = true
@@ -653,7 +661,10 @@ object VideoExportEngine {
                                 }
                             }
                             enc.releaseOutputBuffer(idx, false)
-                            if ((aChunkOutInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                            if ((aChunkOutInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                audioEosDrained = true
+                                break
+                            }
                         }
                     }
                 }
@@ -734,8 +745,10 @@ object VideoExportEngine {
                     if (eosIdx >= 0) {
                         enc.queueInputBuffer(eosIdx, 0, 0, audioPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         audioEosSent = true
+                        drainAudioEncoder(eos = true)
+                    } else {
+                        drainAudioEncoder(eos = false)
                     }
-                    drainAudioEncoder(eos = true)
                     flushPendingIntoMuxer()
                 }
             }
@@ -926,7 +939,7 @@ object VideoExportEngine {
 
             if (hasAudio && !audioEosSent) {
                 pumpAudioUpTo(totalDurSec)
-            } else if (hasAudio) {
+            } else if (hasAudio && !audioEosDrained) {
                 drainAudioEncoder(eos = true)
             }
             vEncoder.signalEndOfInputStream()
