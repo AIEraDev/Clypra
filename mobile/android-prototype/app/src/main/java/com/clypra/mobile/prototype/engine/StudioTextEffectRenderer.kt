@@ -185,8 +185,11 @@ object StudioTextEffectRenderer {
         if (file.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(file)
                 tplRamCache.put(key, bmp)
                 return bmp
+            } else {
+                runCatching { file.delete() }
             }
         }
         return null
@@ -216,9 +219,12 @@ object StudioTextEffectRenderer {
         if (diskFile.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(diskFile)
                 tplRamCache.put(key, bmp)
                 mainHandler.post { onComplete(bmp) }
                 return
+            } else {
+                runCatching { diskFile.delete() }
             }
         }
 
@@ -282,8 +288,11 @@ object StudioTextEffectRenderer {
         if (file.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(file)
                 ramCache.put(key, bmp)
                 return bmp
+            } else {
+                runCatching { file.delete() }
             }
         }
         return null

@@ -359,6 +359,59 @@ object RemoteCatalogClient {
 
     private val effectSpecCache = java.util.concurrent.ConcurrentHashMap<String, TextEffectRenderSpec>()
 
+    private fun safePathToken(raw: String): String =
+        java.net.URLEncoder.encode(raw, "UTF-8").replace("+", "%20").replace("..", "_")
+
+    private fun effectSpecDir(): File? = cacheDir?.let { File(it, "effect_specs").apply { mkdirs() } }
+    private fun templateSpecDir(): File? = cacheDir?.let { File(it, "template_specs").apply { mkdirs() } }
+
+    private fun parseEffectSpec(body: String): TextEffectRenderSpec? = runCatching {
+        val obj = org.json.JSONObject(body)
+        val stops = obj.optJSONArray("fillGradientStops")
+        val gStart = if (stops != null && stops.length() > 0) parseHexColor(stops.optJSONObject(0)?.optString("color")) else null
+        val gEnd = if (stops != null && stops.length() > 0) parseHexColor(stops.optJSONObject(stops.length() - 1)?.optString("color")) else null
+        var glowOn = false
+        var glowCol = 0xFF7CC4E8L
+        var glowB = 0f
+        val glows = obj.optJSONArray("glowLayers")
+        if (glows != null) {
+            for (i in 0 until glows.length()) {
+                val g = glows.optJSONObject(i) ?: continue
+                if (g.optBoolean("enabled", false)) {
+                    glowOn = true
+                    glowCol = parseHexColor(g.optString("color")) ?: glowCol
+                    glowB = g.optDouble("blur", 14.0).toFloat()
+                    break
+                }
+            }
+        }
+        TextEffectRenderSpec(
+            sampleText = obj.optString("text", ""),
+            fillHex = parseHexColor(obj.optString("fillColor")) ?: 0xFFFFFFFFL,
+            gradientStartHex = gStart,
+            gradientEndHex = gEnd,
+            strokeEnabled = obj.optBoolean("strokeEnabled", false),
+            strokeHex = parseHexColor(obj.optString("strokeColor")) ?: 0xFFFFFFFFL,
+            strokeWidth = obj.optDouble("strokeWidth", 0.0).toFloat(),
+            strokeType = obj.optString("strokeType", "single"),
+            shadowEnabled = obj.optBoolean("shadowEnabled", false),
+            shadowHex = parseHexColor(obj.optString("shadowColor")) ?: 0xFF000000L,
+            shadowOffsetX = obj.optDouble("shadowOffsetX", 0.0).toFloat(),
+            shadowOffsetY = obj.optDouble("shadowOffsetY", 0.0).toFloat(),
+            shadowBlur = obj.optDouble("shadowBlur", 0.0).toFloat(),
+            glowEnabled = glowOn,
+            glowHex = glowCol,
+            glowBlur = glowB,
+            panelEnabled = obj.optBoolean("panelEnabled", false),
+            panelHex = parseHexColor(obj.optString("panelColor")) ?: 0xFF1E1E26L,
+            panelOpacity = (obj.optDouble("panelOpacity", 85.0) / 100.0).toFloat(),
+            skewX = obj.optDouble("skewX", 0.0).toFloat(),
+            letterSpacing = obj.optDouble("letterSpacing", 0.0).toFloat(),
+            fontWeight = obj.optInt("fontWeight", 800),
+            rawJson = body
+        )
+    }.getOrNull()
+
     private fun parseHexColor(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
         var clean = raw.trim().removePrefix("#")
@@ -367,17 +420,30 @@ object RemoteCatalogClient {
         return runCatching { (0xFF000000L or clean.take(6).toLong(16)) }.getOrNull()
     }
 
-    /** Blocking fetch for full effect definition (`/text-effects/{cat}/{id}/revisions/{rev}`). Call on Dispatchers.IO. */
+    /** Blocking fetch for full effect definition (`/text-effects/{cat}/{id}/revisions/{rev}`), persisted to disk for offline reuse. */
     fun fetchTextEffectSpecBlocking(category: String, id: String, revisionId: String?): TextEffectRenderSpec? {
-        val key = "$category:$id:${revisionId ?: "latest"}"
+        val revTag = if (!revisionId.isNullOrBlank() && revisionId != "live-v1") revisionId else "latest"
+        val key = "$category:$id:$revTag"
         effectSpecCache[key]?.let { return it }
-        val urls = buildList {
-            if (!revisionId.isNullOrBlank() && revisionId != "live-v1") {
-                add("$BASE_URL/text-effects/$category/$id/revisions/$revisionId")
+        val diskFile = effectSpecDir()?.let { File(it, "${safePathToken(category)}_${safePathToken(id)}_${safePathToken(revTag)}.json") }
+        if (diskFile != null && diskFile.exists()) {
+            val cached = runCatching { diskFile.readText() }.getOrNull()?.let { parseEffectSpec(it) }
+            if (cached != null) {
+                effectSpecCache[key] = cached
+                return cached
+            } else {
+                runCatching { diskFile.delete() }
             }
-            add("$BASE_URL/text-effects/$category/$id")
         }
-        for (urlStr in urls) {
+        val encCat = safePathToken(category)
+        val encId = safePathToken(id)
+        val candidates = buildList {
+            if (revTag != "latest") {
+                add("$BASE_URL/text-effects/$encCat/$encId/revisions/${safePathToken(revTag)}" to true)
+            }
+            add("$BASE_URL/text-effects/$encCat/$encId" to false)
+        }
+        for ((urlStr, isPinned) in candidates) {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -390,51 +456,24 @@ object RemoteCatalogClient {
                 }
                 if (conn.responseCode !in 200..299) continue
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = org.json.JSONObject(body)
-                val stops = obj.optJSONArray("fillGradientStops")
-                val gStart = if (stops != null && stops.length() > 0) parseHexColor(stops.optJSONObject(0)?.optString("color")) else null
-                val gEnd = if (stops != null && stops.length() > 0) parseHexColor(stops.optJSONObject(stops.length() - 1)?.optString("color")) else null
-                var glowOn = false
-                var glowCol = 0xFF7CC4E8L
-                var glowB = 0f
-                val glows = obj.optJSONArray("glowLayers")
-                if (glows != null) {
-                    for (i in 0 until glows.length()) {
-                        val g = glows.optJSONObject(i) ?: continue
-                        if (g.optBoolean("enabled", false)) {
-                            glowOn = true
-                            glowCol = parseHexColor(g.optString("color")) ?: glowCol
-                            glowB = g.optDouble("blur", 14.0).toFloat()
-                            break
+                val spec = parseEffectSpec(body) ?: continue
+                // Never cache an unpinned fallback under a pinned revision key.
+                val storeTag = if (isPinned) revTag else "latest"
+                effectSpecCache["$category:$id:$storeTag"] = spec
+                effectSpecDir()?.let { dir ->
+                    val dest = File(dir, "${safePathToken(category)}_${safePathToken(id)}_${safePathToken(storeTag)}.json")
+                    val tmp = File(dir, "${dest.name}.tmp")
+                    runCatching {
+                        java.io.FileOutputStream(tmp).use { fos ->
+                            fos.write(body.toByteArray(Charsets.UTF_8))
+                            fos.fd.sync()
                         }
-                    }
+                        if (!tmp.renameTo(dest)) {
+                            tmp.copyTo(dest, overwrite = true)
+                            tmp.delete()
+                        }
+                    }.onFailure { tmp.delete() }
                 }
-                val spec = TextEffectRenderSpec(
-                    sampleText = obj.optString("text", ""),
-                    fillHex = parseHexColor(obj.optString("fillColor")) ?: 0xFFFFFFFFL,
-                    gradientStartHex = gStart,
-                    gradientEndHex = gEnd,
-                    strokeEnabled = obj.optBoolean("strokeEnabled", false),
-                    strokeHex = parseHexColor(obj.optString("strokeColor")) ?: 0xFFFFFFFFL,
-                    strokeWidth = obj.optDouble("strokeWidth", 0.0).toFloat(),
-                    strokeType = obj.optString("strokeType", "single"),
-                    shadowEnabled = obj.optBoolean("shadowEnabled", false),
-                    shadowHex = parseHexColor(obj.optString("shadowColor")) ?: 0xFF000000L,
-                    shadowOffsetX = obj.optDouble("shadowOffsetX", 0.0).toFloat(),
-                    shadowOffsetY = obj.optDouble("shadowOffsetY", 0.0).toFloat(),
-                    shadowBlur = obj.optDouble("shadowBlur", 0.0).toFloat(),
-                    glowEnabled = glowOn,
-                    glowHex = glowCol,
-                    glowBlur = glowB,
-                    panelEnabled = obj.optBoolean("panelEnabled", false),
-                    panelHex = parseHexColor(obj.optString("panelColor")) ?: 0xFF1E1E26L,
-                    panelOpacity = (obj.optDouble("panelOpacity", 85.0) / 100.0).toFloat(),
-                    skewX = obj.optDouble("skewX", 0.0).toFloat(),
-                    letterSpacing = obj.optDouble("letterSpacing", 0.0).toFloat(),
-                    fontWeight = obj.optInt("fontWeight", 800),
-                    rawJson = body
-                )
-                effectSpecCache[key] = spec
                 return spec
             } catch (_: Throwable) {
                 continue
@@ -447,17 +486,30 @@ object RemoteCatalogClient {
 
     private val templateSpecCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Blocking fetch for canonical schemaVersion 4 text-template JSON (`/text-templates/{cat}/{id}/revisions/{rev}`). */
+    /** Blocking fetch for canonical schemaVersion 4 text-template JSON (`/text-templates/{cat}/{id}/revisions/{rev}`), persisted to disk for offline reuse. */
     fun fetchTextTemplateSpecBlocking(category: String, id: String, revisionId: String?): String? {
-        val key = "$category:$id:${revisionId ?: "latest"}"
+        val revTag = if (!revisionId.isNullOrBlank() && revisionId != "live-v1") revisionId else "latest"
+        val key = "$category:$id:$revTag"
         templateSpecCache[key]?.let { return it }
-        val urls = buildList {
-            if (!revisionId.isNullOrBlank() && revisionId != "live-v1") {
-                add("$BASE_URL/text-templates/$category/$id/revisions/$revisionId")
+        val diskFile = templateSpecDir()?.let { File(it, "${safePathToken(category)}_${safePathToken(id)}_${safePathToken(revTag)}.json") }
+        if (diskFile != null && diskFile.exists()) {
+            val cached = runCatching { diskFile.readText() }.getOrNull()?.takeIf { TextTemplateMeta.parse(it) != null }
+            if (cached != null) {
+                templateSpecCache[key] = cached
+                return cached
+            } else {
+                runCatching { diskFile.delete() }
             }
-            add("$BASE_URL/text-templates/$category/$id")
         }
-        for (urlStr in urls) {
+        val encCat = safePathToken(category)
+        val encId = safePathToken(id)
+        val candidates = buildList {
+            if (revTag != "latest") {
+                add("$BASE_URL/text-templates/$encCat/$encId/revisions/${safePathToken(revTag)}" to true)
+            }
+            add("$BASE_URL/text-templates/$encCat/$encId" to false)
+        }
+        for ((urlStr, isPinned) in candidates) {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -471,7 +523,22 @@ object RemoteCatalogClient {
                 if (conn.responseCode !in 200..299) continue
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 if (TextTemplateMeta.parse(body) != null) {
-                    templateSpecCache[key] = body
+                    val storeTag = if (isPinned) revTag else "latest"
+                    templateSpecCache["$category:$id:$storeTag"] = body
+                    templateSpecDir()?.let { dir ->
+                        val dest = File(dir, "${safePathToken(category)}_${safePathToken(id)}_${safePathToken(storeTag)}.json")
+                        val tmp = File(dir, "${dest.name}.tmp")
+                        runCatching {
+                            java.io.FileOutputStream(tmp).use { fos ->
+                                fos.write(body.toByteArray(Charsets.UTF_8))
+                                fos.fd.sync()
+                            }
+                            if (!tmp.renameTo(dest)) {
+                                tmp.copyTo(dest, overwrite = true)
+                                tmp.delete()
+                            }
+                        }.onFailure { tmp.delete() }
+                    }
                     return body
                 }
             } catch (_: Throwable) {
