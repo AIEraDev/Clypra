@@ -636,21 +636,12 @@ pub fn run() {
                 });
             }
 
-            // Initialize LocalSend-compatible phone transfer service
+            // Register LocalSend-compatible phone transfer state without binding
+            // sockets at launch; the server starts lazily when the Transfer UI
+            // invokes `start_transfer_service`, keeping default startup offline
+            // and avoiding first-launch firewall prompts.
             let transfer_svc = Arc::new(transfer::TransferService::new());
-            app.manage(transfer_svc.clone());
-            {
-                let transfer_app = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Ok(data_dir) = transfer_app.path().app_data_dir() {
-                        let inbox = data_dir.join("transfer_inbox");
-                        let _ = std::fs::create_dir_all(&inbox);
-                        if let Err(e) = transfer_svc.start(transfer_app, inbox).await {
-                            log::warn!("[Transfer] Failed to start: {e}");
-                        }
-                    }
-                });
-            }
+            app.manage(transfer_svc);
 
             crate::cold_start::record_span("c0_setup_hook", setup_start, 0, false);
             Ok(())

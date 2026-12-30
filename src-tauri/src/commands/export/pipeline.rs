@@ -122,6 +122,7 @@ pub(crate) const GIF_PALETTE_FILTER: &str =
 /// Measured on macOS with FFmpeg `split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`:
 /// - 10 s 720p@15 fps (150 frames, 553 MB RGBA): peak RSS 615.7 MiB (1.17x), 6.50 s
 /// - 30 s 1080p@15 fps (450 frames, 3.73 GB RGBA): peak RSS 3.64 GiB (1.05x), 44.42 s
+///
 /// Capping at 1 GB keeps peak RSS near ~1.1 GB and avoids OOM on long/high-res GIFs.
 pub(crate) const GIF_PALETTE_MAX_RGBA_BYTES: u64 = 1_000_000_000;
 

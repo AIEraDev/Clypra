@@ -62,7 +62,7 @@ export const VERSION_GATED_FEATURES: Record<
 > = {
   subjectMatteModels: {
     featureId: "subjectMatteModels",
-    minAppVersion: { desktop: "1.9.4" },
+    minAppVersion: { desktop: "1.9.5" },
     fallback: "lock-with-update",
   },
 };

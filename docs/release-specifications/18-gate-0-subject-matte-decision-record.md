@@ -159,7 +159,7 @@ node --test scripts/benchmarks/*.test.mjs
 The private Gate 0 run remains a local, manifest-driven command:
 
 ```bash
-npm run benchmark:subject:validate -- /Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/manifest.json && npm run benchmark:subject:run -- /Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run/manifest.json /Users/AIEraDev/Documents/clypra-private-benchmarks/subject-matte/keyed-human-run
+npm run benchmark:subject:validate -- <private-benchmarks-dir>/subject-matte/keyed-human-run/manifest.json && npm run benchmark:subject:run -- <private-benchmarks-dir>/subject-matte/keyed-human-run/manifest.json <private-benchmarks-dir>/subject-matte/keyed-human-run
 ```
 
 It must not be run in CI because private footage, frames, masks, and galleries are excluded from the repository and CI.

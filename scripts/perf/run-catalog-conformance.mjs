@@ -797,6 +797,7 @@ function parseArgs(argv) {
     else if (k === "--audit-params") args.auditParams = true;
     else if (k === "--colour-ladder") args.colourLadder = true;
     else if (k === "--filters-local") args.filtersLocal = true;
+    else if (k === "--filters-contact-sheet") args.filtersContactSheet = true;
     else if (k === "--export-fidelity-4k-1px") args.checker4k = true;
     else if (k.startsWith("--")) args[k.slice(2)] = argv[++i];
   }
@@ -1039,10 +1040,183 @@ async function runLocalFiltersConformance(binaryPath, repoRoot, workDir, outDir)
   console.log("LOCAL_FILTERS_PASSED:", `${report.passedCount}/${report.totalCount}`);
 }
 
+function makeGeneratedFilterTestStillPng(outPath, W = 1920, H = 1080) {
+  const halfW = Math.floor(W / 2);
+  const halfH = Math.floor(H / 2);
+  const raw = Buffer.alloc(W * H * 3);
+  const setPx = (x, y, r, g, b) => {
+    const idx = (y * W + x) * 3;
+    raw[idx] = Math.max(0, Math.min(255, Math.round(r)));
+    raw[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+    raw[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+  };
+
+  // Top-left: Sky gradient (zenith blue -> mid azure -> horizon cyan) + soft cloud bands
+  for (let y = 0; y < halfH; y++) {
+    const t = y / (halfH - 1);
+    const baseR = t < 0.5 ? 28 + (78 - 28) * (t * 2) : 78 + (184 - 78) * ((t - 0.5) * 2);
+    const baseG = t < 0.5 ? 72 + (148 - 72) * (t * 2) : 148 + (224 - 148) * ((t - 0.5) * 2);
+    const baseB = t < 0.5 ? 168 + (224 - 168) * (t * 2) : 224 + (246 - 224) * ((t - 0.5) * 2);
+    for (let x = 0; x < halfW; x++) {
+      const wave =
+        Math.sin(x * 0.014 + y * 0.008) *
+        Math.cos(x * 0.006 - y * 0.022);
+      const cloud = t > 0.25 && t < 0.78 && wave > 0.35 ? (wave - 0.35) * 1.1 : 0;
+      setPx(
+        x,
+        y,
+        baseR + (248 - baseR) * cloud,
+        baseG + (248 - baseG) * cloud,
+        baseB + (252 - baseB) * cloud,
+      );
+    }
+  }
+
+  // Top-right: Foliage greens (6 botanical swatches with gentle tonal gradient)
+  const foliage = [
+    [28, 66, 30],
+    [48, 98, 42],
+    [76, 134, 52],
+    [118, 162, 62],
+    [92, 118, 48],
+    [58, 88, 56],
+  ];
+  for (let y = 0; y < halfH; y++) {
+    const shade = 0.85 + 0.3 * Math.sin((y / halfH) * Math.PI);
+    for (let x = halfW; x < W; x++) {
+      const lx = x - halfW;
+      const idx = Math.min(foliage.length - 1, Math.floor((lx * foliage.length) / halfW));
+      const leaf = 0.94 + 0.06 * Math.sin(lx * 0.09 + y * 0.07);
+      const c = foliage[idx];
+      setPx(x, y, c[0] * shade * leaf, c[1] * shade * leaf, c[2] * shade * leaf);
+    }
+  }
+
+  // Bottom-left: Skin-tone ramp (6 synthetic sRGB swatches with soft highlight shading)
+  const skinTones = [
+    [246, 214, 192],
+    [232, 188, 156],
+    [206, 152, 118],
+    [176, 118, 84],
+    [138, 86, 56],
+    [92, 56, 38],
+  ];
+  const swW = halfW / skinTones.length;
+  for (let y = halfH; y < H; y++) {
+    const ny = (y - halfH) / (halfH - 1);
+    for (let x = 0; x < halfW; x++) {
+      const idx = Math.min(skinTones.length - 1, Math.floor(x / swW));
+      const nx = (x - idx * swW) / swW;
+      const dist = Math.hypot(nx - 0.5, ny - 0.45);
+      const shade = 1.08 - Math.min(0.32, dist * 0.45);
+      const c = skinTones[idx];
+      setPx(x, y, c[0] * shade, c[1] * shade, c[2] * shade);
+    }
+  }
+
+  // Bottom-right: Neutral grey patches (16, 64, 128, 192, 235) + RGBCMY primaries
+  const neutrals = [16, 64, 128, 192, 235];
+  const primaries = [
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [0, 255, 255],
+    [255, 0, 255],
+    [255, 255, 0],
+  ];
+  const midY = halfH + Math.floor(halfH / 2);
+  for (let y = halfH; y < midY; y++) {
+    for (let x = halfW; x < W; x++) {
+      const idx = Math.min(neutrals.length - 1, Math.floor(((x - halfW) * neutrals.length) / halfW));
+      const g = neutrals[idx];
+      setPx(x, y, g, g, g);
+    }
+  }
+  for (let y = midY; y < H; y++) {
+    for (let x = halfW; x < W; x++) {
+      const idx = Math.min(primaries.length - 1, Math.floor(((x - halfW) * primaries.length) / halfW));
+      const c = primaries[idx];
+      setPx(x, y, c[0], c[1], c[2]);
+    }
+  }
+
+  execFileSync("ffmpeg", [
+    "-y", "-v", "error",
+    "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`, "-i", "pipe:0",
+    "-frames:v", "1", outPath,
+  ], { input: raw });
+}
+
+async function runLocalFiltersContactSheet(binaryPath, repoRoot, workDir, outDir) {
+  const W = 1920, H = 1080, fps = 30, framesPerClip = 6;
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  const stillPath = path.join(workDir, "generated-filter-test-still.png");
+  makeGeneratedFilterTestStillPng(stillPath, W, H);
+  const stillSize = fs.statSync(stillPath).size;
+
+  const entries = [
+    { filterId: null, intensity: 0.0, label: "Baseline (No Filter)" },
+    ...LOCAL_FILTER_IDS.map((id) => ({ filterId: id, intensity: 1.0, label: id })),
+  ];
+  const projPath = path.join(workDir, "filters-contact-sheet.json");
+  const outMp4 = path.join(workDir, "filters-contact-sheet.mp4");
+  fs.writeFileSync(
+    projPath,
+    JSON.stringify(buildFilterBatchProject("filters-contact-sheet", stillPath, stillSize, W, H, fps, entries)),
+  );
+  const exp = await runExport(binaryPath, repoRoot, projPath, outMp4, W, H, fps);
+  if (!exp.exists || !exp.body?.ok) {
+    throw new Error(`Filter contact sheet export failed: ${JSON.stringify(exp)}`);
+  }
+
+  const tilesHtml = entries.map((e, idx) => {
+    const fIdx = Math.min(Math.max(0, (exp.body.totalFrames ?? 1) - 1), idx * framesPerClip + 3);
+    const pngTmp = path.join(workDir, `tile-${idx}.png`);
+    extractPng(outMp4, fIdx, pngTmp, 480, 270);
+    const b64 = `data:image/png;base64,${fs.readFileSync(pngTmp).toString("base64")}`;
+    const meta = e.filterId ? `intensity=1.0 · real WGPU export` : `reference (unfiltered)`;
+    return `<div class="tile"><img src="${b64}" alt="${e.label}"><div class="cap"><strong>${e.label}</strong><br>${meta}</div></div>`;
+  }).join("\n");
+
+  const generatedAt = new Date().toISOString().slice(0, 10);
+  const sheetHtml = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Local Filter Presets (15) — Approval Contact Sheet</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f1115; color: #e8ecf2; margin: 24px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p.sub { color: #9aa4b2; font-size: 13px; margin: 0 0 10px; line-height: 1.45; }
+  .badge { display: inline-block; background: #3b2f13; color: #f6c453; border: 1px solid #6e551e; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; margin-bottom: 16px; }
+  .legend { color: #b9c2cf; font-size: 12px; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .tile { background: #161a23; border: 1px solid #242936; border-radius: 8px; padding: 10px; }
+  .tile img { width: 100%; height: auto; border-radius: 4px; display: block; border: 1px solid #2b3140; }
+  .cap { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; color: #b9c2cf; margin-top: 8px; line-height: 1.45; }
+</style></head><body>
+<h1>Local Filter Presets (15) — Human Approval Contact Sheet</h1>
+<div class="badge">Human approval: PENDING (not approved)</div>
+<p class="sub">Generated ${generatedAt} via <code>scripts/perf/run-catalog-conformance.mjs --filters-contact-sheet</code> on the real WGPU export path (<code>/debug/run_export</code>, 1920&times;1080@30fps, BT.709). Synthetic test still only — zero private footage.</p>
+<p class="legend">Quadrants: <strong>top-left</strong> sky gradient &amp; clouds &middot; <strong>top-right</strong> foliage greens &middot; <strong>bottom-left</strong> skin-tone ramp &middot; <strong>bottom-right</strong> neutral greys (16/64/128/192/235) &amp; RGBCMY primaries.</p>
+<div class="grid">${tilesHtml}</div>
+</body></html>\n`;
+
+  const sheetPath = path.join(outDir, "local-filters-contact-sheet.html");
+  fs.writeFileSync(sheetPath, sheetHtml);
+  const sheetSha = createHash("sha256").update(sheetHtml).digest("hex");
+  console.log("LOCAL_FILTERS_CONTACT_SHEET:", sheetPath);
+  console.log("LOCAL_FILTERS_CONTACT_SHEET_SHA256:", sheetSha);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const repoRoot = process.cwd();
   const binaryPath = path.resolve(args.binary ?? "src-tauri/target/release/clypra");
+  if (args.filtersContactSheet) {
+    const workDir = path.resolve(args["work-dir"] ?? path.join(os.tmpdir(), "clypra-conformance-filters-sheet"));
+    const outDir = path.resolve(args["out-dir"] ?? "src/lib/catalog/v2/cards");
+    await runLocalFiltersContactSheet(binaryPath, repoRoot, workDir, outDir);
+    return;
+  }
   if (args.filtersLocal) {
     const workDir = path.resolve(args["work-dir"] ?? path.join(os.tmpdir(), "clypra-conformance-filters"));
     const outDir = path.resolve(args["out-dir"] ?? "src/lib/catalog/v2/cards");

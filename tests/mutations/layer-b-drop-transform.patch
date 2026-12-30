@@ -1,9 +1,8 @@
 diff --git a/src-tauri/src/wgpu_compositor/multi_track_composer.rs b/src-tauri/src/wgpu_compositor/multi_track_composer.rs
-index eb023853..67c0ec5e 100644
 --- a/src-tauri/src/wgpu_compositor/multi_track_composer.rs
 +++ b/src-tauri/src/wgpu_compositor/multi_track_composer.rs
-@@ -1169,7 +1169,7 @@ impl MultiTrackCompositor {
-             }
+@@ -1555,7 +1555,7 @@ impl MultiTrackCompositor {
+             chroma_key._pad1 = (layer.transform.scale_x.abs() / sy) * canvas_aspect;
  
              let uniforms = LayerUniforms {
 -                transform_matrix: layer.transform.to_matrix(),
