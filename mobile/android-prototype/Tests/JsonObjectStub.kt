@@ -32,6 +32,7 @@ open class JSONObject() {
             val k = pair.substring(0, idx).trim().trim('"')
             val v = pair.substring(idx + 1).trim()
             map[k] = when {
+                v == "null" -> null
                 v.startsWith("{") && v.endsWith("}") -> JSONObject(v)
                 v.startsWith("\"") && v.endsWith("\"") -> v.substring(1, v.length - 1)
                 v == "true" -> true
@@ -51,6 +52,8 @@ open class JSONObject() {
     fun optBoolean(key: String, fallback: Boolean = false): Boolean = map[key] as? Boolean ?: fallback
     fun optDouble(key: String, fallback: Double = 0.0): Double = (map[key] as? Number)?.toDouble() ?: fallback
     fun optJSONObject(key: String): JSONObject? = map[key] as? JSONObject
+    fun opt(key: String): Any? = map[key]
+    fun isNull(key: String): Boolean = !map.containsKey(key) || map[key] == null
     fun has(key: String): Boolean = map.containsKey(key)
 
     override fun toString(): String = map.entries.joinToString(",", "{", "}") { (k, v) ->

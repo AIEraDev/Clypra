@@ -725,6 +725,13 @@ struct MobileUnitTests {
         expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "1.7.0"), "1.7.0 rejected by bundled 1.6.0")
         expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "2.0.0"), "2.0.0 rejected by bundled 1.6.0")
         expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "not-semver"), "malformed rendererVersion fails closed")
+        // Missing/null/blank means legacy unversioned (renderable); non-string fails closed to placeholder.
+        expect(TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"document\":{\"nodes\":[]}}") == .renderTemplate, "missing revision stays renderable")
+        expect(TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"revision\":{\"rendererVersion\":null},\"document\":{\"nodes\":[]}}") == .renderTemplate, "null rendererVersion stays renderable")
+        switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"revision\":{\"rendererVersion\":1.7},\"document\":{\"nodes\":[]}}") {
+        case .unsupportedPlaceholder: expect(true, "numeric rendererVersion fails closed to placeholder")
+        case .renderTemplate: expect(false, "numeric rendererVersion must NOT silently render")
+        }
         let futureTplJson = "{\"revision\":{\"rendererVersion\":\"1.7.0\"},\"document\":{\"nodes\":[]}}"
         switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: futureTplJson) {
         case .unsupportedPlaceholder(let reqVer, let msg):

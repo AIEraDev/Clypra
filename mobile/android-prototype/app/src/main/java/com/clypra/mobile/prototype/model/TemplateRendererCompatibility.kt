@@ -41,16 +41,27 @@ object TemplateRendererCompatibility {
         return req.third <= sup.third
     }
 
-    /** Extracts required renderer version from a template JSON document (`revision.rendererVersion`, top-level `rendererVersion`, or `document.engineMinVersion`). */
+    /** Extracts required renderer version from a template JSON document (`revision.rendererVersion`, top-level `rendererVersion`, or `document.engineMinVersion`).
+     *  Missing / null / blank string means legacy unversioned (renderable); non-string values fail closed as malformed. */
     fun extractRequiredRendererVersion(rawJson: String?): String? {
         if (rawJson.isNullOrBlank()) return null
         val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
-        val fromRevision = obj.optJSONObject("revision")?.optString("rendererVersion").orEmpty().trim()
-        if (fromRevision.isNotEmpty() && fromRevision != "null") return fromRevision
-        val fromDoc = obj.optJSONObject("document")?.optString("engineMinVersion").orEmpty().trim()
-        if (fromDoc.isNotEmpty() && fromDoc != "null") return fromDoc
-        val topLevel = obj.optString("rendererVersion").trim()
-        if (topLevel.isNotEmpty() && topLevel != "null") return topLevel
+        fun readField(parent: JSONObject, key: String): String? {
+            if (!parent.has(key) || parent.isNull(key)) return null
+            val raw = parent.opt(key) ?: return null
+            if (raw is String) {
+                val trimmed = raw.trim()
+                return trimmed.ifEmpty { null }
+            }
+            return "__MALFORMED__:$raw"
+        }
+        obj.optJSONObject("revision")?.let { rev ->
+            readField(rev, "rendererVersion")?.let { return it }
+        }
+        obj.optJSONObject("document")?.let { doc ->
+            readField(doc, "engineMinVersion")?.let { return it }
+        }
+        readField(obj, "rendererVersion")?.let { return it }
         return null
     }
 

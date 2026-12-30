@@ -219,18 +219,25 @@ enum TemplateRendererCompatibility {
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return nil
         }
+        // Policy: missing or NSNull means legacy unversioned (renderable); a present non-string
+        // value (e.g. numeric 1.7 or bool) is malformed and MUST fail closed to placeholder.
+        func readVersionField(_ dict: [String: Any], key: String) -> String? {
+            guard let raw = dict[key], !(raw is NSNull) else { return nil }
+            if let str = raw as? String {
+                let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            return "__MALFORMED__:\(String(describing: raw))"
+        }
         if let rev = obj["revision"] as? [String: Any],
-           let rv = (rev["rendererVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !rv.isEmpty {
+           let rv = readVersionField(rev, key: "rendererVersion") {
             return rv
         }
         if let doc = obj["document"] as? [String: Any],
-           let em = (doc["engineMinVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !em.isEmpty {
+           let em = readVersionField(doc, key: "engineMinVersion") {
             return em
         }
-        if let rv = (obj["rendererVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !rv.isEmpty {
+        if let rv = readVersionField(obj, key: "rendererVersion") {
             return rv
         }
         return nil

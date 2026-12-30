@@ -534,6 +534,9 @@ fun main() {
     expect(!compat.isCompatible("1.7.0"), "1.7.0 rejected by bundled 1.6.0")
     expect(!compat.isCompatible("2.0.0"), "2.0.0 rejected by bundled 1.6.0")
     expect(!compat.isCompatible("not-semver"), "malformed rendererVersion fails closed")
+    expect(compat.resolveTemplateExportAction("""{"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.RenderTemplate, "missing revision stays renderable")
+    expect(compat.resolveTemplateExportAction("""{"revision":{"rendererVersion":null},"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.RenderTemplate, "null rendererVersion stays renderable")
+    expect(compat.resolveTemplateExportAction("""{"revision":{"rendererVersion":1.7},"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder, "numeric rendererVersion fails closed to placeholder")
     val futureTplJson = """{"revision":{"rendererVersion":"1.7.0"},"document":{"nodes":[]}}"""
     val futureAction = compat.resolveTemplateExportAction(futureTplJson)
     expect(
