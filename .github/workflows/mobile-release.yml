@@ -34,12 +34,13 @@ on:
           - draft
           - completed
       ios_destination:
-        description: "iOS deployment target (testflight or none)"
+        description: "iOS deployment target (testflight, appstore, or none)"
         required: false
         type: choice
         default: "testflight"
         options:
           - testflight
+          - appstore
           - none
       android_store_url:
         description: "Optional Google Play HTTPS URL for mobile-latest.json"
@@ -122,8 +123,10 @@ jobs:
           key: gradle-mobile-release-${{ hashFiles('mobile/android-prototype/**/*.gradle*', 'mobile/android-prototype/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-mobile-release-
 
-      - name: Test mobile manifest generator
-        run: node --test mobile/scripts/generate-mobile-manifest.test.mjs
+      - name: Test mobile release scripts
+        run: |
+          node --test mobile/scripts/generate-mobile-manifest.test.mjs
+          node --test mobile/scripts/asc-submit.test.mjs
 
       - name: Determine release version, tag & build number
         id: meta
@@ -213,8 +216,8 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           TAG: ${{ steps.meta.outputs.tag }}
-          ANDROID_STORE_URL: ${{ inputs.android_store_url }}
-          IOS_STORE_URL: ${{ inputs.ios_store_url }}
+          ANDROID_STORE_URL: ${{ inputs.android_store_url || vars.ANDROID_STORE_URL }}
+          IOS_STORE_URL: ${{ inputs.ios_store_url || vars.IOS_STORE_URL }}
           NOTES: ${{ inputs.notes }}
         run: |
           cp mobile/android-prototype/app/build/outputs/apk/web/release/app-web-release.apk \
@@ -256,10 +259,25 @@ jobs:
             mobile-latest.json \
             --clobber
 
+      - name: Sync mobile-latest.json to Cloudflare R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured. Skipping R2 sync (GitHub Release and landing page auto-fallback remain updated)."
+          else
+            npx --yes wrangler@4 r2 object put clypra-assets/mobile-updates/latest.json \
+              --remote \
+              --file mobile-latest.json \
+              --content-type application/json
+            echo "Synced mobile-latest.json to R2 clypra-assets/mobile-updates/latest.json"
+          fi
+
       - name: Check Google Play API credentials
         id: play_check
         env:
-          ANDROID_TRACK: ${{ inputs.android_track || 'internal' }}
+          ANDROID_TRACK: ${{ inputs.android_track || vars.GOOGLE_PLAY_DEFAULT_TRACK || 'internal' }}
           PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           if [ "$ANDROID_TRACK" = "none" ]; then
@@ -279,8 +297,8 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.clypra.mobile
           releaseFiles: clypra-android-${{ steps.meta.outputs.version }}.aab
-          track: ${{ inputs.android_track || 'internal' }}
-          status: ${{ inputs.play_status || 'draft' }}
+          track: ${{ inputs.android_track || vars.GOOGLE_PLAY_DEFAULT_TRACK || 'internal' }}
+          status: ${{ inputs.play_status || vars.GOOGLE_PLAY_DEFAULT_STATUS || 'draft' }}
 
   ios-release:
     name: Build iOS IPA & Upload to TestFlight
@@ -448,6 +466,23 @@ jobs:
             --file "$IPA" \
             --apiKey "$API_KEY_ID" \
             --apiIssuer "$ISSUER_ID"
+
+      - name: Create App Store version & submit for review (optional)
+        if: steps.asc_check.outputs.enabled == 'true' && (inputs.ios_destination == 'appstore' || vars.IOS_AUTO_SUBMIT == 'true')
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          node mobile/scripts/asc-submit.mjs \
+            --bundle-id com.clypra.mobile \
+            --version "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --notes "${NOTES:-Bug fixes and performance improvements.}" \
+            --submit
 
       - name: Remove temporary App Store Connect API key
         if: always()
