@@ -92,6 +92,10 @@ import {
   isBehindSubjectEffectivelyActive,
   resolveSubjectMatteSource,
 } from "@/core/render/subjectMatteLayering";
+import {
+  fromTextClipWords,
+  toEngineCaptionWords,
+} from "@/core/text/wordTimingTicks";
 
 /**
  * Module-level reusable scratch buffers for zero-allocation interval-tree queries.
@@ -610,16 +614,8 @@ export function evaluateTimelineScene(
       let captionTimeMs: number | undefined;
 
       if (textClip.textRole === "caption" || textClip.words?.length || textClip.presetId) {
-        const rawWords: CaptionWord[] = (textClip.words ?? []).map((w, idx) => {
-          const wStart = (w as any).start ?? (w as any).startMs ?? 0;
-          const wEnd = (w as any).end ?? (w as any).endMs ?? 0;
-          return {
-            id: (w as any).id ?? `w_${idx}`,
-            text: (w as any).text ?? (w as any).word ?? "",
-            startMs: Math.round(typeof wStart === "number" && wStart < 1000 ? wStart * 1000 : wStart),
-            endMs: Math.round(typeof wEnd === "number" && wEnd < 1000 ? wEnd * 1000 : wEnd),
-          };
-        });
+        const canonicalWords = fromTextClipWords(textClip.words ?? []);
+        const rawWords: CaptionWord[] = toEngineCaptionWords(canonicalWords);
 
         captionCue = {
           id: `cue_${clip.id}`,
