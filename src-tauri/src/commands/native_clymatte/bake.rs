@@ -3027,6 +3027,36 @@ pub async fn clymatte_write_frames(
     Ok(status)
 }
 
+fn validate_bake_request_bounds(request: &ClymatteBakeRequest) -> Result<(), String> {
+    if let Some(w) = request.width {
+        if !(16..=4096).contains(&w) {
+            return Err(format!("Invalid matte bake width {w}: expected 16..=4096"));
+        }
+    }
+    if let Some(h) = request.height {
+        if !(16..=4096).contains(&h) {
+            return Err(format!("Invalid matte bake height {h}: expected 16..=4096"));
+        }
+    }
+    if let Some(fps) = request.fps {
+        if !fps.is_finite() || !(1.0..=240.0).contains(&fps) {
+            return Err(format!("Invalid matte bake fps {fps}: expected finite 1.0..=240.0"));
+        }
+    }
+    let start_secs = request.start_secs.unwrap_or(0.0);
+    if !start_secs.is_finite() || start_secs < 0.0 {
+        return Err(format!("Invalid matte bake start_secs {start_secs}"));
+    }
+    if let Some(end_secs) = request.end_secs {
+        if !end_secs.is_finite() || end_secs <= start_secs || (end_secs - start_secs) > 14_400.0 {
+            return Err(format!(
+                "Invalid matte bake range ({start_secs}..{end_secs}): expected finite positive duration <= 14400s"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Spawns a background task that iterates through the clip, decodes frames,
 /// generates segmentation masks, and writes the `.clymatte` file while emitting progress events.
 #[tauri::command]
@@ -3034,6 +3064,7 @@ pub async fn clymatte_bake_clip(
     app: AppHandle,
     request: ClymatteBakeRequest,
 ) -> Result<String, String> {
+    validate_bake_request_bounds(&request)?;
     let clip_id = request.clip_id.clone();
     let job_id = request.job_id.clone();
     let cancel_token = CancellationToken::new();
@@ -4091,7 +4122,10 @@ pub async fn clymatte_bake_clip_and_wait(
     let job_id = clymatte_bake_clip(app.clone(), request.clone()).await?;
     let started = Instant::now();
     let timeout = std::time::Duration::from_secs(30 * 60);
-    while ACTIVE_BAKE_TASKS.contains_key(&clip_id) {
+    while ACTIVE_BAKE_TASKS
+        .get(&clip_id)
+        .is_some_and(|entry| entry.value().0 == job_id)
+    {
         if started.elapsed() >= timeout {
             return Err(format!("Timed out waiting for production bake '{job_id}'"));
         }
@@ -4140,6 +4174,7 @@ mod benchmark_tests {
         SUBJECT_MATTE_EMPTY_FRAME_FOREGROUND_RATIO_THRESHOLD,
         SUBJECT_MATTE_EMPTY_FRAME_NO_PERSON_THRESHOLD,
         create_or_resume_writer, persist_resume_checkpoint, resume_journal_path,
+        validate_bake_request_bounds,
     };
     use crate::commands::native_clymatte::types::ClymatteBakeRequest;
     use crate::clymatte::ClymatteReader;
@@ -4551,5 +4586,32 @@ mod benchmark_tests {
         let (false_foreground, false_background) = accuracy_false_area(&reference, &candidate);
         assert_eq!(false_foreground, 0.0);
         assert_eq!(false_background, 0.25);
+    }
+
+    #[test]
+    fn validate_bake_request_bounds_rejects_invalid_values() {
+        let (_, mut req, _, _) = resume_fixture();
+        req.width = Some(512);
+        req.height = Some(288);
+        assert!(validate_bake_request_bounds(&req).is_ok());
+
+        req.width = Some(0);
+        assert!(validate_bake_request_bounds(&req).is_err());
+
+        req.width = Some(512);
+        req.fps = Some(f64::INFINITY);
+        assert!(validate_bake_request_bounds(&req).is_err());
+
+        req.fps = Some(30.0);
+        req.start_secs = Some(-1.0);
+        assert!(validate_bake_request_bounds(&req).is_err());
+
+        req.start_secs = Some(2.0);
+        req.end_secs = Some(1.0);
+        assert!(validate_bake_request_bounds(&req).is_err());
+
+        req.start_secs = Some(0.0);
+        req.end_secs = Some(20_000.0);
+        assert!(validate_bake_request_bounds(&req).is_err());
     }
 }

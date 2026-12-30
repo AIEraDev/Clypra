@@ -144,10 +144,14 @@ impl TransferService {
         }
 
         if self.sessions.len() >= max_sessions {
+            // Only evict Pending sessions when at cap so active Accepted/InProgress
+            // transfers are never dropped mid-upload.
+            let needed = (self.sessions.len() + 1).saturating_sub(max_sessions);
             let excess: Vec<String> = self
                 .sessions
                 .iter()
-                .take(10)
+                .filter(|e| e.value().state == SessionState::Pending)
+                .take(needed.max(10))
                 .map(|e| e.key().clone())
                 .collect();
             for id in excess {

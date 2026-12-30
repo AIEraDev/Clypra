@@ -284,10 +284,10 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
     fileName: string;
   } | null>(null);
 
-  // Receive state
-  const [consentRequest, setConsentRequest] = useState<ConsentRequest | null>(
-    null,
-  );
+  // Receive state (queue concurrent inbound consent prompts so none are dropped)
+  const [consentQueue, setConsentQueue] = useState<ConsentRequest[]>([]);
+  const consentRequest = consentQueue[0] ?? null;
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [sessions, setSessions] = useState<TransferSession[]>([]);
   const [progress, setProgress] = useState<
     Record<string, { received: number; total: number }>
@@ -453,13 +453,21 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
     }
   }, [uiTheme, fontFamily, isOpen]);
 
+  const enqueueConsentRequest = useCallback((req: ConsentRequest) => {
+    setConsentQueue((prev) =>
+      prev.some((existing) => existing.sessionId === req.sessionId)
+        ? prev
+        : [...prev, req],
+    );
+    setActiveTab("receive");
+  }, []);
+
   // ── Consume globally captured incoming transfer consent ─────────────────────
   useEffect(() => {
     if (!isOpen || !pendingConsentRequest) return;
-    setConsentRequest(pendingConsentRequest);
-    setActiveTab("receive");
+    enqueueConsentRequest(pendingConsentRequest);
     onPendingConsentConsumed?.();
-  }, [isOpen, pendingConsentRequest, onPendingConsentConsumed]);
+  }, [isOpen, pendingConsentRequest, onPendingConsentConsumed, enqueueConsentRequest]);
 
   // ── Event listeners ─────────────────────────────────────────────────────────
 
@@ -480,13 +488,11 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
 
     const setup = async () => {
       await register("clypra://transfer-incoming", (payload: any) => {
-        setConsentRequest({
+        enqueueConsentRequest({
           sessionId: payload.sessionId,
           senderAlias: payload.senderAlias,
           files: payload.files || [],
         });
-        // Switch to receive tab so user sees consent immediately
-        setActiveTab("receive");
       });
 
       await register("clypra://transfer-progress", (payload: ProgressEvent) => {
@@ -516,6 +522,9 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       await register(
         "clypra://transfer-cancelled",
         (payload: { sessionId: string }) => {
+          setConsentQueue((prev) =>
+            prev.filter((req) => req.sessionId !== payload.sessionId),
+          );
           setSessions((prev) =>
             prev.map((s) =>
               s.sessionId === payload.sessionId
@@ -556,7 +565,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
       localUnlistens.forEach((u) => u());
       unlistenRefs.current = [];
     };
-  }, [isOpen]);
+  }, [isOpen, enqueueConsentRequest]);
 
   // ── Staged files actions ────────────────────────────────────────────────────
 
@@ -621,11 +630,14 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
   // ── Consent actions ─────────────────────────────────────────────────────────
 
   const handleAccept = useCallback(async (req: ConsentRequest) => {
+    setConsentError(null);
     try {
       await invokeTransfer("accept_transfer_session", {
         sessionId: req.sessionId,
       });
-      setConsentRequest(null);
+      setConsentQueue((prev) =>
+        prev.filter((item) => item.sessionId !== req.sessionId),
+      );
       setSessions((prev) => [
         ...prev,
         {
@@ -645,17 +657,22 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
         },
       ]);
     } catch (err: any) {
+      const msg = err?.message || String(err);
       console.error("[TransferPanel] Accept failed:", err);
+      setConsentError(`Could not accept transfer: ${msg}`);
     }
   }, []);
 
   const handleReject = useCallback(async (req: ConsentRequest) => {
+    setConsentError(null);
     try {
       await invokeTransfer("reject_transfer_session", {
         sessionId: req.sessionId,
       });
     } catch {}
-    setConsentRequest(null);
+    setConsentQueue((prev) =>
+      prev.filter((item) => item.sessionId !== req.sessionId),
+    );
   }, []);
 
   const handleImport = useCallback(
@@ -1118,6 +1135,9 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       </div>
                     </div>
                   </div>
+                  {consentError && (
+                    <p className="mb-2 text-xs text-red-400">{consentError}</p>
+                  )}
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleReject(consentRequest)}
@@ -1132,6 +1152,12 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       Accept Transfer
                     </button>
                   </div>
+                  {consentQueue.length > 1 && (
+                    <p className="mt-2 text-[11px] text-text-muted/70 text-center">
+                      +{consentQueue.length - 1} more pending request
+                      {consentQueue.length - 1 !== 1 ? "s" : ""}
+                    </p>
+                  )}
                 </div>
               )}
 
