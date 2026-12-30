@@ -15,10 +15,11 @@ import type { EffectFullDefinition } from "../types/types";
 import { getApiBaseUrl } from "@/lib/api";
 
 const DB_NAME = "clypra_text_effects";
-const DB_VERSION = 2;
-// Revision-aware store. The v1 store was keyed only by asset id, so it is
-// intentionally left untouched and no longer read after this upgrade.
-const STORE_NAME = "definitions-v2";
+const DB_VERSION = 3;
+// Revision-aware store keyed by `cacheKey` with a non-unique `id` index.
+// Prior v1/v2 stores are intentionally left untouched after upgrade because
+// v2 created `{ keyPath: "id" }` without an `"id"` index, breaking lookups.
+const STORE_NAME = "definitions-v3";
 // Published definitions can change while an effect id stays the same. Bump
 // this whenever the definition contract changes so older serialized defaults
 // cannot survive an editor upgrade and reintroduce stale visual properties.
@@ -49,7 +50,10 @@ class TextEffectPersistentCache {
     this.initPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-      request.onerror = () => reject(new Error("Failed to open IndexedDB"));
+      request.onerror = () => {
+        this.initPromise = null;
+        reject(new Error("Failed to open IndexedDB"));
+      };
 
       request.onsuccess = () => {
         this.db = request.result;
@@ -59,9 +63,10 @@ class TextEffectPersistentCache {
       request.onupgradeneeded = (event) => {
         const db = (event.target as IDBOpenDBRequest).result;
 
-        // Create object store if it doesn't exist
+        // Create object store keyed by cacheKey with a secondary index on id
         if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: "id" });
+          const store = db.createObjectStore(STORE_NAME, { keyPath: "cacheKey" });
+          store.createIndex("id", "id", { unique: false });
           store.createIndex("timestamp", "timestamp", { unique: false });
           store.createIndex("cacheVersion", "cacheVersion", { unique: false });
         }

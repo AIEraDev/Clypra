@@ -202,10 +202,23 @@ export class CacheCoordinator {
    */
   handleMemoryPressure(level: "moderate" | "critical"): void {
     if (level === "critical") {
-      this.clearAll();
-    } else {
-      // Moderate pressure: trim all caches to 50% of current size
+      // Never wipe persistent disk caches under RAM pressure; only clear volatile tiers/lifespans.
       for (const p of this.participants.values()) {
+        const tier = p.tier ?? "memory";
+        const lifespan = p.lifespan ?? "session";
+        if (tier === "disk" || lifespan === "persistent") continue;
+        try {
+          void p.clear();
+        } catch (err) {
+          console.warn(`[CacheCoordinator] handleMemoryPressure clear failed for participant "${p.name}":`, err);
+        }
+      }
+    } else {
+      // Moderate pressure: trim non-persistent caches to 50% of current size
+      for (const p of this.participants.values()) {
+        const tier = p.tier ?? "memory";
+        const lifespan = p.lifespan ?? "session";
+        if (tier === "disk" || lifespan === "persistent") continue;
         const half = Math.floor(p.getBytesUsed() / 2);
         p.trimTo(half);
       }
