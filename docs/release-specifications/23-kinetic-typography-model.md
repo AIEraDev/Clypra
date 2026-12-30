@@ -1,10 +1,11 @@
-# 23 — Kinetic Typography Choreography Model Specification (v4 Extension)
+# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 2)
 
-> **Status:** Draft Specification (Phase 1) — Not Yet Implemented in Runtime (except F1–F4 prerequisites)
-> **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1` @ `167bc00`, `clypra-kinetic-v1` @ `f0a1f33c`)
-> **Renderer Contract:** `TEXT_TEMPLATE_SCHEMA_VERSION = 4`, `TEXT_TEMPLATE_RENDERER_VERSION = "1.7.0"` (bumped from `"1.6.0"` in `clypra-packages` commit `167bc00`)
+> **Status:** Revision 2 (Phase 1.5) — Mobile Parity, Real Spatial Choke / Versioned Migrations, True Separable Blur Decision, 51-Template Audit Integrated
+> **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1` @ `cc08b2a`, `clypra-kinetic-v1`)
+> **Renderer Contract:** `TEXT_TEMPLATE_SCHEMA_VERSION = 4`, `TEXT_TEMPLATE_RENDERER_VERSION = "1.7.0"` (new 1.7.0 behaviors **strictly gated** by `isRendererVersionAtLeast(rev, "1.7.0")` in `cc08b2a`; legacy revisions `< 1.7.0` verified **270/270 bit-identical**).
 > **Reference Validation:** `reference-validated: PENDING` (no private reference frames found in `~/Documents/clypra-private-benchmarks/references/kinetic/`).
-> **Matte Policy:** `subjectMatteModels` stays **OFF**. Behind-subject uses baked `.clymatte` only; export without the required baked matte remains blocked with the existing message.
+> **Matte Policy:** `subjectMatteModels` stays **OFF**. Behind-subject uses baked `.clymatte` only on desktop; mobile uses capability-gated fallback/placeholder (see §14).
+> **Standing Mobile Parity Rule:** Everything built for desktop must either render identically within stated tolerance on iOS/Android OR be capability-gated (hidden or explicit unsupported placeholder) with lossless data round-trip. Silent degradation is forbidden.
 > **Related Docs:** `docs/release-8-cinematic-text-plan.md`, `docs/release-specifications/20-effects-conformance-template.md`, `docs/release-specifications/21-effects-conformance-manifest-v1.json`, `docs/release-specifications/22-catalog-v2-design.md`, `docs/engineering/CROSS_OS_VALIDATION_LEDGER.md`.
 
 ---
@@ -31,8 +32,12 @@ All new fields introduced by this spec are **strictly optional additive properti
 1. `TEXT_TEMPLATE_SCHEMA_VERSION` stays **`4`**. No required field is renamed, removed, or narrowed.
 2. When `document.choreography` is absent, the compiler and renderer execute the exact existing v4 node graph path unchanged.
 3. No published template ID, revision ID, or content hash changes.
-4. For the 5 local Release 8f templates (`crownOfThorns`, `editorialFocus`, `editorialVerdict`, `interviewPullQuote`, `stackedStory`), 4 gallery template inputs, and 3 local Wrangler R2 v4 templates audited in Phase 1 (F5), **0/12** use `choreography`, `spans`, `textEffectRef`, or blur animation; **`8/12`** specify unhonoured `fitPolicy: "shrink"` / `style.overflow: "shrink"` (`5/5` Release 8f via `fitPolicy`, `3/3` Wrangler R2 via `style.overflow` which `normalize.ts:393` maps to `fitPolicy`), which wiring `fitPolicy` (§7) will honor strictly as intended by those templates. (The remaining 48 of 51 published API templates are **unverified** offline; no API calls were made.)
-5. **Editor compatibility refusal:** When opening a template whose `revision.rendererVersion` is strictly greater than the editor's supported `TEXT_TEMPLATE_RENDERER_VERSION` (semver comparison, or whose `engineMinVersion` exceeds runtime), the editor **must not silently mis-render** — it marks the clip `unsupported-renderer-version`, logs a structured warning, and displays an unavailable-version placeholder bounding box preserving clip timing and user overrides intact for round-trip save.
+4. **Full 51/51 public published template audit (D1, 2026-12-30, snapshot outside git):**
+   - `rendererVersions`: `1.4.0` (46), `1.5.0` (5).
+   - `controlTypes`: `text` (134), `color` (83), `number` (6).
+   - `spans`: **`0/51`**, `textEffectRef`: **`0/51`**, `fitPolicy`: **`51/51`**, `style.overflow`: **`46/51`**, `blurAnim`: **`1/51`** (`quotes/quote-serif-center`), `splitAnimator`: **`5/51`**, `anyOutAnim`: **`25/51`**, `splitOutAnim`: **`5/51`** (`gaming/gaming-level-up`, `kinetic-type/kinetic-word-pop-statement`, `minimal/minimal-center-title`, `social/social-hashtag-cascade`, `title-card/title-card-kinetic-rise`), `randomStagger`: **`0/51`**, `springEasing`: **`0/51`**, `delayOrDurationPerUnit`: **`5/51`**.
+   - **Legacy-safe gating rule (B3):** All F3 behaviors (`cc08b2a`) AND Phase 2 `fitPolicy`, `spans`, and `direction` wiring MUST apply **only** when `revision.rendererVersion >= "1.7.0"` (or explicit template opt-in). Revisions `< 1.7.0` retain legacy output; golden-frame diff across all 51 public + 3 local R2 templates (**270 frames**) verified **`270/270` bit-identical**.
+5. **Editor compatibility refusal (desktop & mobile):** When opening a template whose `revision.rendererVersion` is strictly greater than the client's supported renderer (or whose `engineMinVersion` / `requiredCapabilities` exceed the client's capability report), the client **must not silently mis-render or fall back to plain text** — it marks the clip `unsupported-renderer-version`, displays an explicit placeholder bounding box, and preserves all clip data & user overrides intact for lossless round-trip save. **First mobile store release MUST ship this placeholder** (see §14.4).
 
 ---
 
@@ -309,9 +314,12 @@ Honor `node.fitPolicy ?? style.overflow ?? "wrap"` inside `textTemplateRenderer.
 - `"expand-panel"`: grow background panel to fit while clamping to safe area.
 - **Emergency break:** If a single word exceeds `maxWidth` even after shrinking to `minFontSize`, break at grapheme-cluster boundaries (`Intl.Segmenter`) so it never overflows off-screen.
 
-### Bidi Direction & Bundled Emoji
-- Set `ctx.direction` explicitly from `node.direction` (`"ltr"` | `"rtl"` | `"auto"` — resolved by first strong Unicode directional character).
-- Bundle `@fontsource/noto-emoji` (OFL-1.1, offline WOFF2 — verify licence entry in `THIRD_PARTY_LICENSES.md` when added) and load it inside `templateRasterizer.worker.ts` alongside project fonts via `FontFace` so emoji never fall back to missing-glyph tofu across workers or export. Zero remote font URLs.
+### Bidi Direction & Emoji Strategy (Measured in WKWebView, C6)
+- Set `ctx.direction` explicitly from `node.direction` (`"ltr"` | `"rtl"` | `"auto"` — resolved by first strong Unicode directional character), gated to `rendererVersion >= "1.7.0"` so legacy revisions keep legacy behavior.
+- **`@fontsource/noto-emoji` evaluation (measured 2026-12-30, macOS 26.6.2 WKWebView):**
+  - Package `v62` (`OFL-1.1`) is **MONOCHROME** vector outlines (`Noto Emoji`, **not** `Noto Color Emoji`). Rendering `😀🔥❤️` with `fillStyle = "#00FF00"` produced `nzPx = 3750, colorfulPx = 0, inheritedGreenPx = 3750, isMonochrome = true`.
+  - WOFF2 sizes: `noto-emoji-emoji-400-normal.woff2` = `472 KB` (`461.3 KiB`), 10 unicode-range subsets = `508.3 KiB`, all 11 weight-400 files = `969.4 KiB`, all 5 weights = `4.8 MiB`.
+  - **Decision:** Do **NOT** bundle `@fontsource/noto-emoji` (monochrome glyphs would regress emoji appearance vs Apple Color Emoji / Segoe UI Emoji). Keep OS color emoji fallback for Phase 2 (non-blocking) and note Safari/WKWebView lacks `COLRv1`; if cross-OS emoji parity fails later, evaluate an offline `sbix`/`CBDT`/PNG sprite or `Twemoji` SVG layer instead.
 
 ---
 
@@ -356,10 +364,19 @@ Perf classes: **P0** (GPU uniform/quad only, < 0.1 ms), **P1** (single-pass GPU 
 
 ## 9. Layering, Per-Beat Behind-Subject & Compositor Blur Evaluation
 
-### Current Code Reality (Measured in Repo)
-1. **Compositor layer blur (`src-tauri/src/shaders/multi_track_blend.wgsl:284-343, 465-466`)** ALREADY supports `layer.color_grade.blur_strength > 0 && layer.color_grade.blur_radius > 0` via `sample_blurred_color` (17-tap × 2 independent H+V 1D Gaussian passes averaged together). `nativeRasterBridge.ts:1470-1472, 1595-1597` already packs `buildBlurBackgroundColorGrade(layer.blur)`!
-   - **Resolution-contract gap found:** `sample_blurred_color` currently computes `let dim = vec2<f32>(textureDimensions(t_diffuse)); let s = (radius / 8.0) / max(dim, vec2<f32>(1.0));`. Because `radius` is in **texture pixels**, a 1080p vs 4K raster (`rasterScale` 1× vs 2×) or a tight cropped text quad blurs differently unless `blur_radius` is packed as a **fraction of output width** and converted against the quad's normalized coverage!
-   - **Quality caveat:** Averaging independent H+V 1D passes (rather than true 2-pass separable H→V) produces mild cross-shaped ghosting at large radii (`> 0.015 w`). Acceptable for kinetic text `blur-in` (`≤ 0.012 w`); upgrade to a true separable pass only if visual QA flags streaking.
+### Current Code Reality & Measured Blur Contact Sheet (C2)
+1. **Compositor layer blur (`src-tauri/src/shaders/multi_track_blend.wgsl:284-343, 465-466`)** implements `sample_blurred_color` as **17-tap × 2 independent H+V 1D Gaussian passes averaged together**.
+   - **Measured thin-glyph comparison (2026-12-30, contact sheet `~/Documents/clypra-private-benchmarks/phase15-artifacts/blur-contact-sheet.html`, SHA-256 `0f1b25c7c5dfdc020452cdd921b7d845d9938897c8d8a6e5824cbf31e9bf24d3`):**
+
+| Case | Padding (`ceil(1.25·r)`) | `maxAlphaDiff` (0–255) | `pxDiff > 20` | Peak Alpha (H+V Avg vs Separable) | Ratio |
+|---|---|---|---|---|---|
+| 1080p thin 48px, `r = 0.008w` (15.4 px) | 20 px | **`123`** | 2,498 | `219` vs `112` | **`1.96×`** |
+| 1080p thin 48px, `r = 0.020w` (38.4 px) | 48 px | **`111`** | 1,960 | `175` vs `76` | **`2.30×`** |
+| 4K thin 48px, `r = 0.008w` (30.7 px) | 39 px | **`131`** | 9,897 | `220` vs `109` | **`2.02×`** |
+| 4K thin 48px, `r = 0.020w` (76.8 px) | 96 px | **`113`** | 7,821 | `180` vs `77` | **`2.34×`** |
+
+   - **Decision:** H+V averaging produces **2.0–2.3× peak alpha distortion** and unblurred cross-streaks on thin glyphs. **Kinetic `blur-in / unblur` MUST use a true 2-pass separable Gaussian blur** (`H pass → intermediate texture → V pass`) with **raster padding ≥ max blur radius** (recommended `ceil(1.25 * maxBlurRadius)` on each side of the tight beat crop so zero blur tails clip against quad bounds).
+   - **Versioned migration for `blur_radius` semantics (C1):** Existing `ColorGradeUniforms.blur_radius` is **texture-pixel** space (`blurParamsVersion: 0`, shared with video blur-background layers). Add `blur_radius_unit: u32` (or `blur_params_version: u32`, default `0` = legacy source-pixel semantics; `1` = fraction of output width). Existing layers keep `0` unchanged; kinetic text sets `1`.
 2. **F5 macOS WKWebView `ctx.filter` proof (measured 2026-12-30):** On macOS `26.6.2 (25G83)` / `WebKit/605.1.15`, `typeof ctx.filter === "string"` and reading back `ctx.filter` after assigning `"blur(12px)"` returns `"blur(12px)"`, **yet pixel output is 100% identical** (`maxAbsAlphaDiff: 0`, `changedAlphaPx: 0`) across `HTMLCanvasElement`, main-thread `OffscreenCanvas`, and Worker `OffscreenCanvas`. Therefore, **v4 template blur animation MUST NOT rely on `ctx.filter`.**
 
 ### Architecture Comparison: Two-Pass Z-Split vs Retained Per-Beat-Group Assets
@@ -380,34 +397,26 @@ Perf classes: **P0** (GPU uniform/quad only, < 0.1 ms), **P1** (single-pass GPU 
 
 ---
 
-## 10. Matte Controls (`feather` / `choke`) & Avoid-Subject Bounding Box
+## 10. Matte Controls (Real Spatial `choke` + Versioned `feather`) & Avoid-Subject Bounding Box
 
-### Normalized `feather` and `choke` WGSL Spec
+### Real Spatial Choke & Versioned `feather` WGSL Spec (C1)
 Current code at `src-tauri/src/shaders/multi_track_blend.wgsl:589-590`:
 ```wgsl
 let feather = clamp(layer.body_effect.params.z * 0.05, 0.001, 0.49);
 let cutout_alpha = smoothstep(0.5 - feather, 0.5 + feather, center_mask) * layer.body_effect.params.y;
 ```
-**Defects:**
-1. `feather` is in raw mask alpha units, not output-width-normalised units.
-2. No `choke` control exists to tighten/expand the silhouette edge against hair/clothing haloing.
-
-**Proposed WGSL Change (output-width-normalised):**
-- Pack uniforms in the Rust compositor (scaled once from 1080p ref):
-  - `feather_px = max(0.0, matte.feather * output_width)`
-  - `choke_uv = matte.choke * (output_width / mask_width)` (positive = contract/erode subject; negative = expand/dilate subject)
-- In fragment shader for `body_type >= 3.5` (subject cutout):
-  - Sample mask gradient or 4-tap radial neighborhood at `choke_uv` (with `smoothstep` soft transition width derived from `feather_norm = clamp(matte.feather * 20.0, 0.001, 0.49)`):
-  ```wgsl
-  // Proposed: normalized choke shift + feather edge width
-  // Positive choke shifts threshold up (erodes mask edge inward); negative expands.
-  let choke_shift = clamp(layer.body_effect.choke_norm, -0.45, 0.45);
-  let feather = clamp(layer.body_effect.feather_norm, 0.001, 0.49);
-  let threshold = clamp(0.5 + choke_shift, feather, 1.0 - feather);
-  let cutout_alpha = smoothstep(threshold - feather, threshold + feather, center_mask)
-      * layer.body_effect.params.y;
-  ```
-  - **Exactness note:** When `choke_norm == 0.0` and `feather_norm == params.z * 0.05`, behavior is bit-identical to the existing `body_cutout` shader. For crisp wide choke (`|choke| > 0.003 w`), a follow-up signed-distance or morphological pass may be added if threshold-shift shows banding on hard binary mattes.
+**Fixes vs Revision 1:** Revision 1 defined `choke_uv` but never sampled it — using a threshold shift instead. Revision 2 specifies **real spatial morphological erosion/dilation** in output-width units AND versions `feather` so existing `body_cutout` clips remain untouched:
+- **Versioned migration (`matte_params_version: u32`):**
+  - `0` (default for all existing `body_cutout` layers): `params.z` keeps exact legacy alpha-space `feather = clamp(params.z * 0.05, 0.001, 0.49)`, zero choke.
+  - `1` (kinetic behind-subject v4 templates `>= 1.7.0`): `feather` and `choke` are **fractions of output width**.
+    - Packed once on CPU: `radius_uv = vec2<f32>(abs(choke) * output_width) / mask_dimensions` (clamped to `[0, 0.02 * output_width]`).
+    - **Algorithm (8-direction radial min/max spatial choke, single fragment pass):**
+      - If `choke > 0.0` (**erode/contract**): `m = min(center_mask, min_{k=0..7} sample_body_mask(uv + dir_k * radius_uv))` (+ mid ring at `0.5 * radius_uv` when `|choke| > 0.004w`, 16 taps total).
+      - If `choke < 0.0` (**dilate/expand**): `m = max(center_mask, max_{k=0..7} sample_body_mask(uv + dir_k * radius_uv))` (+ mid ring if wide).
+      - If `choke == 0.0`: `m = center_mask` (0 extra taps).
+    - **Cost:** 0 extra texture fetches when `choke == 0`; **8 taps** for typical `|choke| ≤ 0.004w` (~0.05–0.15 ms @ 1080p on M1); **16 taps** for wide `|choke| > 0.004w` (~0.15–0.3 ms).
+    - Soft edge transition: `feather_alpha = clamp(matte.feather * 20.0, 0.001, 0.49); cutout_alpha = smoothstep(0.5 - feather_alpha, 0.5 + feather_alpha, m) * layer.body_effect.params.y;`.
+  - **No unused uniforms:** Every packed field (`matte_params_version`, `choke_uv`, `feather_alpha`) is consumed directly in the shader.
 
 ### Avoid-Subject Bounding Box (No `.clymatte` Format Change)
 - **Zero changes** to `.clymatte` binary layout or checkpoint schema.
@@ -466,34 +475,67 @@ When server-side validation is later updated to accept kinetic v4 templates:
 
 ---
 
-## 14. Cross-Renderer Parity Risk & Rust Rasterization Decision Criterion
+## 14. Mobile Parity, Capability Gating & Rust Rasterization Criterion (C3–C5, C7)
 
-### Risk Surface
-Text is currently rasterized by each platform's OS WebView (`CanvasRenderingContext2D` / `OffscreenCanvas` in WebKit WKWebView on macOS, Chromium WebView2 on Windows, WebKitGTK on Linux), while mobile uses a separate engine:
-- **Font hinting & subpixel AA:** CoreText vs DirectWrite vs FreeType produce different glyph advances and stem weights.
-- **Line breaking & bidi shaping:** HarfBuzz/ICU versions differ across OS WebViews (`Intl.Segmenter` + UBA edge cases).
-- **Color emoji:** Apple Color Emoji vs Segoe UI Emoji vs Noto Color Emoji differ wildly in visual metrics unless bundled `@fontsource/noto-emoji` is explicitly loaded first in the Worker.
-- **`ctx.filter` support:** Proven **broken (silent no-op)** on macOS 26.6.2 WKWebView (F5); Chromium WebView2 supports `ctx.filter`.
-- **`OffscreenCanvas` & Worker font loading:** `FontFace` availability inside Workers varies across WebView versions.
+### 14.1 Standing Requirement
+Everything built for desktop must be **supported on mobile (iOS & Android)**, meaning either:
+1. Renders identically within stated tolerance, **OR**
+2. Is **capability-gated** (hidden from catalog or rendered as an explicit unsupported placeholder) with **100% lossless project data round-trip**. Silent degradation is forbidden.
 
-### Explicit Decision Criterion for Moving Text Rasterization into Rust
-Do **NOT** move text rasterization into Rust now. Re-evaluate only **after** real Windows WebView2 parity data exists. Trigger migration to a shared Rust shaping/raster path (e.g., `cosmic-text` / `harfbuzz` + `swash` / `vello` or MSDF atlas) **if ANY of the following holds** on our Phase 2 reliability matrix (16:9, 9:16, 1:1; 1/5/25/60 words; 1080p & 4K):
-1. Line-break count or beat bounding-box position diverges between macOS and Windows by **> 2% of output width**, OR
-2. Cross-OS pixel SSIM on identical fonts/text drops below **0.95**, OR
-3. `OffscreenCanvas` / Worker `FontFace` loading fails on supported Windows WebView2 / Linux WebKitGTK versions, OR
-4. Kinetic templates exceed **50% of frame budget** (e.g. > 16 ms @ 1080p30) after Option B retained caching is implemented.
+### 14.2 Per-Capability Support Matrix (Evidence-Labeled)
+
+| Capability Key (extends `capabilityRegistry.ts`) | Desktop macOS | Desktop Windows | Desktop Linux | iOS (`ios-prototype`) | Android (`android-prototype`) |
+|---|---|---|---|---|---|
+| `text.retainedLayers` | Planned (Code: `nativeRasterBridge` + `wgpu` supports N `rasterLayers`) | Planned (Unverified DX12) | Planned (Unverified Vulkan) | **Absent** (Code: `EngineBridge.swift` sends 0 `rasterLayers`; export uses `CIImage` + `AVAssetWriter` @ 5–12 fps) | **Absent** (Code: `SceneJsonBuilder.kt` sends 0 `rasterLayers`; export uses Android `Canvas` @ 5–12 fps) |
+| `text.gpuBlur` | Partial (Code: `multi_track_blend.wgsl` has H+V avg; separable upgrade planned) | Unverified (DX12) | Unverified (Vulkan) | **Absent** in text path (`CIImage` exists in export only, not wired to templates) | **Absent** in text path (Android `Canvas` / `WebView` unverified) |
+| `text.behindSubject.clymatte` | Partial (Code: baked `.clymatte` supported; per-beat z-split planned) | Unverified | Unverified | **Absent** (Code: uses live Apple `Vision` `VNGeneratePersonSegmentationRequest` only; no `.clymatte` loader) | **Absent** (Code: uses live MLKit SelfieSegmenter only; no `.clymatte` loader) |
+| `text.springBezier` | **Measured** (Engine `cc08b2a`, gated `>= 1.7.0`) | Unverified | Unverified | **Old** (Code: frozen `studio-text-engine.js` `1.6.0`, SHA-256 `f9188020…`) | **Old** (Code: same frozen `1.6.0` JS bundle) |
+| `text.graphemeTracking` | Planned (`Intl.Segmenter`) | Unverified | Unverified | **Absent** in frozen `1.6.0` bundle | **Absent** in frozen `1.6.0` bundle |
+| `text.spans` | Planned (`>= 1.7.0` gated) | Unverified | Unverified | **Absent** in frozen `1.6.0` bundle | **Absent** in frozen `1.6.0` bundle |
+| `text.ctxFilterBlur` | **Measured NO-OP** (macOS 26.6.2 `WKWebView`: `0` px diff) | Unknown (Chromium WebView2 likely works) | Unknown (WebKitGTK) | Unknown (likely same WebKit no-op; **do not rely on it**) | Unknown (Android System WebView) |
+| `text.workerOffscreenCanvas` | **Measured** (macOS WebKit `OffscreenCanvas` works) | Unverified | Unverified | **Absent** (Code: main-thread `WKWebView`, no Worker) | **Absent** (Code: main-thread `WebView`, no Worker) |
+| `text.colorEmojiBundled` | **Measured** (`@fontsource/noto-emoji` is **monochrome**; keep OS fallback) | Unverified | Unverified | OS Apple Color Emoji (not bundled) | OS Noto Color Emoji (not bundled) |
+| `text.wordTimingsCanonical` | **Measured** (`wordTimingTicks.ts` F2, `288f10e8`) | Unverified | Unverified | **Absent** (Code: no `words[]` field on `ProjectModels.swift`; splits text evenly) | **Absent** (Code: no `words[]` field on `ProjectModels.kt`; splits text evenly) |
+
+### 14.3 Capability Declaration & Client Report (Extends `capabilityRegistry.ts`)
+Do **NOT** create a second registry. Extend `src/core/capabilities/capabilityRegistry.ts` with:
+- Template declaration (additive optional fields on `TextTemplateDocument`):
+  - `requiredCapabilities?: KineticCapabilityKey[]` (clip/template MUST be hidden or placeholder-rendered if missing)
+  - `optionalCapabilities?: KineticCapabilityKey[]` (e.g. `["text.behindSubject.clymatte"]` — degrades cleanly **only** with an explicit UI indicator, preserving clip data)
+- Client report: `getClientKineticCapabilities(): Record<KineticCapabilityKey, boolean>` exposed identically by desktop, iOS, and Android clients (and optionally sent as a query header to catalog endpoints in a future API revision).
+- **`Intro Pop v1` mobile-safe core (C5):** `word-pop` (spring/bezier), `blur-in` (via GPU blur or separable pass), `line-mask reveal`, `key-word emphasis` (`spans`), and free placement. **`behind-subject` (`text.behindSubject.clymatte`) is declared in `optionalCapabilities`**, never blocking the core look on mobile.
+
+### 14.4 First Mobile Store Release Requirement (C7)
+The first iOS/Android store release **MUST** include the explicit `unsupported-renderer-version` placeholder before any `1.7.0` template is published:
+1. Check `revision.rendererVersion` + `document.requiredCapabilities` in `CatalogModels.swift` / `CatalogModels.kt` (currently **zero** checks exist — frozen `1.6.0` throws and silently falls back to `renderStyledTextBitmap()`).
+2. Store unrecognized `choreography`, `resolvedChoreography`, `requiredCapabilities`, and `overrides` verbatim in `Clip` JSON (`Codable` / `kotlinx.serialization` unknown-field preservation) so desktop-to-mobile-to-desktop round-trip never drops data.
+3. Render a labeled neutral placeholder card showing `"Update Clypra to preview this template"` with exact clip bounds and timing.
+
+### 14.5 Cross-Renderer Parity & Updated Rust Rasterization Criterion (C4)
+Re-evaluate moving text rasterization into a shared Rust crate (**plan only — do not implement**) if **ANY** of the following holds:
+1. Line-break count or beat bbox diverges between macOS, Windows, iOS, or Android by **> 2% of output width**, OR
+2. Cross-platform pixel SSIM on identical fonts/text drops below **0.95**, OR
+3. **Mobile cannot run the WebView raster path reliably in export** (note: today mobile export **already** avoids per-frame WebView execution by pre-baking 5–12 fps PNGs with a `50 ms` bucket!), OR
+4. Kinetic templates exceed **50% of frame budget** after Option B retained caching.
+
+#### Read-Only Rust Rasterization Feasibility Snapshot (from repo today)
+- **Existing crate:** `crates/clypra-native-core` (`196 KB` source) **already** depends on `fontdue = "0.9"` and `woff2-patched = "0.4"` — currently linked only by `src-tauri/Cargo.toml`, **NOT** by `mobile/crates/clypra-engine/Cargo.toml`.
+- **Upgrading to shaped Unicode/bidi/variable-font parity (`cosmic-text` / `harfbuzz` + `swash`):**
+  - Estimated extra compiled binary size: **inferred ~2.5–4.5 MB** stripped per architecture (harfbuzz/rustybuzz + unicode tables + swash); comparable to replacing the two `1.2 MB` bundled `text-effect-engine` WebView asset folders + eliminating WebView startup RAM (~40–80 MB on iOS/Android).
+  - Color emoji remains separate (requires `sbix`/`CBDT` bitmap decoding or platform bitmap fallback).
+  - Biggest cost: migrating the existing Canvas2D text-effect primitives (double sticker strokes, gradients, bevels, drips, neon multi-glow) to Rust/WGSL — **inferred 4–8 engineer-weeks** across desktop + mobile.
 
 ---
 
-## 15. Phase 0 Gap List Mapping (`G1`–`G8`)
+## 15. Phase 0 & 1.5 Gap List Mapping (`G1`–`G8`)
 
-| Gap ID | Phase 0 Finding | Resolution / Owner |
+| Gap ID | Finding | Resolution / Owner |
 |---|---|---|
-| **G1** | `rasterScale` not forwarded for text/templates/effects/captions in 1080p→4K export | **FIXED** in **F1** (`2a1f085f`, separable for `1.9.6`) — measured `-79.0%` soft pixels, `6.0×` sharp fraction, `20.6×` Laplacian variance. |
-| **G2** | `evaluator.ts` `wStart < 1000` ms/s heuristic misclassified sub-second words | **FIXED** in **F2** (`288f10e8`) — canonical 1 MHz ticks + explicit-unit adapters in `wordTimingTicks.ts`. |
-| **G3** | `solveSpring(1) !== 1`, hardcoded `"in"` out-phase direction, unwired `delayPerUnit`/`durationPerUnit`, inconsistent stagger seeds | **FIXED** in **F3** (`167bc00` engine + `be230e21` editor) — `rendererVersion` bumped to `"1.7.0"`. |
-| **G4** | Bundled font licenses not recorded in `THIRD_PARTY_LICENSES.md` | **FIXED** in **F4** (`1701e703`) — all 22 fonts (21 OFL-1.1 + Permanent Marker Apache-2.0) recorded with full license texts. |
-| **G5** | `ctx.filter` blur animation silent no-op on macOS WKWebView; unhonoured `spans`, `textEffectRef`, `fitPolicy` | **Verified** in **F5** (macOS 26.6.2 WKWebView readback: `0` px diff across all 3 canvas contexts; `8/12` local templates use unhonoured `fitPolicy`/`style.overflow: "shrink"` — `5/5` Release 8f + `3/3` local R2 blobs; `48/51` API templates unverified offline). **Fix scheduled** in §7 & §9 (GPU blur + retained per-beat assets + `spans`/`fitPolicy` wiring) for **Phase 2**. |
-| **G6** | No deterministic beat solver, two-layer Generator/Render split, or override delta map | **Specified** in §2–§5; **implement** for Phase 2 `"Intro Pop v1"` vertical slice. |
-| **G7** | No per-beat behind-subject z-split, no output-width-normalised `feather`/`choke`, no on-demand avoid-subject bbox | **Specified** in §9–§10; **implement** for Phase 2 `"Intro Pop v1"` vertical slice. |
-| **G8** | Missing `tier: "simple" | "advanced"` control metadata, bundled `noto-emoji` in Worker, grapheme-safe `Intl.Segmenter` tracking, and 1/5/10/25 × 1080p/4K perf data | **Fixtures added** (`f0a1f33c`), **specified** in §7 & §11; live perf measurement awaits `"Machine is quiet"` + Low Power Mode off; implementation in **Phase 2**. |
+| **G1** | `rasterScale` not forwarded for text/templates/effects/captions in 1080p→4K export | **FIXED** in **F1** (`2a1f085f`, separable for `1.9.6`). **D2 verified in-app Metal 4K readback:** `softPx -79.4%`, `sharpFrac 0.3052 → 0.7552 (2.47×)`, `lapVar 74.3 → 674.2 (9.07×)`; `@napi-rs/canvas` 2× cost: `5.13 MiB` (4×), `3.07 ms` med (4.15×). |
+| **G2** | `evaluator.ts` `wStart < 1000` ms/s heuristic | **FIXED** in **F2** (`288f10e8`, `wordTimingTicks.ts`). Bare `start` proven seconds in `wordTimedText.ts:134-143` & `transcriptMigration.ts:86-93`. Mobile lacks `words[]` schema (tracked in §14.2). |
+| **G3** | `solveSpring(1) !== 1`, hardcoded `"in"` out-phase direction, unwired `delayPerUnit`/`durationPerUnit`, stagger seeds | **FIXED & GATED** in **F3** (`cc08b2a` engine + `be230e21` editor). `>= 1.7.0` only; golden-frame diff across 51 public + 3 R2 templates = **`270/270` bit-identical** (`+1` positive control changed `2,993 px`). |
+| **G4** | Bundled font licenses missing | **FIXED** in **F4** (`1701e703`, 21 OFL-1.1 + Permanent Marker Apache-2.0). |
+| **G5** | `ctx.filter` blur no-op on macOS WKWebView; unhonoured `spans`, `fitPolicy`, `blur` | **Verified** (F5 + D1 51/51 audit: `51/51` `fitPolicy`, `1/51` `blurAnim`, `5/51` `splitOutAnim`, `0/51` `spans`/`textEffectRef`). **Fix:** true 2-pass separable GPU blur + `ceil(1.25·r)` pad (§9) + `>= 1.7.0`-gated `spans`/`fitPolicy`/`direction`. |
+| **G6** | No deterministic beat solver or override delta map | **Specified** in §2–§5; **gated pending desktop/mobile architecture decision** (see Phase 1.5 report). |
+| **G7** | No per-beat behind-subject z-split, no real spatial `choke`, no on-demand bbox | **Specified** in §9–§10 (real 8/16-tap spatial `choke` + `matte_params_version` + `blur_radius_unit`). |
+| **G8** | Missing `tier`, `requiredCapabilities`, mobile placeholder, and perf baseline | **Fixtures committed** (`f0a1f33c`), `@fontsource/noto-emoji` measured monochrome (rejected for color), mobile audit complete (§14). Live perf baseline awaits `"Machine is quiet"`. |
