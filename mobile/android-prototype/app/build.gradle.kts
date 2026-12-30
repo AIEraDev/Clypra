@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.clypra.mobile.prototype"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         val sharedVersionFile = rootProject.file("../VERSION")
@@ -17,7 +17,7 @@ android {
         }
         applicationId = "com.clypra.mobile"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
         versionName = sharedVersion
     }
