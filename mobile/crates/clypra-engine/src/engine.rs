@@ -1477,11 +1477,35 @@ fn color_grade_from_snapshot(
         out.hue_rotate = g.hue_rotate;
         out.vignette = g.vignette;
         out.grain_intensity = g.grain_intensity;
-        out.grain_size = if g.grain_intensity > 0.0 { 1.5 } else { 1.0 };
+        out.grain_size = if g.grain_size > 0.0 {
+            g.grain_size.clamp(0.1, 10.0)
+        } else if g.grain_intensity > 0.0 {
+            1.5
+        } else {
+            1.0
+        };
         out.blur_strength = g.blur_strength;
         out.lut_intensity = g.lut_intensity.clamp(0.0, 1.0);
         out.blur_radius = g.blur_radius;
         out.pixelate_size = g.pixelate_size.max(0.0);
+        out.rgb_split_x = g.rgb_split_x.max(0.0);
+        out.rgb_split_y = g.rgb_split_y.max(0.0);
+        if g.chromatic_amount > 0.0 {
+            out.chromatic_params = [
+                g.chromatic_amount.max(0.0),
+                g.chromatic_angle_degrees,
+                g.chromatic_edge_feather.clamp(0.0, 1.0),
+                1.0,
+            ];
+        }
+        if g.glitch_intensity > 0.0 && g.glitch_slice_count > 0.0 {
+            out.glitch_params = [
+                g.glitch_intensity.max(0.0),
+                g.glitch_time.max(0.0),
+                g.glitch_slice_count.max(1.0),
+                g.glitch_color_shift.clamp(0.0, 2.0),
+            ];
+        }
         if g.glow_strength > 0.0 {
             out.glow_color_strength = [1.0, 0.96, 0.88, g.glow_strength];
             out.glow_params = [8.0, 0.0, 0.0, 0.0];
@@ -1706,10 +1730,20 @@ mod transform_tests {
             hue_rotate: 0.0,
             vignette: 0.35,
             grain_intensity: 0.22,
+            grain_size: 1.2,
             blur_strength: 1.0,
             blur_radius: 10.0,
             glow_strength: 0.55,
             pixelate_size: 16.0,
+            rgb_split_x: 14.0,
+            rgb_split_y: 8.0,
+            chromatic_amount: 12.0,
+            chromatic_angle_degrees: 0.0,
+            chromatic_edge_feather: 0.75,
+            glitch_intensity: 28.0,
+            glitch_time: 1.25,
+            glitch_slice_count: 18.0,
+            glitch_color_shift: 0.4,
             lut_path: Some("builtin:teal-orange".to_string()),
             lut_intensity: 0.72,
         };
@@ -1719,10 +1753,20 @@ mod transform_tests {
         assert!((u.saturation - 0.8).abs() < 1e-6);
         assert!((u.vignette - 0.35).abs() < 1e-6);
         assert!((u.grain_intensity - 0.22).abs() < 1e-6);
+        assert!((u.grain_size - 1.2).abs() < 1e-6);
         assert!((u.lut_intensity - 0.72).abs() < 1e-6);
         assert!((u.blur_radius - 10.0).abs() < 1e-6);
         assert!((u.glow_color_strength[3] - 0.55).abs() < 1e-6);
         assert!((u.pixelate_size - 16.0).abs() < 1e-6);
+        assert!((u.rgb_split_x - 14.0).abs() < 1e-6);
+        assert!((u.rgb_split_y - 8.0).abs() < 1e-6);
+        assert!((u.chromatic_params[0] - 12.0).abs() < 1e-6);
+        assert!((u.chromatic_params[2] - 0.75).abs() < 1e-6);
+        assert!((u.chromatic_params[3] - 1.0).abs() < 1e-6);
+        assert!((u.glitch_params[0] - 28.0).abs() < 1e-6);
+        assert!((u.glitch_params[1] - 1.25).abs() < 1e-6);
+        assert!((u.glitch_params[2] - 18.0).abs() < 1e-6);
+        assert!((u.glitch_params[3] - 0.4).abs() < 1e-6);
 
         let tr = clypra_engine_api::TransitionSnapshot {
             outgoing_layer: "a".to_string(),

@@ -89,6 +89,8 @@ pub struct ColorGradeSnapshot {
     #[serde(default)]
     pub grain_intensity: f32,
     #[serde(default)]
+    pub grain_size: f32,
+    #[serde(default)]
     pub blur_strength: f32,
     #[serde(default)]
     pub blur_radius: f32,
@@ -96,6 +98,24 @@ pub struct ColorGradeSnapshot {
     pub glow_strength: f32,
     #[serde(default)]
     pub pixelate_size: f32,
+    #[serde(default)]
+    pub rgb_split_x: f32,
+    #[serde(default)]
+    pub rgb_split_y: f32,
+    #[serde(default)]
+    pub chromatic_amount: f32,
+    #[serde(default)]
+    pub chromatic_angle_degrees: f32,
+    #[serde(default)]
+    pub chromatic_edge_feather: f32,
+    #[serde(default)]
+    pub glitch_intensity: f32,
+    #[serde(default)]
+    pub glitch_time: f32,
+    #[serde(default)]
+    pub glitch_slice_count: f32,
+    #[serde(default)]
+    pub glitch_color_shift: f32,
     #[serde(default)]
     pub lut_path: Option<String>,
     #[serde(default = "default_one")]
