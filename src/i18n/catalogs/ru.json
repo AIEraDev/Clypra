@@ -1076,7 +1076,7 @@
   "properties.speed.reverseDisabledByFlag": "Обратное воспроизведение отключено в экспериментальных функциях",
   "launch.nav.start": "Start",
   "launch.nav.capture": "Capture",
-  "launch.presetsHeading": "Start with Preset",
+  "launch.presetsHeading": "Начать с пресета",
   "launch.presetsSubheading": "Choose aspect ratio or create custom",
   "launch.preset.widescreenName": "Widescreen",
   "launch.preset.widescreenDesc": "YouTube · 1080p",

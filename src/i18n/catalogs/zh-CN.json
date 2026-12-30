@@ -1072,7 +1072,7 @@
   "properties.speed.reverseDisabledByFlag": "实验性动态功能中已禁用倒放",
   "launch.nav.start": "Start",
   "launch.nav.capture": "Capture",
-  "launch.presetsHeading": "Start with Preset",
+  "launch.presetsHeading": "从预设开始",
   "launch.presetsSubheading": "Choose aspect ratio or create custom",
   "launch.preset.widescreenName": "Widescreen",
   "launch.preset.widescreenDesc": "YouTube · 1080p",

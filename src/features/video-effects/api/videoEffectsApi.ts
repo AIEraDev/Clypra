@@ -87,7 +87,7 @@ export class VideoEffectsApi {
    * Fetch all renderer-based video effects
    */
   static async getRendererEffects(): Promise<EffectPreset[]> {
-    const res = await fetch(`${BASE}/body-effects/video`, {
+    const res = await fetch(`${BASE}/video-effects/manifest`, {
       headers: getApiHeaders(),
     });
 
@@ -95,7 +95,12 @@ export class VideoEffectsApi {
       throw new Error(`Failed to load renderer effects: ${res.statusText}`);
     }
 
-    return normalizeCatalogArray<EffectPreset>(await res.json());
+    const payload = await res.json();
+    const list =
+      payload && typeof payload === "object" && "video-effects" in payload
+        ? (payload as Record<string, unknown>)["video-effects"]
+        : payload;
+    return normalizeCatalogArray<EffectPreset>(list);
   }
 
   /**
@@ -197,7 +202,7 @@ export class VideoEffectsApi {
    * Fetch all body effects
    */
   static async getBodyEffects(): Promise<EffectPreset[]> {
-    const res = await fetch(`${BASE}/body-effects/body`, {
+    const res = await fetch(`${BASE}/body-effects/manifest`, {
       headers: getApiHeaders(),
     });
 
@@ -205,7 +210,12 @@ export class VideoEffectsApi {
       throw new Error(`Failed to load body effects: ${res.statusText}`);
     }
 
-    return res.json();
+    const payload = await res.json();
+    const list =
+      payload && typeof payload === "object" && "body-effects" in payload
+        ? (payload as Record<string, unknown>)["body-effects"]
+        : payload;
+    return normalizeCatalogArray<EffectPreset>(list);
   }
 
   /**
