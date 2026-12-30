@@ -1072,7 +1072,7 @@
   "properties.speed.reverseDisabledByFlag": "逆再生は実験的機能で無効になっています",
   "launch.nav.start": "Start",
   "launch.nav.capture": "Capture",
-  "launch.presetsHeading": "Start with Preset",
+  "launch.presetsHeading": "プリセットから始める",
   "launch.presetsSubheading": "Choose aspect ratio or create custom",
   "launch.preset.widescreenName": "Widescreen",
   "launch.preset.widescreenDesc": "YouTube · 1080p",

@@ -1072,7 +1072,7 @@
   "properties.speed.reverseDisabledByFlag": "실험적 모션 기능에서 역방향 재생이 비활성화됨",
   "launch.nav.start": "Start",
   "launch.nav.capture": "Capture",
-  "launch.presetsHeading": "Start with Preset",
+  "launch.presetsHeading": "프리셋으로 시작",
   "launch.presetsSubheading": "Choose aspect ratio or create custom",
   "launch.preset.widescreenName": "Widescreen",
   "launch.preset.widescreenDesc": "YouTube · 1080p",

@@ -27,17 +27,44 @@ describe("VideoEffectsApi — Network & Cache Management Tests", () => {
       expect(manifest.effects.length).toBe(1);
     });
 
-    it("should fetch renderer effects list", async () => {
+    it("should fetch renderer effects list from /video-effects/manifest", async () => {
       const mockEffects = [{ id: "eff-1", name: "VHS Distortion" }];
 
-      globalThis.fetch = vi.fn().mockResolvedValue({
+      const fetchSpy = vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => mockEffects,
+        json: async () => ({ "video-effects": mockEffects }),
       } as Response);
+      globalThis.fetch = fetchSpy;
 
       const effects = await VideoEffectsApi.getRendererEffects();
+      expect(fetchSpy.mock.calls[0][0]).toContain("/video-effects/manifest");
       expect(effects.length).toBe(1);
       expect(effects[0].name).toBe("VHS Distortion");
+    });
+
+    it("should fetch body effects list from /body-effects/manifest and unwrap envelope", async () => {
+      const mockEffects = [{ id: "bfx-body-glow", name: "Body Glow" }];
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ "body-effects": mockEffects }),
+      } as Response);
+      globalThis.fetch = fetchSpy;
+
+      const effects = await VideoEffectsApi.getBodyEffects();
+      expect(fetchSpy.mock.calls[0][0]).toContain("/body-effects/manifest");
+      expect(effects.length).toBe(1);
+      expect(effects[0].id).toBe("bfx-body-glow");
+    });
+
+    it("should accept bare array responses from /body-effects/manifest", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [{ id: "bfx-body-glow", name: "Body Glow" }],
+      } as Response);
+
+      const effects = await VideoEffectsApi.getBodyEffects();
+      expect(effects.length).toBe(1);
+      expect(effects[0].id).toBe("bfx-body-glow");
     });
   });
 
