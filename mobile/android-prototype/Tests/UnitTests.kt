@@ -527,38 +527,53 @@ fun main() {
     )
     expect(!exportDiag.contains("Alice Smith") && !exportDiag.contains("content://media/42") && !exportDiag.contains("tok_98765") && !exportDiag.contains("192.168.1.25"), "ExportPreflight.scrubbedDiagnostics reuses full privacy scrubber")
 
-    // Step 1: Android rendererVersion compatibility gating + catalog filtering.
+    // Step 1 + M1b: Android rendererVersion compatibility gating (1.7.0 bundle) + catalog filtering.
     val compat = com.clypra.mobile.prototype.model.TemplateRendererCompatibility
-    expect(compat.isCompatible("1.4.0"), "1.4.0 compatible with bundled 1.6.0")
-    expect(compat.isCompatible("1.6.0"), "1.6.0 compatible with bundled 1.6.0")
-    expect(!compat.isCompatible("1.7.0"), "1.7.0 rejected by bundled 1.6.0")
-    expect(!compat.isCompatible("2.0.0"), "2.0.0 rejected by bundled 1.6.0")
+    expect(compat.isCompatible("1.4.0"), "1.4.0 compatible with bundled 1.7.0")
+    expect(compat.isCompatible("1.6.0"), "1.6.0 compatible with bundled 1.7.0")
+    expect(compat.isCompatible("1.7.0"), "1.7.0 compatible with bundled 1.7.0")
+    expect(!compat.isCompatible("1.8.0"), "1.8.0 rejected by bundled 1.7.0")
+    expect(!compat.isCompatible("2.0.0"), "2.0.0 rejected by bundled 1.7.0")
     expect(!compat.isCompatible("not-semver"), "malformed rendererVersion fails closed")
     expect(compat.resolveTemplateExportAction("""{"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.RenderTemplate, "missing revision stays renderable")
     expect(compat.resolveTemplateExportAction("""{"revision":{"rendererVersion":null},"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.RenderTemplate, "null rendererVersion stays renderable")
-    expect(compat.resolveTemplateExportAction("""{"revision":{"rendererVersion":1.7},"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder, "numeric rendererVersion fails closed to placeholder")
-    val futureTplJson = """{"revision":{"rendererVersion":"1.7.0"},"document":{"nodes":[]}}"""
+    expect(compat.resolveTemplateExportAction("""{"revision":{"rendererVersion":1.8},"document":{"nodes":[]}}""") is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder, "numeric rendererVersion fails closed to placeholder")
+    val futureTplJson = """{"revision":{"rendererVersion":"1.8.0"},"document":{"nodes":[]}}"""
     val futureAction = compat.resolveTemplateExportAction(futureTplJson)
     expect(
         futureAction is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder &&
-            futureAction.requiredVersion == "1.7.0",
-        "1.7.0 template resolves to explicit placeholder, never fallback bitmap"
+            futureAction.requiredVersion == "1.8.0",
+        "1.8.0 template resolves to explicit placeholder, never fallback bitmap"
     )
     val legacyTplJson = """{"revision":{"rendererVersion":"1.5.0"},"document":{"nodes":[]}}"""
     expect(
         compat.resolveTemplateExportAction(legacyTplJson) is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.RenderTemplate,
         "1.5.0 template stays renderable"
     )
-    val mixedVersions = listOf("ok-140" to "1.4.0", "future-170" to "1.7.0")
+    val mixedVersions = listOf("ok-140" to "1.4.0", "ok-170" to "1.7.0", "future-180" to "1.8.0")
     val filteredVersions = compat.filterCompatibleTemplates(mixedVersions) { it.second }
-    expect(filteredVersions.size == 1 && filteredVersions[0].first == "ok-140", "catalog filters out 1.7.0 template items")
+    expect(filteredVersions.size == 2 && filteredVersions.none { it.first == "future-180" }, "catalog filters out 1.8.0 template items")
     // Verify preview and export reuse the exact same placeholder decision across versions.
-    for (ver in listOf("1.4.0", "1.5.0", "1.6.0", "1.7.0", "2.0.0", "bad")) {
+    for (ver in listOf("1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "2.0.0", "bad")) {
         val doc = """{"revision":{"rendererVersion":"$ver"},"document":{"nodes":[]}}"""
         val previewDecision = compat.resolveTemplateExportAction(doc)
         val exportDecision = compat.resolveTemplateExportAction(doc)
         expect(previewDecision == exportDecision, "Android preview & export placeholder decision agree for $ver")
     }
+    // M1b kinetic template detection, gated notices, and batch request builder.
+    val kineticDocJson = """{"revision":{"rendererVersion":"1.7.0"},"document":{"matteNeed":"edge","maxBlurFractionOfWidth":0.02,"optionalCapabilities":["text.behindSubject.clymatte"],"choreography":{"id":"intro-pop"}}}"""
+    val ktRef = com.clypra.mobile.prototype.engine.KineticChoreographyRuntime
+    expect(ktRef.isKineticTemplate(kineticDocJson), "Android detects kinetic template")
+    expect(!ktRef.isKineticTemplate(legacyTplJson), "Android ignores legacy non-kinetic template")
+    val gatedNotices = ktRef.detectGatedNotices(kineticDocJson, """{"behindSubjectEnabled":true}""")
+    expect(gatedNotices.any { it.contains("Behind-subject") }, "Android emits behind-subject gated notice")
+    expect(gatedNotices.any { it.contains("1.2%") }, "Android emits blur-cap gated notice")
+    val reqJson = ktRef.buildBatchRequestJson(kineticDocJson, """{"behindSubjectEnabled":true,"speed":1.2}""", "Hello world", 3.0, 1920, 1080, 30.0)
+    expect(reqJson != null && reqJson.contains("\"behindSubjectEnabled\":false") && reqJson.contains("\"targetDurationTicks\":3000000"), "Android batch request forces behindSubjectEnabled=false and 1 MHz ticks")
+    val batchSampleJson = """{"rendererVersion":"1.7.0","fps":30,"frameCount":1,"plan":{"beats":[{"beatId":"b_0","rasterKey":"kb_1","text":"Hi","layerPlane":"front"},{"beatId":"b_1","rasterKey":"kb_1","text":"Hi","layerPlane":"front"}]},"frames":[[{"beatId":"b_0","rasterKey":"kb_1","phase":"in","phaseProgress":0,"transform":{"translateX":0.5,"translateY":0.315,"rotateDeg":0,"scaleX":0.72,"scaleY":0.72,"skewXDeg":0,"skewYDeg":0,"anchorX":0.5,"anchorY":0.5},"opacity":0.5,"blurFractionOfOutputWidth":0,"clipRect":null,"layerPlane":"front"}]]}"""
+    val decodedEnv = ktRef.decodeBatchJson(batchSampleJson)
+    expect(decodedEnv != null && ktRef.uniqueBeats(decodedEnv).size == 1, "Android deduplicates unique kinetic beats by rasterKey")
+    expect(decodedEnv != null && ktRef.statesAtTime(decodedEnv, 0.0).first().transform.scaleX == 0.72, "Android evaluates precomputed frame state with zero JS")
     val clipWithExtras = makeClip("c-future", "t-tx", ClipKind.TEXT).copy(
         extraFieldsJson = """{"words":[{"text":"Hello","startTicks":500000,"endTicks":900000}],"resolvedChoreography":{"beats":[{"beatId":"b_0","layerPlane":"behind"}]}}"""
     )

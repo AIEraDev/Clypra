@@ -1,8 +1,11 @@
 package com.clypra.mobile.prototype.engine
 
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * M1 Mobile Kinetic Typography runtime for Android (Option 1b, `minSdk = 24`).
@@ -15,6 +18,7 @@ object KineticChoreographyRuntime {
     const val BLUR_PADDING_MULTIPLIER: Double = 1.25
     const val MOBILE_MAX_BLUR_FRACTION_OF_WIDTH: Double = 0.012
     const val PIXEL_CENTER_CONVENTION: String = "geometric-half-extent"
+    const val TICKS_PER_SECOND: Double = 1_000_000.0
 
     /** Pre-blurred fallback levels (in px @ 1080p ref width) for API 24..30 (no RenderEffect). */
     val FALLBACK_BLUR_LEVELS_1080P: DoubleArray = doubleArrayOf(0.0, 8.0, 16.0, 24.0)
@@ -43,6 +47,89 @@ object KineticChoreographyRuntime {
             return false
         }
         return true
+    }
+
+    /** True when the template JSON declares a v4 kinetic choreography document (`document.choreography`). */
+    fun isKineticTemplate(rawJson: String?): Boolean {
+        if (rawJson.isNullOrBlank()) return false
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return false
+        val doc = root.optJSONObject("document") ?: return false
+        return doc.has("choreography") && !doc.isNull("choreography")
+    }
+
+    /** Explicit user-visible notices for features gated on mobile (no silent degradation). */
+    fun detectGatedNotices(rawJson: String?, controlsJson: String? = null): List<String> {
+        val notices = mutableListOf<String>()
+        if (rawJson.isNullOrBlank()) return notices
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return notices
+        val doc = root.optJSONObject("document") ?: return notices
+
+        var wantsBehindSubject = false
+        val matteNeed = doc.optString("matteNeed", "none").trim()
+        if (matteNeed.isNotEmpty() && matteNeed != "none" && matteNeed != "null") {
+            wantsBehindSubject = true
+        }
+        fun arrayContains(arr: JSONArray?, target: String): Boolean {
+            if (arr == null) return false
+            for (i in 0 until arr.length()) {
+                if (arr.optString(i) == target) return true
+            }
+            return false
+        }
+        if (arrayContains(doc.optJSONArray("optionalCapabilities"), "text.behindSubject.clymatte")) {
+            wantsBehindSubject = true
+        }
+        if (arrayContains(doc.optJSONArray("requiredCapabilities"), "text.behindSubject.clymatte")) {
+            wantsBehindSubject = true
+        }
+        if (!controlsJson.isNullOrBlank()) {
+            val ctrl = runCatching { JSONObject(controlsJson) }.getOrNull()
+            if (ctrl != null && (ctrl.optBoolean("behindSubjectEnabled", false) || ctrl.optBoolean("behindSubject", false))) {
+                wantsBehindSubject = true
+            }
+        }
+        if (wantsBehindSubject) {
+            notices.add("Behind-subject unavailable on mobile")
+        }
+        val docMaxBlur = doc.optDouble("maxBlurFractionOfWidth", Double.NaN)
+        val choreoMaxBlur = doc.optJSONObject("choreography")?.optDouble("maxBlurFractionOfWidth", Double.NaN) ?: Double.NaN
+        val maxBlur = if (!docMaxBlur.isNaN()) docMaxBlur else choreoMaxBlur
+        if (!maxBlur.isNaN() && maxBlur > MOBILE_MAX_BLUR_FRACTION_OF_WIDTH + 1e-9) {
+            notices.add("Blur capped at 1.2% width on mobile")
+        }
+        return notices
+    }
+
+    /** Builds a single batched `solveAndEvaluateBatch` JSON request string for one clip. */
+    fun buildBatchRequestJson(
+        templateRawJson: String,
+        controlsJson: String?,
+        text: String,
+        durationSec: Double,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        fps: Double = 30.0
+    ): String? {
+        val tplObj = runCatching { JSONObject(templateRawJson) }.getOrNull() ?: return null
+        val req = JSONObject()
+        req.put("template", tplObj)
+        req.put("text", text)
+        req.put("targetDurationTicks", (max(0.1, durationSec) * TICKS_PER_SECOND).roundToInt())
+        req.put("canvasWidth", max(16, canvasWidth))
+        req.put("canvasHeight", max(16, canvasHeight))
+        req.put("fps", max(1.0, fps))
+        req.put("behindSubjectEnabled", false)
+        if (!controlsJson.isNullOrBlank()) {
+            val ctrl = runCatching { JSONObject(controlsJson) }.getOrNull()
+            if (ctrl != null) {
+                for (key in listOf("fontFamily", "accentColor", "baseColor", "speed", "emphasisIntensity", "placementMode", "seed", "overrides")) {
+                    if (ctrl.has(key) && !ctrl.isNull(key)) {
+                        req.put(key, ctrl.opt(key))
+                    }
+                }
+            }
+        }
+        return req.toString()
     }
 
     fun clampedBlurFraction(rawBlurFraction: Double): Double =
@@ -110,6 +197,110 @@ object KineticChoreographyRuntime {
         val clipRect: ClipRect?,
         val layerPlane: String
     )
+
+    data class ResolvedBeat(
+        val beatId: String,
+        val rasterKey: String,
+        val text: String,
+        val layerPlane: String,
+        val rawJson: String
+    )
+
+    data class BatchPlanEnvelope(
+        val rendererVersion: String,
+        val fps: Double,
+        val frameCount: Int,
+        val beats: List<ResolvedBeat>,
+        val frames: List<List<BeatState>>
+    )
+
+    fun decodeBatchJson(json: String): BatchPlanEnvelope? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val rendererVersion = root.optString("rendererVersion", BUNDLE_RENDERER_VERSION)
+        val fps = root.optDouble("fps", 30.0)
+        val frameCount = root.optInt("frameCount", 0)
+        val beats = mutableListOf<ResolvedBeat>()
+        root.optJSONObject("plan")?.optJSONArray("beats")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val b = arr.optJSONObject(i) ?: continue
+                val beatId = b.optString("beatId", "")
+                val rasterKey = b.optString("rasterKey", "")
+                if (beatId.isEmpty() || rasterKey.isEmpty()) continue
+                beats.add(
+                    ResolvedBeat(
+                        beatId = beatId,
+                        rasterKey = rasterKey,
+                        text = b.optString("text", ""),
+                        layerPlane = b.optString("layerPlane", "front"),
+                        rawJson = b.toString()
+                    )
+                )
+            }
+        }
+        val frames = mutableListOf<List<BeatState>>()
+        root.optJSONArray("frames")?.let { fArr ->
+            for (fi in 0 until fArr.length()) {
+                val rowArr = fArr.optJSONArray(fi) ?: continue
+                val row = mutableListOf<BeatState>()
+                for (si in 0 until rowArr.length()) {
+                    val s = rowArr.optJSONObject(si) ?: continue
+                    val t = s.optJSONObject("transform") ?: continue
+                    val clipObj = s.optJSONObject("clipRect")
+                    val clip = if (clipObj != null) {
+                        ClipRect(
+                            clipObj.optDouble("x", 0.0),
+                            clipObj.optDouble("y", 0.0),
+                            clipObj.optDouble("w", 1.0),
+                            clipObj.optDouble("h", 1.0)
+                        )
+                    } else null
+                    row.add(
+                        BeatState(
+                            beatId = s.optString("beatId", ""),
+                            rasterKey = s.optString("rasterKey", ""),
+                            phase = s.optString("phase", "hold"),
+                            phaseProgress = s.optDouble("phaseProgress", 0.0),
+                            transform = Transform(
+                                translateX = t.optDouble("translateX", 0.5),
+                                translateY = t.optDouble("translateY", 0.5),
+                                rotateDeg = t.optDouble("rotateDeg", 0.0),
+                                scaleX = t.optDouble("scaleX", 1.0),
+                                scaleY = t.optDouble("scaleY", 1.0),
+                                skewXDeg = t.optDouble("skewXDeg", 0.0),
+                                skewYDeg = t.optDouble("skewYDeg", 0.0),
+                                anchorX = t.optDouble("anchorX", 0.5),
+                                anchorY = t.optDouble("anchorY", 0.5)
+                            ),
+                            opacity = s.optDouble("opacity", 1.0),
+                            blurFractionOfOutputWidth = s.optDouble("blurFractionOfOutputWidth", 0.0),
+                            clipRect = clip,
+                            layerPlane = s.optString("layerPlane", "front")
+                        )
+                    )
+                }
+                frames.add(row)
+            }
+        }
+        return BatchPlanEnvelope(rendererVersion, fps, frameCount, beats, frames)
+    }
+
+    /** Deduplicates beats by `rasterKey` so each unique beat bitmap is rasterised ONCE. */
+    fun uniqueBeats(envelope: BatchPlanEnvelope): List<ResolvedBeat> {
+        val seen = LinkedHashSet<String>()
+        return envelope.beats.filter { seen.add(it.rasterKey) }
+    }
+
+    fun states(envelope: BatchPlanEnvelope, frameIndex: Int): List<BeatState> {
+        if (envelope.frames.isEmpty()) return emptyList()
+        val idx = frameIndex.coerceIn(0, envelope.frames.lastIndex)
+        return envelope.frames[idx]
+    }
+
+    fun statesAtTime(envelope: BatchPlanEnvelope, localTimeSec: Double): List<BeatState> {
+        if (envelope.frames.isEmpty()) return emptyList()
+        val idx = floor(max(0.0, localTimeSec) * max(1.0, envelope.fps)).toInt()
+        return states(envelope, idx)
+    }
 
     fun shouldUseRenderEffect(sdkInt: Int): Boolean = sdkInt >= 31
 }

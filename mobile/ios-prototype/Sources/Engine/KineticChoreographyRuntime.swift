@@ -12,6 +12,7 @@ enum KineticChoreographyRuntime {
     static let blurPaddingMultiplier: Double = 1.25
     static let mobileMaxBlurFractionOfWidth: Double = 0.012
     static let pixelCenterConvention = "geometric-half-extent"
+    static let ticksPerSecond: Double = 1_000_000.0
 
     /// Mirrors desktop `getClientKineticCapabilities()` shape exactly.
     static func clientCapabilities() -> [String: Any] {
@@ -38,6 +39,96 @@ enum KineticChoreographyRuntime {
             return false
         }
         return true
+    }
+
+    /// True when the template JSON declares a v4 kinetic choreography document (`document.choreography`).
+    static func isKineticTemplate(rawJson: String?) -> Bool {
+        guard let rawJson, !rawJson.isEmpty,
+              let data = rawJson.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let doc = obj["document"] as? [String: Any] else {
+            return false
+        }
+        return doc["choreography"] != nil
+    }
+
+    /// Returns explicit human-readable notices for features gated on mobile (no silent degradation).
+    static func detectGatedNotices(rawJson: String?, controlsJson: String? = nil) -> [String] {
+        var notices: [String] = []
+        guard let rawJson, !rawJson.isEmpty,
+              let data = rawJson.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let doc = obj["document"] as? [String: Any] else {
+            return notices
+        }
+        var wantsBehindSubject = false
+        if let matteNeed = doc["matteNeed"] as? String, matteNeed != "none" {
+            wantsBehindSubject = true
+        }
+        if let opt = doc["optionalCapabilities"] as? [String], opt.contains("text.behindSubject.clymatte") {
+            wantsBehindSubject = true
+        }
+        if let req = doc["requiredCapabilities"] as? [String], req.contains("text.behindSubject.clymatte") {
+            wantsBehindSubject = true
+        }
+        if let controlsJson, !controlsJson.isEmpty,
+           let cData = controlsJson.data(using: .utf8),
+           let ctrl = try? JSONSerialization.jsonObject(with: cData) as? [String: Any],
+           (ctrl["behindSubjectEnabled"] as? Bool) == true || (ctrl["behindSubject"] as? Bool) == true {
+            wantsBehindSubject = true
+        }
+        if wantsBehindSubject {
+            notices.append("Behind-subject unavailable on mobile")
+        }
+        if let maxBlur = doc["maxBlurFractionOfWidth"] as? Double, maxBlur > mobileMaxBlurFractionOfWidth + 1e-9 {
+            notices.append("Blur capped at 1.2% width on mobile")
+        } else if let choreo = doc["choreography"] as? [String: Any],
+                  let maxBlur = choreo["maxBlurFractionOfWidth"] as? Double,
+                  maxBlur > mobileMaxBlurFractionOfWidth + 1e-9 {
+            notices.append("Blur capped at 1.2% width on mobile")
+        }
+        return notices
+    }
+
+    /// Builds a single batched `solveAndEvaluateBatch` JSON request string for one clip.
+    static func buildBatchRequestJson(
+        templateRawJson: String,
+        controlsJson: String?,
+        text: String,
+        durationSec: Double,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        fps: Double = 30.0
+    ) -> String? {
+        guard let tData = templateRawJson.data(using: .utf8),
+              let tplObj = try? JSONSerialization.jsonObject(with: tData) else {
+            return nil
+        }
+        var req: [String: Any] = [
+            "template": tplObj,
+            "text": text,
+            "targetDurationTicks": max(0, Int((max(0.1, durationSec) * ticksPerSecond).rounded())),
+            "canvasWidth": max(16, canvasWidth),
+            "canvasHeight": max(16, canvasHeight),
+            "fps": max(1.0, fps),
+            "behindSubjectEnabled": false,
+        ]
+        if let controlsJson, !controlsJson.isEmpty,
+           let cData = controlsJson.data(using: .utf8),
+           let ctrl = try? JSONSerialization.jsonObject(with: cData) as? [String: Any] {
+            for key in ["fontFamily", "accentColor", "baseColor", "speed", "emphasisIntensity", "placementMode", "seed"] {
+                if let val = ctrl[key] {
+                    req[key] = val
+                }
+            }
+            if let overrides = ctrl["overrides"] {
+                req["overrides"] = overrides
+            }
+        }
+        guard let outData = try? JSONSerialization.data(withJSONObject: req, options: [.sortedKeys]) else {
+            return nil
+        }
+        return String(data: outData, encoding: .utf8)
     }
 
     static func sigmaPx(blurFractionOfOutputWidth: Double, outputWidthPx: Double) -> Double {
@@ -81,16 +172,89 @@ enum KineticChoreographyRuntime {
         let layerPlane: String
     }
 
+    struct ResolvedBeat: Codable {
+        let beatId: String
+        let rasterKey: String
+        let text: String?
+        let layerPlane: String?
+        let rawJson: String
+
+        enum CodingKeys: String, CodingKey {
+            case beatId, rasterKey, text, layerPlane
+        }
+
+        init(beatId: String, rasterKey: String, text: String?, layerPlane: String?, rawJson: String) {
+            self.beatId = beatId
+            self.rasterKey = rasterKey
+            self.text = text
+            self.layerPlane = layerPlane
+            self.rawJson = rawJson
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            beatId = try c.decode(String.self, forKey: .beatId)
+            rasterKey = try c.decode(String.self, forKey: .rasterKey)
+            text = try c.decodeIfPresent(String.self, forKey: .text)
+            layerPlane = try c.decodeIfPresent(String.self, forKey: .layerPlane)
+            rawJson = "{}"
+        }
+    }
+
     struct BatchPlanEnvelope: Codable {
         let rendererVersion: String
         let fps: Double
         let frameCount: Int
         let frames: [[BeatState]]
+        var beats: [ResolvedBeat] = []
+
+        enum CodingKeys: String, CodingKey {
+            case rendererVersion, fps, frameCount, frames
+        }
     }
 
+    /// Decodes a `solveAndEvaluateBatch()` JSON payload including full per-beat JSON strings
+    /// needed to pass each unique beat back to `renderClypraKineticBeat()` once.
     static func decodeBatchJson(_ json: String) -> BatchPlanEnvelope? {
-        guard let data = json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(BatchPlanEnvelope.self, from: data)
+        guard let data = json.data(using: .utf8),
+              var env = try? JSONDecoder().decode(BatchPlanEnvelope.self, from: data) else {
+            return nil
+        }
+        if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let plan = root["plan"] as? [String: Any],
+           let rawBeats = plan["beats"] as? [[String: Any]] {
+            var decodedBeats: [ResolvedBeat] = []
+            decodedBeats.reserveCapacity(rawBeats.count)
+            for b in rawBeats {
+                guard let beatId = b["beatId"] as? String,
+                      let rasterKey = b["rasterKey"] as? String,
+                      let bData = try? JSONSerialization.data(withJSONObject: b),
+                      let bStr = String(data: bData, encoding: .utf8) else {
+                    continue
+                }
+                decodedBeats.append(ResolvedBeat(
+                    beatId: beatId,
+                    rasterKey: rasterKey,
+                    text: b["text"] as? String,
+                    layerPlane: b["layerPlane"] as? String,
+                    rawJson: bStr
+                ))
+            }
+            env.beats = decodedBeats
+        }
+        return env
+    }
+
+    /// Deduplicates beats by `rasterKey` so each unique beat bitmap is rasterised ONCE.
+    static func uniqueBeats(in envelope: BatchPlanEnvelope) -> [ResolvedBeat] {
+        var seen = Set<String>()
+        var out: [ResolvedBeat] = []
+        for b in envelope.beats {
+            if seen.insert(b.rasterKey).inserted {
+                out.append(b)
+            }
+        }
+        return out
     }
 
     /// Returns the exact precomputed beat states for a clip-local frame index (no JS call).
@@ -98,6 +262,13 @@ enum KineticChoreographyRuntime {
         guard !envelope.frames.isEmpty else { return [] }
         let idx = max(0, min(envelope.frames.count - 1, frameIndex))
         return envelope.frames[idx]
+    }
+
+    /// Returns the precomputed beat states for a clip-local time in seconds (no JS call).
+    static func states(in envelope: BatchPlanEnvelope, localTimeSec: Double) -> [BeatState] {
+        guard !envelope.frames.isEmpty else { return [] }
+        let idx = Int((max(0.0, localTimeSec) * max(1.0, envelope.fps)).rounded(.down))
+        return states(in: envelope, frameIndex: idx)
     }
 
     #if canImport(CoreImage)

@@ -39,6 +39,22 @@ object StudioTextEffectRenderer {
     @Volatile private var isOffline = false
     @Volatile private var appContext: Context? = null
 
+    // Separate dedicated WebView hosting frozen `studio-text-engine-1.7.0.js` (`kinetic-host.html`).
+    // Legacy `< 1.7.0` templates continue running exclusively in `engine-host.html` (1.6.0).
+    @Volatile private var kineticWebView: WebView? = null
+    @Volatile private var isKineticReady = false
+    private val kineticQueue = mutableListOf<Pair<Int, String>>()
+    private val kineticBatchCache = ConcurrentHashMap<String, KineticChoreographyRuntime.BatchPlanEnvelope>()
+    private val kineticBatchInFlight = ConcurrentHashMap<String, MutableList<(KineticChoreographyRuntime.BatchPlanEnvelope?) -> Unit>>()
+    private val kineticBatchPending = ConcurrentHashMap<Int, String>()
+    private val kineticBeatCache = LruCache<String, Bitmap>(64)
+    private val kineticBeatInFlight = ConcurrentHashMap<String, MutableList<(Bitmap?) -> Unit>>()
+    private val kineticBeatPending = ConcurrentHashMap<Int, String>()
+    @Volatile var kineticBatchSolveCount: Int = 0
+        private set
+    @Volatile var kineticBeatRasterCount: Int = 0
+        private set
+
     fun setOffline(offline: Boolean) {
         isOffline = offline
         mainHandler.post {
@@ -178,6 +194,192 @@ object StudioTextEffectRenderer {
         ramCache.evictAll()
         tplRamCache.evictAll()
         capRamCache.evictAll()
+        kineticBatchCache.clear()
+        kineticBeatCache.evictAll()
+    }
+
+    private fun kineticRequestKey(requestJson: String): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest("kin-batch-170||$requestJson".toByteArray(Charsets.UTF_8))
+            .take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun kineticBeatCacheKey(rasterKey: String, outputWidthPx: Int, outputHeightPx: Int): String =
+        "kbeat-170||$rasterKey||${outputWidthPx}x${outputHeightPx}"
+
+    fun getCachedKineticBatch(requestJson: String): KineticChoreographyRuntime.BatchPlanEnvelope? =
+        kineticBatchCache[kineticRequestKey(requestJson)]
+
+    fun getCachedKineticBeat(rasterKey: String, outputWidthPx: Int, outputHeightPx: Int): Bitmap? =
+        kineticBeatCache.get(kineticBeatCacheKey(rasterKey, outputWidthPx, outputHeightPx))
+
+    fun solveKineticBatch(
+        context: Context,
+        requestJson: String,
+        onComplete: (KineticChoreographyRuntime.BatchPlanEnvelope?) -> Unit
+    ) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val key = kineticRequestKey(requestJson)
+        kineticBatchCache[key]?.let {
+            mainHandler.post { onComplete(it) }
+            return
+        }
+        val list = kineticBatchInFlight.getOrPut(key) { mutableListOf() }
+        synchronized(list) {
+            list.add(onComplete)
+            if (list.size > 1) return
+        }
+        kineticBatchSolveCount += 1
+        val reqId = reqSeq.getAndIncrement()
+        kineticBatchPending[reqId] = key
+        mainHandler.post {
+            ensureKineticWebView(ctx)
+            val script = "window.solveClypraKineticBatch && window.solveClypraKineticBatch($reqId, ${JSONObject.quote(requestJson)});"
+            if (isKineticReady) {
+                kineticWebView?.evaluateJavascript(script, null)
+            } else {
+                synchronized(kineticQueue) { kineticQueue.add(reqId to script) }
+            }
+        }
+    }
+
+    fun renderKineticBeat(
+        context: Context,
+        beatJson: String,
+        rasterKey: String,
+        outputWidthPx: Int,
+        outputHeightPx: Int,
+        onComplete: (Bitmap?) -> Unit
+    ) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val key = kineticBeatCacheKey(rasterKey, outputWidthPx, outputHeightPx)
+        kineticBeatCache.get(key)?.let {
+            mainHandler.post { onComplete(it) }
+            return
+        }
+        val list = kineticBeatInFlight.getOrPut(key) { mutableListOf() }
+        synchronized(list) {
+            list.add(onComplete)
+            if (list.size > 1) return
+        }
+        kineticBeatRasterCount += 1
+        val reqId = reqSeq.getAndIncrement()
+        kineticBeatPending[reqId] = key
+        mainHandler.post {
+            ensureKineticWebView(ctx)
+            val script = "window.renderClypraKineticBeat && window.renderClypraKineticBeat($reqId, ${JSONObject.quote(beatJson)}, $outputWidthPx, $outputHeightPx);"
+            if (isKineticReady) {
+                kineticWebView?.evaluateJavascript(script, null)
+            } else {
+                synchronized(kineticQueue) { kineticQueue.add(reqId to script) }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureKineticWebView(ctx: Context) {
+        if (kineticWebView != null) return
+        val wv = WebView(ctx).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.blockNetworkLoads = isOffline
+            addJavascriptInterface(KineticJsBridge(), "ClypraKineticHost")
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    mainHandler.post {
+                        isKineticReady = false
+                        val stale = kineticWebView
+                        kineticWebView = null
+                        runCatching { stale?.destroy() }
+                        synchronized(kineticQueue) { kineticQueue.clear() }
+                        kineticBatchPending.clear()
+                        kineticBeatPending.clear()
+                        kineticBatchInFlight.keys.toList().forEach { k ->
+                            kineticBatchInFlight.remove(k)?.let { cbs ->
+                                synchronized(cbs) { cbs.forEach { it(null) } }
+                            }
+                        }
+                        kineticBeatInFlight.keys.toList().forEach { k ->
+                            kineticBeatInFlight.remove(k)?.let { cbs ->
+                                synchronized(cbs) { cbs.forEach { it(null) } }
+                            }
+                        }
+                    }
+                    return true
+                }
+            }
+            layout(0, 0, 1280, 720)
+            loadUrl("file:///android_asset/text-effect-engine/kinetic-host.html")
+        }
+        kineticWebView = wv
+    }
+
+    private class KineticJsBridge {
+        @JavascriptInterface
+        fun onReady() {
+            mainHandler.post {
+                isKineticReady = true
+                val toFlush = synchronized(kineticQueue) {
+                    kineticQueue.toList().also { kineticQueue.clear() }
+                }
+                toFlush.forEach { (_, script) ->
+                    kineticWebView?.evaluateJavascript(script, null)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onBatchSolved(reqId: Int, payloadJson: String, error: String) {
+            val key = kineticBatchPending.remove(reqId) ?: return
+            val parsed = if (error.isEmpty() && payloadJson.isNotEmpty()) {
+                KineticChoreographyRuntime.decodeBatchJson(payloadJson)?.also {
+                    kineticBatchCache[key] = it
+                }
+            } else {
+                android.util.Log.w("StudioTextFx", "Kinetic batch error req=$reqId: $error")
+                null
+            }
+            val cbs = kineticBatchInFlight.remove(key) ?: return
+            val copy = synchronized(cbs) { cbs.toList() }
+            mainHandler.post { copy.forEach { it(parsed) } }
+        }
+
+        @JavascriptInterface
+        fun onBeatRendered(
+            reqId: Int,
+            dataUrl: String,
+            width: Int,
+            height: Int,
+            padPx: Int,
+            boxW: Int,
+            boxH: Int,
+            rasterKey: String,
+            error: String
+        ) {
+            val key = kineticBeatPending.remove(reqId) ?: return
+            val bmp = if (error.isEmpty() && dataUrl.startsWith("data:image/png;base64,")) {
+                runCatching {
+                    val bytes = Base64.decode(dataUrl.substringAfter("base64,"), Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
+                        kineticBeatCache.put(key, it)
+                    }
+                }.getOrNull()
+            } else {
+                android.util.Log.w("StudioTextFx", "Kinetic beat error req=$reqId: $error")
+                null
+            }
+            val cbs = kineticBeatInFlight.remove(key) ?: return
+            val copy = synchronized(cbs) { cbs.toList() }
+            mainHandler.post { copy.forEach { it(bmp) } }
+        }
     }
 
     fun getCachedTemplateFrame(

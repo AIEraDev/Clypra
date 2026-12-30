@@ -31,7 +31,11 @@ object ExportOverlayComposer {
         val clip: Clip,
         val bitmap: Bitmap,
         val targetW: Float,
-        val targetH: Float
+        val targetH: Float,
+        val kineticPlan: KineticChoreographyRuntime.BatchPlanEnvelope? = null,
+        val kineticBeatBitmaps: Map<String, Bitmap>? = null,
+        val kineticBlurLevels: Map<String, List<Bitmap>>? = null,
+        val kineticGatedNotices: List<String> = emptyList()
     )
 
     fun recycleAll(layers: List<PreparedLayer>) {
@@ -39,6 +43,11 @@ object ExportOverlayComposer {
         for (layer in layers) {
             if (seen.add(layer.bitmap) && !layer.bitmap.isRecycled) {
                 layer.bitmap.recycle()
+            }
+            layer.kineticBlurLevels?.values?.forEach { list ->
+                list.forEach { bmp ->
+                    if (seen.add(bmp) && !bmp.isRecycled) bmp.recycle()
+                }
             }
         }
     }
@@ -141,6 +150,64 @@ object ExportOverlayComposer {
                             result.add(PreparedLayer(start, end, clip, ph, ph.width.toFloat(), ph.height.toFloat()))
                             continue
                         }
+                        // M1b: v4 kinetic choreography templates run on the frozen 1.7.0 engine bundle
+                        // using ONE batched solve per clip + retained per-beat bitmaps at export scale.
+                        if (KineticChoreographyRuntime.isKineticTemplate(tplRaw)) {
+                            val dur = clip.durationSec.coerceAtLeast(0.5)
+                            val ctrl = clip.textTemplateControlsJson.orEmpty().ifBlank { "{}" }
+                            val gatedNotices = KineticChoreographyRuntime.detectGatedNotices(tplRaw, ctrl)
+                            if (gatedNotices.isNotEmpty()) {
+                                android.util.Log.i("KineticExport", "Gated notices for clip ${clip.id}: ${gatedNotices.joinToString("; ")}")
+                            }
+                            val reqJson = KineticChoreographyRuntime.buildBatchRequestJson(
+                                templateRawJson = tplRaw,
+                                controlsJson = ctrl,
+                                text = clip.textContent,
+                                durationSec = dur,
+                                canvasWidth = outW,
+                                canvasHeight = outH,
+                                fps = 30.0
+                            )
+                            val envelope = if (reqJson != null) awaitKineticBatch(appCtx, reqJson) else null
+                            if (envelope != null) {
+                                val beatBitmaps = LinkedHashMap<String, Bitmap>()
+                                val blurLevelsMap = LinkedHashMap<String, List<Bitmap>>()
+                                for (beat in KineticChoreographyRuntime.uniqueBeats(envelope)) {
+                                    val bmp = awaitKineticBeat(appCtx, beat.rawJson, beat.rasterKey, outW, outH)
+                                    if (bmp != null) {
+                                        beatBitmaps[beat.rasterKey] = bmp
+                                        // Software export Canvas cannot apply RenderEffect directly; pre-blurred
+                                        // 4-level cross-fade guarantees real Gaussian-matched blur on API 24..36.
+                                        blurLevelsMap[beat.rasterKey] = buildFallbackBlurLevels(bmp, outW)
+                                    }
+                                }
+                                if (beatBitmaps.isNotEmpty()) {
+                                    val sentinel = beatBitmaps.values.first()
+                                    result.add(
+                                        PreparedLayer(
+                                            startSec = start,
+                                            endSec = end,
+                                            clip = clip,
+                                            bitmap = sentinel,
+                                            targetW = outW.toFloat(),
+                                            targetH = outH.toFloat(),
+                                            kineticPlan = envelope,
+                                            kineticBeatBitmaps = beatBitmaps,
+                                            kineticBlurLevels = blurLevelsMap,
+                                            kineticGatedNotices = gatedNotices
+                                        )
+                                    )
+                                    continue
+                                }
+                            }
+                            val ph = renderUnsupportedTemplatePlaceholder(
+                                "Kinetic template failed to render on v${TemplateRendererCompatibility.BUNDLED_RENDERER_VERSION}",
+                                outW,
+                                outH
+                            )
+                            result.add(PreparedLayer(start, end, clip, ph, ph.width.toFloat(), ph.height.toFloat()))
+                            continue
+                        }
                         val dur = clip.durationSec.coerceAtLeast(0.5)
                         val ctrl = clip.textTemplateControlsJson.orEmpty().ifBlank { "{}" }
                         val sampleFps = when {
@@ -196,6 +263,21 @@ object ExportOverlayComposer {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         for (layer in layers) {
             if (tSec < layer.startSec || tSec >= layer.endSec) continue
+            val kPlan = layer.kineticPlan
+            val kBitmaps = layer.kineticBeatBitmaps
+            if (kPlan != null && kBitmaps != null) {
+                drawKineticBeats(
+                    canvas = canvas,
+                    plan = kPlan,
+                    beatBitmaps = kBitmaps,
+                    blurLevelsMap = layer.kineticBlurLevels,
+                    localTimeSec = (tSec - layer.startSec).coerceAtLeast(0.0),
+                    outW = outW,
+                    outH = outH,
+                    paint = paint
+                )
+                continue
+            }
             val c = layer.clip
             val kf = com.clypra.mobile.prototype.ui.editor.TimelineRules.evaluateClipTransform(
                 c,
@@ -506,5 +588,145 @@ object ExportOverlayComposer {
         }
         latch.await(3500L, TimeUnit.MILLISECONDS)
         return out.get()
+    }
+
+    private fun awaitKineticBatch(context: Context, requestJson: String): KineticChoreographyRuntime.BatchPlanEnvelope? {
+        StudioTextEffectRenderer.getCachedKineticBatch(requestJson)?.let { return it }
+        val latch = CountDownLatch(1)
+        val out = AtomicReference<KineticChoreographyRuntime.BatchPlanEnvelope?>(null)
+        StudioTextEffectRenderer.solveKineticBatch(context, requestJson) { env ->
+            out.set(env)
+            latch.countDown()
+        }
+        latch.await(5000L, TimeUnit.MILLISECONDS)
+        return out.get()
+    }
+
+    private fun awaitKineticBeat(context: Context, beatJson: String, rasterKey: String, outW: Int, outH: Int): Bitmap? {
+        StudioTextEffectRenderer.getCachedKineticBeat(rasterKey, outW, outH)?.let { return it }
+        val latch = CountDownLatch(1)
+        val out = AtomicReference<Bitmap?>(null)
+        StudioTextEffectRenderer.renderKineticBeat(context, beatJson, rasterKey, outW, outH) { bmp ->
+            out.set(bmp)
+            latch.countDown()
+        }
+        latch.await(4000L, TimeUnit.MILLISECONDS)
+        return out.get()
+    }
+
+    /** Generates 4 pre-blurred bitmap levels `[0, 8, 16, 24]` (scaled to output width) for API 24..30 fallback. */
+    private fun buildFallbackBlurLevels(base: Bitmap, outW: Int): List<Bitmap> {
+        val scale = max(1.0, outW.toDouble()) / 1920.0
+        return KineticChoreographyRuntime.FALLBACK_BLUR_LEVELS_1080P.mapIndexed { idx, levelPx ->
+            if (idx == 0) base.copy(Bitmap.Config.ARGB_8888, false)
+            else boxBlurBitmap(base, max(1, (levelPx * scale * KineticChoreographyRuntime.BLUR_SIGMA_PER_RADIUS).roundToInt()))
+        }
+    }
+
+    /** Fast 3-pass separable box blur approximation of Gaussian on API 24..30 fallback bitmaps (run once per beat). */
+    private fun boxBlurBitmap(src: Bitmap, radius: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        val r = radius.coerceIn(1, 24)
+        val pixels = IntArray(w * h)
+        val tmp = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        repeat(2) {
+            for (y in 0 until h) {
+                var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
+                val row = y * w
+                for (dx in -r..r) {
+                    val c = pixels[row + dx.coerceIn(0, w - 1)]
+                    aSum += (c ushr 24) and 0xFF; rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF; bSum += c and 0xFF
+                }
+                val div = 2 * r + 1
+                for (x in 0 until w) {
+                    tmp[row + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+                    val outC = pixels[row + (x - r).coerceIn(0, w - 1)]
+                    val inC = pixels[row + (x + r + 1).coerceIn(0, w - 1)]
+                    aSum += ((inC ushr 24) and 0xFF) - ((outC ushr 24) and 0xFF)
+                    rSum += ((inC ushr 16) and 0xFF) - ((outC ushr 16) and 0xFF)
+                    gSum += ((inC ushr 8) and 0xFF) - ((outC ushr 8) and 0xFF)
+                    bSum += (inC and 0xFF) - (outC and 0xFF)
+                }
+            }
+            for (x in 0 until w) {
+                var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
+                for (dy in -r..r) {
+                    val c = tmp[dy.coerceIn(0, h - 1) * w + x]
+                    aSum += (c ushr 24) and 0xFF; rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF; bSum += c and 0xFF
+                }
+                val div = 2 * r + 1
+                for (y in 0 until h) {
+                    pixels[y * w + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+                    val outC = tmp[(y - r).coerceIn(0, h - 1) * w + x]
+                    val inC = tmp[(y + r + 1).coerceIn(0, h - 1) * w + x]
+                    aSum += ((inC ushr 24) and 0xFF) - ((outC ushr 24) and 0xFF)
+                    rSum += ((inC ushr 16) and 0xFF) - ((outC ushr 16) and 0xFF)
+                    gSum += ((inC ushr 8) and 0xFF) - ((outC ushr 8) and 0xFF)
+                    bSum += (inC and 0xFF) - (outC and 0xFF)
+                }
+            }
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun drawKineticBeats(
+        canvas: Canvas,
+        plan: KineticChoreographyRuntime.BatchPlanEnvelope,
+        beatBitmaps: Map<String, Bitmap>,
+        blurLevelsMap: Map<String, List<Bitmap>>?,
+        localTimeSec: Double,
+        outW: Int,
+        outH: Int,
+        paint: Paint
+    ) {
+        val states = KineticChoreographyRuntime.statesAtTime(plan, localTimeSec)
+        for (st in states) {
+            if (st.opacity <= 0.001) continue
+            val base = beatBitmaps[st.rasterKey] ?: continue
+            val bw = base.width.toFloat()
+            val bh = base.height.toFloat()
+            val cx = outW * st.transform.translateX.toFloat()
+            val cy = outH * st.transform.translateY.toFloat()
+            val alphaInt = (st.opacity.coerceIn(0.0, 1.0) * 255.0).roundToInt()
+
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(st.transform.rotateDeg.toFloat())
+            canvas.scale(st.transform.scaleX.toFloat(), st.transform.scaleY.toFloat())
+            st.clipRect?.let { clip ->
+                canvas.clipRect(
+                    -bw * 0.5f + bw * clip.x.toFloat(),
+                    -bh * 0.5f + bh * clip.y.toFloat(),
+                    -bw * 0.5f + bw * (clip.x + clip.w).toFloat(),
+                    -bh * 0.5f + bh * (clip.y + clip.h).toFloat()
+                )
+            }
+            val dst = RectF(-bw * 0.5f, -bh * 0.5f, bw * 0.5f, bh * 0.5f)
+            val sigma = KineticChoreographyRuntime.sigmaPx(st.blurFractionOfOutputWidth, outW.toDouble()).toFloat()
+            val levels = blurLevelsMap?.get(st.rasterKey)
+            if (sigma > 0.01f && levels != null && levels.size >= 2) {
+                val blend = KineticChoreographyRuntime.resolveFallbackBlurBlend(st.blurFractionOfOutputWidth, outW.toDouble())
+                val loBmp = levels[blend.lowerLevelIndex]
+                val hiBmp = levels[blend.upperLevelIndex]
+                if (blend.lowerLevelIndex == blend.upperLevelIndex || blend.upperWeight <= 0.001) {
+                    paint.alpha = alphaInt
+                    canvas.drawBitmap(loBmp, null, dst, paint)
+                } else {
+                    paint.alpha = (alphaInt * (1.0 - blend.upperWeight)).roundToInt().coerceIn(0, 255)
+                    canvas.drawBitmap(loBmp, null, dst, paint)
+                    paint.alpha = (alphaInt * blend.upperWeight).roundToInt().coerceIn(0, 255)
+                    canvas.drawBitmap(hiBmp, null, dst, paint)
+                }
+            } else {
+                paint.alpha = alphaInt
+                paint.maskFilter = null
+                canvas.drawBitmap(base, null, dst, paint)
+            }
+            canvas.restore()
+        }
     }
 }

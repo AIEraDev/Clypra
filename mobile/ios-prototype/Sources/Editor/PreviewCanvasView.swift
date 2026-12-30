@@ -624,22 +624,38 @@ struct PreviewCanvasView: View {
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             case .renderTemplate:
-                StudioTextTemplateFrameView(
-                    rawJson: tplRaw,
-                    controlsJson: ctrlJson,
-                    localTimeSec: localTime,
-                    durationSec: max(0.5, t.durationSec),
-                    isPlaying: isPlaying,
-                    maxWidth: cW * 0.94,
-                    maxHeight: max(72, canvasSize.height * 0.62),
-                    fallbackTitle: headline,
-                    fallbackSubtitle: subtitle,
-                    accent: accent
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
-                )
+                if KineticChoreographyRuntime.isKineticTemplate(rawJson: tplRaw) {
+                    KineticChoreographyPreviewView(
+                        rawJson: tplRaw,
+                        controlsJson: ctrlJson,
+                        text: t.textContent,
+                        localTimeSec: localTime,
+                        durationSec: max(0.5, t.durationSec),
+                        canvasSize: canvasSize,
+                        accent: accent
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
+                    )
+                } else {
+                    StudioTextTemplateFrameView(
+                        rawJson: tplRaw,
+                        controlsJson: ctrlJson,
+                        localTimeSec: localTime,
+                        durationSec: max(0.5, t.durationSec),
+                        isPlaying: isPlaying,
+                        maxWidth: cW * 0.94,
+                        maxHeight: max(72, canvasSize.height * 0.62),
+                        fallbackTitle: headline,
+                        fallbackSubtitle: subtitle,
+                        accent: accent
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
+                    )
+                }
             }
         } else {
             let content = VStack(alignment: hAlign, spacing: max(1, fontSz * 0.12)) {
@@ -967,6 +983,111 @@ struct StudioTextTemplateFrameView: View {
                     stepSec: 0.05,
                     count: 5
                 )
+            }
+        }
+    }
+}
+
+/// Renders a v4 kinetic choreography template in live editor preview using the
+/// exact same retained-beat `KineticChoreographyRuntime` path as export, plus an
+/// explicit badge for features capability-gated on mobile (e.g. behind-subject).
+private struct KineticChoreographyPreviewView: View {
+    let rawJson: String
+    let controlsJson: String
+    let text: String
+    let localTimeSec: Double
+    let durationSec: Double
+    let canvasSize: CGSize
+    let accent: Color
+
+    @State private var plan: KineticChoreographyRuntime.BatchPlanEnvelope? = nil
+    @State private var beatImages: [String: UIImage] = [:]
+    @State private var loadedIdentity: String = ""
+
+    private var gatedNotices: [String] {
+        KineticChoreographyRuntime.detectGatedNotices(rawJson: rawJson, controlsJson: controlsJson)
+    }
+
+    var body: some View {
+        let w = max(64, Int(canvasSize.width.rounded()))
+        let h = max(64, Int(canvasSize.height.rounded()))
+        let identity = "\(rawJson.hashValue)||\(controlsJson.hashValue)||\(text)||\(Int((durationSec * 10).rounded()))||\(w)x\(h)"
+
+        ZStack(alignment: .top) {
+            if let env = plan, !beatImages.isEmpty {
+                let beatStates = KineticChoreographyRuntime.states(in: env, localTimeSec: localTimeSec)
+                ZStack {
+                    ForEach(Array(beatStates.enumerated()), id: \.offset) { _, st in
+                        if st.opacity > 0.001, let img = beatImages[st.rasterKey] {
+                            let sigma = KineticChoreographyRuntime.sigmaPx(
+                                blurFractionOfOutputWidth: st.blurFractionOfOutputWidth,
+                                outputWidthPx: Double(canvasSize.width)
+                            )
+                            let posX = canvasSize.width * CGFloat(st.transform.translateX)
+                            let posY = canvasSize.height * CGFloat(st.transform.translateY)
+                            Image(uiImage: img)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: img.size.width, height: img.size.height)
+                                .blur(radius: CGFloat(sigma))
+                                .scaleEffect(x: CGFloat(st.transform.scaleX), y: CGFloat(st.transform.scaleY))
+                                .rotationEffect(.degrees(st.transform.rotateDeg))
+                                .opacity(max(0.0, min(1.0, st.opacity)))
+                                .position(x: posX, y: posY)
+                        }
+                    }
+                }
+                .frame(width: canvasSize.width, height: canvasSize.height)
+            } else {
+                Text(text.isEmpty ? "Kinetic Template" : text)
+                    .font(ClypraFont.sans(12, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.66))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+
+            if !gatedNotices.isEmpty {
+                Text(gatedNotices.joined(separator: " • "))
+                    .font(ClypraFont.sans(9, weight: .semibold))
+                    .foregroundColor(Color(hex: 0xFDE68A))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: 0x17171F).opacity(0.88))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0xF59E0B), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .padding(.top, 6)
+            }
+        }
+        .frame(width: canvasSize.width, height: canvasSize.height)
+        .task(id: identity) {
+            if loadedIdentity == identity && plan != nil { return }
+            guard let reqJson = KineticChoreographyRuntime.buildBatchRequestJson(
+                templateRawJson: rawJson,
+                controlsJson: controlsJson,
+                text: text,
+                durationSec: durationSec,
+                canvasWidth: w,
+                canvasHeight: h,
+                fps: 30.0
+            ) else { return }
+            StudioTextEffectRenderer.shared.solveKineticBatch(requestJson: reqJson) { env in
+                guard let env else { return }
+                self.loadedIdentity = identity
+                self.plan = env
+                for beat in KineticChoreographyRuntime.uniqueBeats(in: env) {
+                    StudioTextEffectRenderer.shared.renderKineticBeat(
+                        beatJson: beat.rawJson,
+                        rasterKey: beat.rasterKey,
+                        outputWidthPx: w,
+                        outputHeightPx: h
+                    ) { img in
+                        if let img {
+                            self.beatImages[beat.rasterKey] = img
+                        }
+                    }
+                }
             }
         }
     }

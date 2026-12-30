@@ -1,0 +1,122 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="fonts.css" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <script src="studio-text-engine-1.7.0.js"></script>
+  <script>
+    (function () {
+      var beatCanvas = null;
+      var beatCtx = null;
+
+      function postIos(payload) {
+        try {
+          if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.clypraKinetic) {
+            window.webkit.messageHandlers.clypraKinetic.postMessage(payload);
+          }
+        } catch (_e) {}
+      }
+
+      window.solveClypraKineticBatch = function (reqId, requestJson) {
+        try {
+          var bridge = globalThis.ClypraKineticBridge;
+          if (!bridge || typeof bridge.solveAndEvaluateBatch !== "function") {
+            throw new Error("ClypraKineticBridge.solveAndEvaluateBatch unavailable");
+          }
+          var out = bridge.solveAndEvaluateBatch(requestJson);
+          var payloadJson = JSON.stringify(out);
+          try {
+            if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onBatchSolved === "function") {
+              window.ClypraKineticHost.onBatchSolved(reqId, payloadJson, "");
+            }
+          } catch (_e) {}
+          postIos({ kind: "batch", id: reqId, payload: payloadJson, error: "" });
+        } catch (err) {
+          var msg = String((err && err.message) || err);
+          try {
+            if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onBatchSolved === "function") {
+              window.ClypraKineticHost.onBatchSolved(reqId, "", msg);
+            }
+          } catch (_e) {}
+          postIos({ kind: "batch", id: reqId, payload: "", error: msg });
+        }
+      };
+
+      window.renderClypraKineticBeat = function (reqId, beatJson, outputWidthPx, outputHeightPx) {
+        try {
+          var bridge = globalThis.ClypraKineticBridge;
+          if (!bridge || typeof bridge.renderKineticBeatToCanvas !== "function") {
+            throw new Error("ClypraKineticBridge.renderKineticBeatToCanvas unavailable");
+          }
+          var beat = typeof beatJson === "string" ? JSON.parse(beatJson) : beatJson;
+          var outW = Math.max(16, Number(outputWidthPx) || 1920);
+          var outH = Math.max(16, Number(outputHeightPx) || 1080);
+          var maxBlurPx = Math.min(bridge.maxBlurFractionOfWidth || 0.012, (beat.motion && beat.motion.blurInFraction) || 0) * outW;
+          var padPx = Math.ceil(maxBlurPx * (bridge.blurPaddingMultiplier || 1.25));
+          var boxW = Math.max(16, Math.round(((beat.placement && beat.placement.maxWidth) || 0.8) * outW));
+          var boxH = Math.max(16, Math.round(((beat.placement && beat.placement.maxHeight) || 0.25) * outH));
+          var totalW = boxW + padPx * 2;
+          var totalH = boxH + padPx * 2;
+
+          if (!beatCanvas) {
+            beatCanvas = document.createElement("canvas");
+            beatCtx = beatCanvas.getContext("2d", { alpha: true });
+          }
+          if (beatCanvas.width !== totalW || beatCanvas.height !== totalH) {
+            beatCanvas.width = totalW;
+            beatCanvas.height = totalH;
+          }
+          beatCtx.setTransform(1, 0, 0, 1, 0, 0);
+          beatCtx.clearRect(0, 0, totalW, totalH);
+
+          var meta = bridge.renderKineticBeatToCanvas(beatCtx, beat, outW, outH);
+          var dataUrl = beatCanvas.toDataURL("image/png");
+          try {
+            if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onBeatRendered === "function") {
+              window.ClypraKineticHost.onBeatRendered(reqId, dataUrl, meta.width, meta.height, meta.padPx, meta.boxW, meta.boxH, meta.rasterKey || "", "");
+            }
+          } catch (_e) {}
+          postIos({
+            kind: "beat",
+            id: reqId,
+            dataUrl: dataUrl,
+            width: meta.width,
+            height: meta.height,
+            padPx: meta.padPx,
+            boxW: meta.boxW,
+            boxH: meta.boxH,
+            rasterKey: meta.rasterKey || "",
+            error: ""
+          });
+        } catch (err) {
+          var msg = String((err && err.message) || err);
+          try {
+            if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onBeatRendered === "function") {
+              window.ClypraKineticHost.onBeatRendered(reqId, "", 0, 0, 0, 0, 0, "", msg);
+            }
+          } catch (_e) {}
+          postIos({ kind: "beat", id: reqId, dataUrl: "", width: 0, height: 0, padPx: 0, boxW: 0, boxH: 0, rasterKey: "", error: msg });
+        }
+      };
+
+      try {
+        if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onReady === "function") {
+          window.ClypraKineticHost.onReady();
+        }
+      } catch (_e) {}
+      postIos({ ready: true });
+    })();
+  </script>
+</body>
+</html>

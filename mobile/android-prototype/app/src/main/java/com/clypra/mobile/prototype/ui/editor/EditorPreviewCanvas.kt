@@ -77,6 +77,9 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.ClipKind
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import com.clypra.mobile.prototype.engine.KineticChoreographyRuntime
 import com.clypra.mobile.prototype.model.TemplateRendererCompatibility
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.SubtitleTools
@@ -927,6 +930,17 @@ private fun StyledTextVisual(
                     textAlign = TextAlign.Center
                 )
             }
+        } else if (KineticChoreographyRuntime.isKineticTemplate(tplRaw)) {
+            val localTime = (playheadSec - t.startTimeSec).coerceIn(0.0, t.durationSec.coerceAtLeast(0.5))
+            KineticChoreographyPreviewFrame(
+                rawJson = tplRaw,
+                controlsJson = t.textTemplateControlsJson.orEmpty().ifBlank { "{}" },
+                text = t.textContent,
+                localTimeSec = localTime,
+                durationSec = t.durationSec.coerceAtLeast(0.5),
+                canvasWidthDp = cW,
+                canvasHeightDp = canvasHeightDp
+            )
         } else {
             val localTime = (playheadSec - t.startTimeSec).coerceIn(0.0, t.durationSec.coerceAtLeast(0.5))
             StudioTextTemplateFrame(
@@ -1116,6 +1130,122 @@ private fun StyledTextVisual(
  * Renders an animated `@clypra-studio/engine` text template frame at clip-local [localTimeSec].
  * Holds the last rendered frame while the next frame renders for zero-flicker playback & scrubbing.
  */
+@Composable
+private fun KineticChoreographyPreviewFrame(
+    rawJson: String,
+    controlsJson: String,
+    text: String,
+    localTimeSec: Double,
+    durationSec: Double,
+    canvasWidthDp: Float,
+    canvasHeightDp: Float
+) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val outW = with(density) { canvasWidthDp.dp.roundToPx().coerceAtLeast(64) }
+    val outH = with(density) { canvasHeightDp.dp.roundToPx().coerceAtLeast(64) }
+    val identity = remember(rawJson, controlsJson, text, durationSec, outW, outH) {
+        "${rawJson.hashCode()}||${controlsJson.hashCode()}||$text||${(durationSec * 10).toInt()}||${outW}x$outH"
+    }
+    val gatedNotices = remember(rawJson, controlsJson) {
+        KineticChoreographyRuntime.detectGatedNotices(rawJson, controlsJson)
+    }
+    var plan by remember(identity) { mutableStateOf<KineticChoreographyRuntime.BatchPlanEnvelope?>(null) }
+    val beatBitmaps = remember(identity) { mutableStateMapOf<String, android.graphics.Bitmap>() }
+
+    LaunchedEffect(identity) {
+        val reqJson = KineticChoreographyRuntime.buildBatchRequestJson(
+            templateRawJson = rawJson,
+            controlsJson = controlsJson,
+            text = text,
+            durationSec = durationSec,
+            canvasWidth = outW,
+            canvasHeight = outH,
+            fps = 30.0
+        ) ?: return@LaunchedEffect
+        StudioTextEffectRenderer.solveKineticBatch(ctx, reqJson) { env ->
+            if (env != null) {
+                plan = env
+                for (beat in KineticChoreographyRuntime.uniqueBeats(env)) {
+                    StudioTextEffectRenderer.renderKineticBeat(ctx, beat.rawJson, beat.rasterKey, outW, outH) { bmp ->
+                        if (bmp != null) beatBitmaps[beat.rasterKey] = bmp
+                    }
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier.size(width = canvasWidthDp.dp, height = canvasHeightDp.dp)
+    ) {
+        val currentPlan = plan
+        if (currentPlan != null && beatBitmaps.isNotEmpty()) {
+            val beatStates = KineticChoreographyRuntime.statesAtTime(currentPlan, localTimeSec)
+            beatStates.forEach { st ->
+                val bmp = beatBitmaps[st.rasterKey]
+                if (bmp != null && st.opacity > 0.001) {
+                    val sigmaPx = KineticChoreographyRuntime.sigmaPx(st.blurFractionOfOutputWidth, outW.toDouble()).toFloat()
+                    val posXDp = canvasWidthDp * st.transform.translateX.toFloat()
+                    val posYDp = canvasHeightDp * st.transform.translateY.toFloat()
+                    val bwDp = with(density) { bmp.width.toDp() }
+                    val bhDp = with(density) { bmp.height.toDp() }
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = text,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(width = bwDp, height = bhDp)
+                            .offset(x = posXDp.dp - bwDp / 2f, y = posYDp.dp - bhDp / 2f)
+                            .graphicsLayer {
+                                alpha = st.opacity.toFloat().coerceIn(0f, 1f)
+                                scaleX = st.transform.scaleX.toFloat()
+                                scaleY = st.transform.scaleY.toFloat()
+                                rotationZ = st.transform.rotateDeg.toFloat()
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && sigmaPx > 0.01f) {
+                                    renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                        sigmaPx,
+                                        sigmaPx,
+                                        android.graphics.Shader.TileMode.CLAMP
+                                    ).asComposeRenderEffect()
+                                }
+                            }
+                    )
+                }
+            }
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color.Black.copy(alpha = 0.66f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(text.ifBlank { "Kinetic Template" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (gatedNotices.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xE017171F))
+                    .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    gatedNotices.joinToString(" • "),
+                    color = Color(0xFFFDE68A),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun StudioTextTemplateFrame(
     rawJson: String,

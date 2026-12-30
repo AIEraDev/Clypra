@@ -32,6 +32,20 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
     private var isReady: Bool = false
     private var isOffline: Bool = false
 
+    // Separate dedicated WKWebView hosting frozen `studio-text-engine-1.7.0.js` (`kinetic-host.html`).
+    // Legacy `< 1.7.0` templates continue running exclusively in `engine-host.html` (1.6.0).
+    private var kineticWebView: WKWebView? = nil
+    private var isKineticReady: Bool = false
+    private var kineticQueue: [(Int, String)] = []
+    private var kineticBatchCache: [String: KineticChoreographyRuntime.BatchPlanEnvelope] = [:]
+    private var kineticBatchCallbacks: [Int: (String, [(KineticChoreographyRuntime.BatchPlanEnvelope?) -> Void])] = [:]
+    private var kineticBatchInFlight: [String: [(KineticChoreographyRuntime.BatchPlanEnvelope?) -> Void]] = [:]
+    private let kineticBeatCache = NSCache<NSString, UIImage>()
+    private var kineticBeatCallbacks: [Int: (String, [(UIImage?) -> Void])] = [:]
+    private var kineticBeatInFlight: [String: [(UIImage?) -> Void]] = [:]
+    private(set) var kineticBatchSolveCount: Int = 0
+    private(set) var kineticBeatRasterCount: Int = 0
+
     func setOffline(_ offline: Bool) {
         isOffline = offline
         guard let wv = webView else { return }
@@ -55,6 +69,96 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         ramCache.countLimit = 64
         tplRamCache.countLimit = 120
         capRamCache.countLimit = 160
+        kineticBeatCache.countLimit = 96
+    }
+
+    private func kineticRequestKey(_ requestJson: String) -> String {
+        let digest = SHA256.hash(data: Data("kin-batch-170||\(requestJson)".utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func kineticBeatCacheKey(rasterKey: String, outputWidthPx: Int, outputHeightPx: Int) -> String {
+        "kbeat-170||\(rasterKey)||\(outputWidthPx)x\(outputHeightPx)"
+    }
+
+    func cachedKineticBatch(requestJson: String) -> KineticChoreographyRuntime.BatchPlanEnvelope? {
+        kineticBatchCache[kineticRequestKey(requestJson)]
+    }
+
+    func cachedKineticBeat(rasterKey: String, outputWidthPx: Int, outputHeightPx: Int) -> UIImage? {
+        kineticBeatCache.object(forKey: kineticBeatCacheKey(rasterKey: rasterKey, outputWidthPx: outputWidthPx, outputHeightPx: outputHeightPx) as NSString)
+    }
+
+    func solveKineticBatch(
+        requestJson: String,
+        completion: @escaping (KineticChoreographyRuntime.BatchPlanEnvelope?) -> Void
+    ) {
+        let key = kineticRequestKey(requestJson)
+        if let hit = kineticBatchCache[key] {
+            completion(hit)
+            return
+        }
+        if kineticBatchInFlight[key] != nil {
+            kineticBatchInFlight[key]?.append(completion)
+            return
+        }
+        kineticBatchInFlight[key] = [completion]
+        kineticBatchSolveCount += 1
+        let reqId = reqSeq
+        reqSeq += 1
+        kineticBatchCallbacks[reqId] = (key, [])
+        ensureKineticWebView()
+        let script = "window.solveClypraKineticBatch && window.solveClypraKineticBatch(\(reqId), \(jsQuote(requestJson)));"
+        if isKineticReady {
+            kineticWebView?.evaluateJavaScript(script, completionHandler: nil)
+        } else {
+            kineticQueue.append((reqId, script))
+        }
+    }
+
+    func renderKineticBeat(
+        beatJson: String,
+        rasterKey: String,
+        outputWidthPx: Int,
+        outputHeightPx: Int,
+        completion: @escaping (UIImage?) -> Void
+    ) {
+        let key = kineticBeatCacheKey(rasterKey: rasterKey, outputWidthPx: outputWidthPx, outputHeightPx: outputHeightPx)
+        if let hit = kineticBeatCache.object(forKey: key as NSString) {
+            completion(hit)
+            return
+        }
+        if kineticBeatInFlight[key] != nil {
+            kineticBeatInFlight[key]?.append(completion)
+            return
+        }
+        kineticBeatInFlight[key] = [completion]
+        kineticBeatRasterCount += 1
+        let reqId = reqSeq
+        reqSeq += 1
+        kineticBeatCallbacks[reqId] = (key, [])
+        ensureKineticWebView()
+        let script = "window.renderClypraKineticBeat && window.renderClypraKineticBeat(\(reqId), \(jsQuote(beatJson)), \(outputWidthPx), \(outputHeightPx));"
+        if isKineticReady {
+            kineticWebView?.evaluateJavaScript(script, completionHandler: nil)
+        } else {
+            kineticQueue.append((reqId, script))
+        }
+    }
+
+    private func ensureKineticWebView() {
+        if kineticWebView != nil { return }
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(WeakScriptMessageProxy(target: self), name: "clypraKinetic")
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 720), configuration: cfg)
+        wv.isOpaque = false
+        wv.backgroundColor = .clear
+        wv.scrollView.backgroundColor = .clear
+        wv.navigationDelegate = self
+        if let url = Bundle.main.url(forResource: "kinetic-host", withExtension: "html", subdirectory: "text-effect-engine") {
+            wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        }
+        kineticWebView = wv
     }
 
     private func captionFrameKey(text: String, styleJson: String, activeWordIdx: Int, maxW: Int, maxH: Int) -> String {
@@ -368,6 +472,45 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let dict = message.body as? [String: Any] else { return }
+        if message.name == "clypraKinetic" {
+            if (dict["ready"] as? Bool) == true {
+                isKineticReady = true
+                let flush = kineticQueue
+                kineticQueue.removeAll()
+                for (_, script) in flush {
+                    kineticWebView?.evaluateJavaScript(script, completionHandler: nil)
+                }
+                return
+            }
+            let kind = (dict["kind"] as? String) ?? ""
+            guard let reqId = dict["id"] as? Int else { return }
+            let err = (dict["error"] as? String) ?? ""
+            if kind == "batch", let (key, _) = kineticBatchCallbacks.removeValue(forKey: reqId) {
+                var parsed: KineticChoreographyRuntime.BatchPlanEnvelope? = nil
+                if err.isEmpty, let payload = dict["payload"] as? String,
+                   let env = KineticChoreographyRuntime.decodeBatchJson(payload) {
+                    kineticBatchCache[key] = env
+                    parsed = env
+                }
+                let cbs = kineticBatchInFlight.removeValue(forKey: key) ?? []
+                for cb in cbs { cb(parsed) }
+                return
+            }
+            if kind == "beat", let (key, _) = kineticBeatCallbacks.removeValue(forKey: reqId) {
+                var img: UIImage? = nil
+                if err.isEmpty, let dataUrl = dict["dataUrl"] as? String,
+                   let b64Range = dataUrl.range(of: "base64,"),
+                   let bytes = Data(base64Encoded: String(dataUrl[b64Range.upperBound...])),
+                   let decoded = UIImage(data: bytes) {
+                    kineticBeatCache.setObject(decoded, forKey: key as NSString)
+                    img = decoded
+                }
+                let cbs = kineticBeatInFlight.removeValue(forKey: key) ?? []
+                for cb in cbs { cb(img) }
+                return
+            }
+            return
+        }
         if (dict["ready"] as? Bool) == true {
             isReady = true
             let flush = pendingQueue

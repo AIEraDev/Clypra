@@ -176,7 +176,7 @@ struct CatalogFetchResult {
 }
 
 enum TemplateRendererCompatibility {
-    static let bundledRendererVersion = "1.6.0"
+    static let bundledRendererVersion = "1.7.0"
 
     enum ExportResolution: Equatable {
         case renderTemplate

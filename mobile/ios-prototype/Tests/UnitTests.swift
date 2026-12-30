@@ -719,40 +719,59 @@ struct MobileUnitTests {
         )
         expect(!exportDiag.contains("Alice Smith") && !exportDiag.contains("tok_98765") && !exportDiag.contains("192.168.1.25"), "ExportPreflight.scrubbedDiagnostics reuses full privacy scrubber")
 
-        // Step 1: Mobile rendererVersion compatibility gating + lossless unknown-field round-trip.
-        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.4.0"), "1.4.0 compatible with bundled 1.6.0")
-        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.6.0"), "1.6.0 compatible with bundled 1.6.0")
-        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "1.7.0"), "1.7.0 rejected by bundled 1.6.0")
-        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "2.0.0"), "2.0.0 rejected by bundled 1.6.0")
+        // Step 1 + M1b: Mobile rendererVersion compatibility gating (1.7.0 bundle) + lossless unknown-field round-trip.
+        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.4.0"), "1.4.0 compatible with bundled 1.7.0")
+        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.6.0"), "1.6.0 compatible with bundled 1.7.0")
+        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.7.0"), "1.7.0 compatible with bundled 1.7.0")
+        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "1.8.0"), "1.8.0 rejected by bundled 1.7.0")
+        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "2.0.0"), "2.0.0 rejected by bundled 1.7.0")
         expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "not-semver"), "malformed rendererVersion fails closed")
         // Missing/null/blank means legacy unversioned (renderable); non-string fails closed to placeholder.
         expect(TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"document\":{\"nodes\":[]}}") == .renderTemplate, "missing revision stays renderable")
         expect(TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"revision\":{\"rendererVersion\":null},\"document\":{\"nodes\":[]}}") == .renderTemplate, "null rendererVersion stays renderable")
-        switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"revision\":{\"rendererVersion\":1.7},\"document\":{\"nodes\":[]}}") {
+        switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: "{\"revision\":{\"rendererVersion\":1.8},\"document\":{\"nodes\":[]}}") {
         case .unsupportedPlaceholder: expect(true, "numeric rendererVersion fails closed to placeholder")
         case .renderTemplate: expect(false, "numeric rendererVersion must NOT silently render")
         }
-        let futureTplJson = "{\"revision\":{\"rendererVersion\":\"1.7.0\"},\"document\":{\"nodes\":[]}}"
+        let futureTplJson = "{\"revision\":{\"rendererVersion\":\"1.8.0\"},\"document\":{\"nodes\":[]}}"
         switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: futureTplJson) {
         case .unsupportedPlaceholder(let reqVer, let msg):
-            expect(reqVer == "1.7.0" && msg.contains("1.7.0"), "1.7.0 template resolves to explicit placeholder, never fallback bitmap")
+            expect(reqVer == "1.8.0" && msg.contains("1.8.0"), "1.8.0 template resolves to explicit placeholder, never fallback bitmap")
         case .renderTemplate:
-            expect(false, "1.7.0 template must NOT resolve to renderTemplate")
+            expect(false, "1.8.0 template must NOT resolve to renderTemplate")
         }
         let legacyTplJson = "{\"revision\":{\"rendererVersion\":\"1.5.0\"},\"document\":{\"nodes\":[]}}"
         expect(TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: legacyTplJson) == .renderTemplate, "1.5.0 template stays renderable")
         let mixedCatalog = [
             CatalogItem(id: "ok-140", kind: .textTemplate, category: "Minimal", title: "OK", revisionId: "r1", contentHash: "h1", colorSeedHex: 0xFFFFFF, rendererVersion: "1.4.0"),
-            CatalogItem(id: "future-170", kind: .textTemplate, category: "Kinetic", title: "Future", revisionId: "r2", contentHash: "h2", colorSeedHex: 0xFFFFFF, rendererVersion: "1.7.0"),
+            CatalogItem(id: "ok-170", kind: .textTemplate, category: "Kinetic", title: "Kinetic", revisionId: "r2", contentHash: "h2", colorSeedHex: 0xFFFFFF, rendererVersion: "1.7.0"),
+            CatalogItem(id: "future-180", kind: .textTemplate, category: "Future", title: "Future", revisionId: "r3", contentHash: "h3", colorSeedHex: 0xFFFFFF, rendererVersion: "1.8.0"),
         ]
         let filteredCatalog = TemplateRendererCompatibility.filterCompatibleTemplates(mixedCatalog)
-        expect(filteredCatalog.count == 1 && filteredCatalog[0].id == "ok-140", "catalog filters out 1.7.0 template items")
+        expect(filteredCatalog.count == 2 && !filteredCatalog.contains(where: { $0.id == "future-180" }), "catalog filters out 1.8.0 template items")
         // Verify preview and export reuse the exact same placeholder decision across versions.
-        for ver in ["1.4.0", "1.5.0", "1.6.0", "1.7.0", "2.0.0", "bad"] {
+        for ver in ["1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "2.0.0", "bad"] {
             let doc = "{\"revision\":{\"rendererVersion\":\"\(ver)\"},\"document\":{\"nodes\":[]}}"
             let previewDecision = TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: doc)
             let exportDecision = TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: doc)
             expect(previewDecision == exportDecision, "iOS preview & export placeholder decision agree for \(ver)")
+        }
+        // M1b kinetic template detection, gated notices, and batch request builder.
+        let kineticDocJson = """
+        {"revision":{"rendererVersion":"1.7.0"},"document":{"matteNeed":"edge","maxBlurFractionOfWidth":0.02,"optionalCapabilities":["text.behindSubject.clymatte"],"choreography":{"id":"intro-pop"}}}
+        """
+        expect(KineticChoreographyRuntime.isKineticTemplate(rawJson: kineticDocJson), "iOS detects kinetic template")
+        expect(!KineticChoreographyRuntime.isKineticTemplate(rawJson: legacyTplJson), "iOS ignores legacy non-kinetic template")
+        let gatedNotices = KineticChoreographyRuntime.detectGatedNotices(rawJson: kineticDocJson, controlsJson: "{\"behindSubjectEnabled\":true}")
+        expect(gatedNotices.contains(where: { $0.contains("Behind-subject") }), "iOS emits behind-subject gated notice")
+        expect(gatedNotices.contains(where: { $0.contains("1.2%") }), "iOS emits blur-cap gated notice")
+        if let reqStr = KineticChoreographyRuntime.buildBatchRequestJson(templateRawJson: kineticDocJson, controlsJson: "{\"behindSubjectEnabled\":true,\"speed\":1.2}", text: "Hello world", durationSec: 3.0, canvasWidth: 1920, canvasHeight: 1080, fps: 30),
+           let reqData = reqStr.data(using: .utf8),
+           let reqObj = try? JSONSerialization.jsonObject(with: reqData) as? [String: Any] {
+            expect((reqObj["behindSubjectEnabled"] as? Bool) == false, "iOS batch request forces behindSubjectEnabled=false")
+            expect((reqObj["targetDurationTicks"] as? Int) == 3_000_000, "iOS batch request uses 1 MHz ticks")
+        } else {
+            expect(false, "iOS buildBatchRequestJson failed")
         }
 
         // Round-trip unknown clip fields (words[], resolvedChoreography, nested objects) through Codable after editing another clip.

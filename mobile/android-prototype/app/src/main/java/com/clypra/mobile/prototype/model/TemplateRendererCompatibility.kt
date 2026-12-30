@@ -9,7 +9,7 @@ import org.json.JSONObject
  * encountering newer template revisions (e.g. 1.7.0+).
  */
 object TemplateRendererCompatibility {
-    const val BUNDLED_RENDERER_VERSION: String = "1.6.0"
+    const val BUNDLED_RENDERER_VERSION: String = "1.7.0"
 
     sealed class ExportResolution {
         data object RenderTemplate : ExportResolution()
