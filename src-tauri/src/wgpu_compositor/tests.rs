@@ -1871,4 +1871,122 @@ mod tests {
             );
         }
     }
+
+    #[tokio::test]
+    async fn spatial_cutout_v1_choke_is_monotonic_and_legacy_body_cutout_unchanged() {
+        use crate::wgpu_compositor::{
+            BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer,
+            MultiTrackCompositor,
+        };
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let Some(adapter) = instance
+            .request_adapter(&wgpu::RequestAdapterOptions::default())
+            .await
+        else {
+            return;
+        };
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default(), None)
+            .await
+            .unwrap();
+
+        let width = 160u32;
+        let height = 120u32;
+        let src_rgba = vec![255u8; (width * height * 4) as usize];
+        let mut mask_rgba = vec![0u8; (width * height * 4) as usize];
+        for y in 30..90 {
+            for x in 45..115 {
+                let i = ((y * width + x) * 4) as usize;
+                mask_rgba[i + 3] = 255;
+            }
+        }
+        let upload_tex = |label: &str, data: &[u8]| {
+            let tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            queue.write_texture(
+                tex.as_image_copy(),
+                data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            );
+            tex
+        };
+        let src_tex = upload_tex("src_white", &src_rgba);
+        let mask_tex = upload_tex("mask_box", &mask_rgba);
+        let src_view = src_tex.create_view(&Default::default());
+        let mask_view = mask_tex.create_view(&Default::default());
+
+        let mut comp = MultiTrackCompositor::new(&device, &queue, width, height);
+        let clear = Some(wgpu::Color::TRANSPARENT);
+
+        let count_covered = |rgba: &[u8]| -> usize {
+            rgba.chunks_exact(4).filter(|p| p[3] > 127).count()
+        };
+
+        let mut outputs = Vec::new();
+        for be in [
+            BodyEffectUniforms::spatial_cutout_v1(1.0, 0.0, 0.02, width as f32),
+            BodyEffectUniforms::spatial_cutout_v1(1.0, 0.0, 0.0, width as f32),
+            BodyEffectUniforms::spatial_cutout_v1(1.0, 0.0, -0.02, width as f32),
+            BodyEffectUniforms { color: [1.0, 1.0, 1.0, 0.0], params: [4.0, 1.0, 1.0, 0.0] },
+            BodyEffectUniforms { color: [1.0, 1.0, 1.0, 0.0], params: [4.0, 1.0, 1.0, 0.0] },
+        ] {
+            let layer = CompositeLayer {
+                texture_view: &src_view,
+                lut: None,
+                z_index: 0,
+                opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    translate_x: 0.0,
+                    translate_y: 0.0,
+                    scale_x: 1.0,
+                    scale_y: 1.0,
+                    rotation_rad: 0.0,
+                    canvas_aspect_ratio: width as f32 / height as f32,
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms::default(),
+                mask_view: Some(&mask_view),
+                body_effect: be,
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: false,
+            };
+            outputs.push(
+                comp.render_to_rgba_bytes_with_size(&device, &queue, width, height, &[layer], clear)
+                    .await
+                    .unwrap(),
+            );
+        }
+        let (eroded, neutral, dilated, legacy, legacy_repeat) = (
+            &outputs[0],
+            &outputs[1],
+            &outputs[2],
+            &outputs[3],
+            &outputs[4],
+        );
+        let c_erode = count_covered(eroded);
+        let c_neutral = count_covered(neutral);
+        let c_dilate = count_covered(dilated);
+        println!("SPATIAL_CHOKE_V1 erode={c_erode} neutral={c_neutral} dilate={c_dilate}");
+        assert!(
+            c_erode < c_neutral && c_neutral < c_dilate,
+            "Expected erode < neutral < dilate, got {c_erode} / {c_neutral} / {c_dilate}"
+        );
+        let c_legacy = count_covered(legacy);
+        assert_eq!(c_legacy, c_neutral, "legacy neutral cutout must match v1 neutral box area");
+        assert_eq!(legacy, legacy_repeat, "legacy body_cutout must be bit-identical");
+    }
 }

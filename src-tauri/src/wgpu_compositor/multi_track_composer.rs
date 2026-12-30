@@ -194,8 +194,34 @@ pub struct ColorGradeUniforms {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
 pub struct BodyEffectUniforms {
-    pub color: [f32; 4],  // RGB + padding
-    pub params: [f32; 4], // renderer type, strength, radius/count, time
+    pub color: [f32; 4],  // RGB + padding (or [output_width_px, 0, 0, 0] for matte_params_version=1)
+    pub params: [f32; 4], // renderer type, strength, radius/count/feather, time/choke
+}
+
+pub const MATTE_PARAMS_VERSION_LEGACY: u32 = 0;
+pub const MATTE_PARAMS_VERSION_SPATIAL_V1: u32 = 1;
+pub const BODY_CUTOUT_SPATIAL_V1_TYPE: f32 = 9.0;
+
+impl BodyEffectUniforms {
+    /// Builds a `matte_params_version = 1` cutout uniform with real spatial
+    /// morphological choke and feather expressed as fractions of output width.
+    /// Existing callers using `params.x = 4.0..8.0` stay bit-identical (`version = 0`).
+    pub fn spatial_cutout_v1(
+        strength: f32,
+        feather_fraction_of_output_width: f32,
+        choke_fraction_of_output_width: f32,
+        output_width_px: f32,
+    ) -> Self {
+        Self {
+            color: [output_width_px.max(1.0), 0.0, 0.0, 0.0],
+            params: [
+                BODY_CUTOUT_SPATIAL_V1_TYPE,
+                strength.clamp(0.0, 1.0),
+                feather_fraction_of_output_width.clamp(0.0, 0.05),
+                choke_fraction_of_output_width.clamp(-0.02, 0.02),
+            ],
+        }
+    }
 }
 
 impl Default for BodyEffectUniforms {
