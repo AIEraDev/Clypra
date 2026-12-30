@@ -18,6 +18,12 @@ pub use yuv_ring_buffer::{
 };
 
 pub mod render_path;
+pub mod separable_blur;
+pub use separable_blur::{
+    blur_radius_to_sigma_px, required_blur_padding_px, separable_gaussian_cpu, BlurUniforms,
+    SeparableBlurPipeline, BLUR_PADDING_MULTIPLIER, BLUR_PARAMS_VERSION_LEGACY,
+    BLUR_PARAMS_VERSION_SEPARABLE_V1, BLUR_SIGMA_PER_RADIUS,
+};
 pub use render_path::{
     DisableReason, DxgiFailureReason, DxgiImportState, FrameRenderPath, FrameSource,
     PreviewRenderError,
