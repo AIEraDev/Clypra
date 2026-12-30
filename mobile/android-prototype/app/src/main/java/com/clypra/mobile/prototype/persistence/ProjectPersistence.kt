@@ -351,6 +351,10 @@ object ProjectPersistence {
         })
     }
 
+    /** `org.json.JSONObject.optString` returns literal `"null"` when a key exists with value `JSONObject.NULL`. */
+    private fun JSONObject.optStringSafe(key: String, fallback: String): String =
+        if (isNull(key)) fallback else optString(key, fallback)
+
     private fun decodeClip(o: JSONObject): Clip {
         val kfArr = o.optJSONArray("keyframes") ?: JSONArray()
         val rawAssetId = if (o.isNull("mediaAssetId")) null else o.optString("mediaAssetId", "")
@@ -360,7 +364,7 @@ object ProjectPersistence {
             trackId = o.getString("trackId"),
             mediaAssetId = rawAssetId?.ifBlank { null },
             kind = runCatching { ClipKind.valueOf(o.getString("kind")) }.getOrDefault(ClipKind.VIDEO),
-            name = o.optString("name", "Clip"),
+            name = o.optStringSafe("name", "Clip"),
             startTimeSec = o.optDouble("startTimeSec", 0.0),
             durationSec = o.optDouble("durationSec", 3.0),
             trimStartSec = o.optDouble("trimStartSec", 0.0),
@@ -374,24 +378,24 @@ object ProjectPersistence {
             rotationDeg = o.optDouble("rotationDeg", 0.0).toFloat(),
             flipX = o.optBoolean("flipX", false),
             flipY = o.optBoolean("flipY", false),
-            blendMode = o.optString("blendMode", "Normal"),
-            fitMode = o.optString("fitMode", "Fit"),
+            blendMode = o.optStringSafe("blendMode", "Normal"),
+            fitMode = o.optStringSafe("fitMode", "Fit"),
             colorSeedHex = o.optLong("colorSeedHex", 0xFF28477F),
-            aspectLabel = o.optString("aspectLabel", "9:16"),
-            textContent = o.optString("textContent", ""),
-            textStyle = o.optString("textStyle", "Plain"),
+            aspectLabel = o.optStringSafe("aspectLabel", "9:16"),
+            textContent = o.optStringSafe("textContent", ""),
+            textStyle = o.optStringSafe("textStyle", "Plain"),
             textColorHex = o.optLong("textColorHex", 0xFFFFFFFF),
             textBgEnabled = o.optBoolean("textBgEnabled", false),
             textFontSize = o.optDouble("textFontSize", 22.0).toFloat(),
-            textAlign = o.optString("textAlign", "center"),
-            textEffectStyle = o.optString("textEffectStyle", "none"),
-            textSubtitle = o.optString("textSubtitle", ""),
+            textAlign = o.optStringSafe("textAlign", "center"),
+            textEffectStyle = o.optStringSafe("textEffectStyle", "none"),
+            textSubtitle = o.optStringSafe("textSubtitle", ""),
             textTemplateId = if (o.isNull("textTemplateId")) null else o.optString("textTemplateId").ifBlank { null },
             textTemplateSpecJson = if (o.isNull("textTemplateSpecJson")) null else o.optString("textTemplateSpecJson").ifBlank { null },
             textTemplateControlsJson = if (o.isNull("textTemplateControlsJson")) null else o.optString("textTemplateControlsJson").ifBlank { null },
             textEffectSpecJson = if (o.isNull("textEffectSpecJson")) null else o.optString("textEffectSpecJson").ifBlank { null },
             captionStyleJson = if (o.isNull("captionStyleJson")) null else o.optString("captionStyleJson").ifBlank { null },
-            textValign = o.optString("textValign", "center"),
+            textValign = o.optStringSafe("textValign", "center"),
             textLetterSpacing = o.optDouble("textLetterSpacing", 0.0).toFloat(),
             textStrokeWidth = o.optDouble("textStrokeWidth", 0.0).toFloat(),
             textStrokeColorHex = o.optLong("textStrokeColorHex", 0xFF000000),
@@ -406,7 +410,7 @@ object ProjectPersistence {
             fadeInSec = o.optDouble("fadeInSec", 0.0).toFloat().coerceAtLeast(0f),
             fadeOutSec = o.optDouble("fadeOutSec", 0.0).toFloat().coerceAtLeast(0f),
             pan = o.optDouble("pan", 0.0).toFloat().coerceIn(-1f, 1f),
-            filterPreset = o.optString("filterPreset", "None"),
+            filterPreset = o.optStringSafe("filterPreset", "None"),
             filterIntensity = o.optDouble("filterIntensity", 1.0).toFloat().coerceIn(0f, 1f),
             exposure = o.optDouble("exposure", 0.0).toFloat(),
             contrast = o.optDouble("contrast", 1.0).toFloat(),
@@ -416,7 +420,7 @@ object ProjectPersistence {
             brightness = o.optDouble("brightness", 0.0).toFloat().coerceIn(-1f, 1f),
             vignette = o.optDouble("vignette", 0.0).toFloat().coerceIn(0f, 1f),
             grainIntensity = o.optDouble("grainIntensity", 0.0).toFloat().coerceIn(0f, 1f),
-            effectKind = o.optString("effectKind", "None"),
+            effectKind = o.optStringSafe("effectKind", "None"),
             bodyEffectKind = if (o.isNull("bodyEffectKind")) null else o.optString("bodyEffectKind"),
             transitionAfter = if (o.isNull("transitionAfter")) null else o.optString("transitionAfter"),
             catalogRevisionId = if (o.isNull("catalogRevisionId")) null else o.optString("catalogRevisionId"),
