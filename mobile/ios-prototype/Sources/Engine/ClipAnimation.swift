@@ -52,7 +52,51 @@ final class ClipAnimationCatalog: ObservableObject {
     private var allPresetsById: [String: ClipMotionPreset] = [:]
 
     private init() {
+        loadFromDisk()
         rebuildIndex()
+    }
+
+    private struct PersistedAnimations: Codable {
+        let textIn: [ClipMotionPreset]
+        let textOut: [ClipMotionPreset]
+        let textLoop: [ClipMotionPreset]
+        let mediaIn: [ClipMotionPreset]
+        let mediaOut: [ClipMotionPreset]
+        let mediaLoop: [ClipMotionPreset]
+    }
+
+    private static var cacheFileURL: URL? {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        let dir = docs.appendingPathComponent("catalog_cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("clip_animations.json")
+    }
+
+    private func saveToDisk() {
+        guard let url = Self.cacheFileURL else { return }
+        let payload = PersistedAnimations(
+            textIn: textIn.filter(\.isFromApi),
+            textOut: textOut.filter(\.isFromApi),
+            textLoop: textLoop.filter(\.isFromApi),
+            mediaIn: mediaIn.filter(\.isFromApi),
+            mediaOut: mediaOut.filter(\.isFromApi),
+            mediaLoop: mediaLoop.filter(\.isFromApi)
+        )
+        if let data = try? JSONEncoder().encode(payload) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private func loadFromDisk() {
+        guard let url = Self.cacheFileURL,
+              let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode(PersistedAnimations.self, from: data) else { return }
+        if !saved.textIn.isEmpty { textIn = Self.merge(remote: saved.textIn, builtin: Self.builtinTextIn) }
+        if !saved.textOut.isEmpty { textOut = Self.merge(remote: saved.textOut, builtin: Self.builtinTextOut) }
+        if !saved.textLoop.isEmpty { textLoop = Self.merge(remote: saved.textLoop, builtin: Self.builtinTextLoop) }
+        if !saved.mediaIn.isEmpty { mediaIn = Self.merge(remote: saved.mediaIn, builtin: Self.builtinMediaIn) }
+        if !saved.mediaOut.isEmpty { mediaOut = Self.merge(remote: saved.mediaOut, builtin: Self.builtinMediaOut) }
+        if !saved.mediaLoop.isEmpty { mediaLoop = Self.merge(remote: saved.mediaLoop, builtin: Self.builtinMediaLoop) }
     }
 
     private func rebuildIndex() {
@@ -101,6 +145,9 @@ final class ClipAnimationCatalog: ObservableObject {
         if !rmCombo.isEmpty { mediaLoop = Self.merge(remote: rmCombo, builtin: Self.builtinMediaLoop) }
         hasSyncedApi = true
         rebuildIndex()
+        if !rIn.isEmpty || !rOut.isEmpty || !rLoop.isEmpty || !rmIn.isEmpty || !rmOut.isEmpty || !rmCombo.isEmpty {
+            saveToDisk()
+        }
     }
 
     private static func merge(remote: [ClipMotionPreset], builtin: [ClipMotionPreset]) -> [ClipMotionPreset] {

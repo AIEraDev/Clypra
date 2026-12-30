@@ -26,7 +26,7 @@ final class ProjectThumbnailService: @unchecked Sendable {
     }
 
     func fileUrl(for projectId: String) -> URL {
-        let safe = projectId.replacingOccurrences(of: "/", with: "_")
+        let safe = projectId.replacingOccurrences(of: "[^a-zA-Z0-9._-]+", with: "_", options: .regularExpression)
         return dirUrl.appendingPathComponent("\(safe).v2.jpg")
     }
 
@@ -47,7 +47,7 @@ final class ProjectThumbnailService: @unchecked Sendable {
 
     func deleteThumbnail(projectId: String) {
         memoryCache.removeObject(forKey: projectId as NSString)
-        let safe = projectId.replacingOccurrences(of: "/", with: "_")
+        let safe = projectId.replacingOccurrences(of: "[^a-zA-Z0-9._-]+", with: "_", options: .regularExpression)
         try? FileManager.default.removeItem(at: fileUrl(for: projectId))
         try? FileManager.default.removeItem(at: dirUrl.appendingPathComponent("\(safe).jpg"))
     }

@@ -266,7 +266,7 @@ struct AnimationSheetView: View {
             .presentationCornerRadius(ClypraRadius.sheet)
             .presentationDragIndicator(.hidden)
             .task {
-                await catalog.refreshAllIfNeeded(isOnline: store.scenario.isOnline)
+                await catalog.refreshAllIfNeeded(isOnline: store.effectiveIsOnline)
             }
         } else {
             EmptyView()

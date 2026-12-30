@@ -119,7 +119,7 @@ object ProjectPersistence {
         val fileModMs = (if (file.exists()) file.lastModified() else backup.lastModified()).takeIf { it > 0L }
         val thumbsDir = File(context.filesDir, "project_thumbs")
         fun thumbnailModMs(projectId: String): Long? {
-            val safe = projectId.replace("/", "_")
+            val safe = projectId.replace(Regex("[^a-zA-Z0-9._-]+"), "_")
             for (name in listOf("$safe.v2.jpg", "$safe.jpg")) {
                 val f = File(thumbsDir, name)
                 if (f.exists()) {

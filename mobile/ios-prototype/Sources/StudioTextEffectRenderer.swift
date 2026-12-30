@@ -30,6 +30,13 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
     private var reqSeq: Int = 1
     private var webView: WKWebView? = nil
     private var isReady: Bool = false
+    private var isOffline: Bool = false
+
+    func setOffline(_ offline: Bool) {
+        isOffline = offline
+        guard let wv = webView else { return }
+        wv.evaluateJavaScript("window.__clypraOffline = \(offline ? "true" : "false");", completionHandler: nil)
+    }
 
     private enum PendingKind {
         case effect(rawJson: String, text: String, width: Int, height: Int)
@@ -304,6 +311,12 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(WeakScriptMessageProxy(target: self), name: "clypraHost")
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 720), configuration: cfg)
+        let offlineScript = WKUserScript(
+            source: "window.__clypraOffline = \(isOffline ? "true" : "false");",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        wv.configuration.userContentController.addUserScript(offlineScript)
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear

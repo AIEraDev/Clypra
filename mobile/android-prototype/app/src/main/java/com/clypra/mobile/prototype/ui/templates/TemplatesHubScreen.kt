@@ -179,8 +179,8 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
         CatalogKind.TRANSITION to "Transitions",
         CatalogKind.AUDIO to "Audio"
     )
-    val fetchResult = remember(selectedKind, store.scenario.isOnline, store.catalogRevision) {
-        store.catalogRepo.fetch(selectedKind, store.scenario.isOnline, includeBuiltIn = false)
+    val fetchResult = remember(selectedKind, store.effectiveIsOnline, store.catalogRevision) {
+        store.catalogRepo.fetch(selectedKind, store.effectiveIsOnline, includeBuiltIn = false)
     }
     val displayedItems = remember(showSavedOnly, fetchResult.items, store.bookmarkedCatalogKeys, store.favoriteFilterIds, store.catalogRevision) {
         if (showSavedOnly) {
@@ -192,7 +192,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
     val isFetchingThisKind = !showSavedOnly && store.catalogFetchingKind == selectedKind
     val didFailThisKind = !showSavedOnly && selectedKind in store.catalogFailedKinds
     val scope = rememberCoroutineScope()
-    LaunchedEffect(selectedKind, store.scenario.isOnline) {
+    LaunchedEffect(selectedKind, store.effectiveIsOnline) {
         store.refreshCatalog(selectedKind)
     }
 
@@ -350,7 +350,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                 LibraryEmptyState(
                     kind = selectedKind,
                     isLoading = isFetchingThisKind,
-                    isOffline = !store.scenario.isOnline,
+                    isOffline = !store.effectiveIsOnline,
                     didFail = didFailThisKind,
                     onRetry = {
                         scope.launch { store.refreshCatalog(selectedKind, force = true) }
@@ -570,7 +570,7 @@ private fun LibraryEmptyState(
                 CatalogKind.STICKER -> ClypraIcons.StickersTab
                 CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab
                 CatalogKind.FILTER -> ClypraIcons.FiltersTab
-                CatalogKind.VIDEO_EFFECT -> ClypraIcons.EffectsTab
+                CatalogKind.VIDEO_EFFECT, CatalogKind.BODY_EFFECT -> ClypraIcons.EffectsTab
                 CatalogKind.CAPTION_STYLE -> ClypraIcons.CaptionsTab
                 else -> ClypraIcons.LaunchTemplates
             }
@@ -926,7 +926,7 @@ private fun TemplatePreviewCard(
                                         .background(Color.White.copy(alpha = 0.85f))
                                 )
                             }
-                            CatalogKind.STICKER, CatalogKind.VIDEO_EFFECT, CatalogKind.TRANSITION -> {
+                            CatalogKind.STICKER, CatalogKind.VIDEO_EFFECT, CatalogKind.BODY_EFFECT, CatalogKind.TRANSITION -> {
                                 val iconRes = when (item.kind) {
                                     CatalogKind.STICKER -> ClypraIcons.StickersTab
                                     CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab

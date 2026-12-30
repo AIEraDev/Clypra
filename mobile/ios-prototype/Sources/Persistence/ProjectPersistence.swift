@@ -166,7 +166,7 @@ enum ProjectPersistence {
         let thumbsDir = documentsDir?.appendingPathComponent("project_thumbs", isDirectory: true)
         func thumbnailModMs(for projectId: String) -> Int64? {
             guard let thumbsDir else { return nil }
-            let safe = projectId.replacingOccurrences(of: "/", with: "_")
+            let safe = projectId.replacingOccurrences(of: "[^a-zA-Z0-9._-]+", with: "_", options: .regularExpression)
             for name in ["\(safe).v2.jpg", "\(safe).jpg"] {
                 let path = thumbsDir.appendingPathComponent(name).path
                 if let attrs = try? FileManager.default.attributesOfItem(atPath: path),

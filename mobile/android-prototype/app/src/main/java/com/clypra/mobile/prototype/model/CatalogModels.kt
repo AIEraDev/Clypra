@@ -1112,10 +1112,12 @@ object RemoteCatalogClient {
     }
 
     private fun parse(kind: CatalogKind, body: String): List<CatalogItem> {
-        val root = JSONObject(body)
+        val trimmed = body.trim()
+        val topArr = if (trimmed.startsWith("[")) JSONArray(trimmed) else null
+        val root = if (topArr == null) JSONObject(trimmed) else null
         return when (kind) {
             CatalogKind.FILTER -> {
-                val arr = root.optJSONArray("filters") ?: return emptyList()
+                val arr = topArr ?: root?.optJSONArray("filters") ?: return emptyList()
                 buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
@@ -1141,7 +1143,7 @@ object RemoteCatalogClient {
                 }
             }
             CatalogKind.TRANSITION -> {
-                val arr = root.optJSONArray("transitions") ?: return emptyList()
+                val arr = topArr ?: root?.optJSONArray("transitions") ?: return emptyList()
                 buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
@@ -1172,7 +1174,7 @@ object RemoteCatalogClient {
                 }
             }
             CatalogKind.VIDEO_EFFECT -> {
-                val arr = root.optJSONArray("video-effects") ?: return emptyList()
+                val arr = topArr ?: root?.optJSONArray("video-effects") ?: return emptyList()
                 buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
@@ -1200,7 +1202,7 @@ object RemoteCatalogClient {
                 }
             }
             CatalogKind.BODY_EFFECT -> {
-                val arr = root.optJSONArray("body-effects") ?: return emptyList()
+                val arr = topArr ?: root?.optJSONArray("body-effects") ?: return emptyList()
                 buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
@@ -1228,7 +1230,7 @@ object RemoteCatalogClient {
                 }
             }
             CatalogKind.STICKER -> {
-                val arr = root.optJSONArray("stickers") ?: return emptyList()
+                val arr = topArr ?: root?.optJSONArray("stickers") ?: return emptyList()
                 buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
@@ -1368,6 +1370,29 @@ class CatalogRepository {
             val tr = clip.transitionAfter
             if (!tr.isNullOrBlank() && isAppliedPresetUnavailable(CatalogKind.TRANSITION, tr)) {
                 out.add("Transition: $tr")
+            }
+            val tplId = clip.textTemplateId
+            if (!tplId.isNullOrBlank() && clip.textTemplateSpecJson.isNullOrBlank() &&
+                isAppliedPresetUnavailable(CatalogKind.TEXT_TEMPLATE, tplId)
+            ) {
+                out.add("Template: $tplId")
+            }
+            if (clip.kind == ClipKind.CAPTION && !clip.captionStyleJson.isNullOrBlank()) {
+                // Embedded caption style JSON is self-contained offline.
+            } else if (clip.kind == ClipKind.CAPTION && clip.textEffectStyle.isNotBlank() && clip.textEffectStyle != "none") {
+                if (isAppliedPresetUnavailable(CatalogKind.CAPTION_STYLE, clip.textEffectStyle)) {
+                    out.add("Caption: ${clip.textEffectStyle}")
+                }
+            }
+            val animKind = if (clip.kind == ClipKind.TEXT || clip.kind == ClipKind.CAPTION) {
+                CatalogKind.TEXT_ANIMATION
+            } else {
+                CatalogKind.MEDIA_ANIMATION
+            }
+            listOf(clip.animInId, clip.animOutId, clip.animLoopId).forEach { animId ->
+                if (!animId.isNullOrBlank() && animId != "none" && isAppliedPresetUnavailable(animKind, animId)) {
+                    out.add("Animation: $animId")
+                }
             }
         }
         return out.toList()

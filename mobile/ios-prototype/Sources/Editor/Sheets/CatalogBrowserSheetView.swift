@@ -79,7 +79,7 @@ struct CatalogBrowserSheetView: View {
 
                 Spacer()
 
-                if RemoteCatalogClient.supportsLiveApi(kind: kind) && store.scenario.isOnline {
+                if RemoteCatalogClient.supportsLiveApi(kind: kind) && store.effectiveIsOnline {
                     Button {
                         Task { await store.refreshCatalog(kind, force: true) }
                     } label: {

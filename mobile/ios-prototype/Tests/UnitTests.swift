@@ -664,9 +664,32 @@ struct MobileUnitTests {
         expect(!repo.isAppliedPresetUnavailable(kind: .transition, nameOrId: "tr-cross-dissolve"), "loaded tr-cross-dissolve is marked available")
         expect(repo.isAppliedPresetUnavailable(kind: .videoEffect, nameOrId: "missing-v1-fx"), "missing effect is marked unavailable")
 
-        // Empty manifest clears stale items cleanly
+        // Empty manifest clears stale items cleanly (both object and legacy bare-array payloads)
+        expect(RemoteCatalogClient.parse(kind: .bodyEffect, data: Data("[]".utf8)).isEmpty, "bare empty array body-effects response parses cleanly")
+        expect(RemoteCatalogClient.parse(kind: .bodyEffect, data: Data("{\"body-effects\":[]}".utf8)).isEmpty, "object empty body-effects manifest parses cleanly")
+        let bareBodyArray = ##"[{"id":"bfx-body-glow","name":"Body Glow","category":"glow","renderer":"body_glow","params":{"glowIntensity":0.8}}]"##.data(using: .utf8)!
+        expect(RemoteCatalogClient.parse(kind: .bodyEffect, data: bareBodyArray).first?.id == "bfx-body-glow", "bare array body-effects response parses items")
         repo.mergeRemote(.bodyEffect, items: [])
         expect(repo.fetch(.bodyEffect, isOnline: false, includeBuiltIn: false).items.isEmpty, "empty body-effects manifest returns empty list")
+
+        // unavailableAppliedItems catches unpinned textTemplateId and missing animation presets, while ignoring pinned specs
+        let unpinnedTplProject = Project(
+            id: "proj-offline-check", name: "Offline Check", aspectRatio: "9:16",
+            width: 1080, height: 1920, fps: 30,
+            tracks: [Track(id: "t1", type: .text, name: "Text", index: 0)],
+            clips: [Clip(
+                id: "c1", trackId: "t1", mediaAssetId: nil, kind: .text, name: "Title",
+                startTimeSec: 0, durationSec: 2, mediaDurationSec: 2,
+                textTemplateId: "tpl-missing-remote", textTemplateSpecJson: nil,
+                animInId: "anim-missing-in"
+            )],
+            updatedAtLabel: "Now"
+        )
+        repo.mergeRemote(.textTemplate, items: [])
+        repo.mergeRemote(.textAnimation, items: [])
+        let offlineMissing = repo.unavailableAppliedItems(for: unpinnedTplProject)
+        expect(offlineMissing.contains("Template: tpl-missing-remote"), "flags unpinned missing textTemplateId")
+        expect(offlineMissing.contains("Animation: anim-missing-in"), "flags missing remote animation id")
 
         // Regression: preserveBackup=false leaves healthy .bak untouched during recovery write, and documents:// blocks traversal.
         let tmpPersistDir = FileManager.default.temporaryDirectory.appendingPathComponent("clypra-persist-test-\(UUID().uuidString)")

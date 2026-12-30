@@ -844,10 +844,12 @@ enum RemoteCatalogClient {
     }
 
     static func parse(kind: CatalogKind, data: Data) -> [CatalogItem] {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        guard let parsed = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        let topArray = parsed as? [[String: Any]]
+        let json = parsed as? [String: Any]
         switch kind {
         case .filter:
-            let arr = (json["filters"] as? [[String: Any]]) ?? []
+            let arr = topArray ?? (json?["filters"] as? [[String: Any]]) ?? []
             return arr.compactMap { obj in
                 guard let id = obj["id"] as? String, let name = obj["name"] as? String else { return nil }
                 let cat = (obj["category"] as? String) ?? "Cinema"
@@ -862,7 +864,7 @@ enum RemoteCatalogClient {
                 )
             }
         case .transition:
-            let arr = (json["transitions"] as? [[String: Any]]) ?? []
+            let arr = topArray ?? (json?["transitions"] as? [[String: Any]]) ?? []
             return arr.compactMap { obj in
                 guard let id = obj["id"] as? String, let name = obj["name"] as? String else { return nil }
                 let cat = ((obj["category"] as? String) ?? "Motion").replacingOccurrences(of: "-", with: " ").capitalized
@@ -878,7 +880,7 @@ enum RemoteCatalogClient {
                 )
             }
         case .videoEffect:
-            let arr = (json["video-effects"] as? [[String: Any]]) ?? []
+            let arr = topArray ?? (json?["video-effects"] as? [[String: Any]]) ?? []
             return arr.compactMap { obj in
                 guard let id = obj["id"] as? String, let name = obj["name"] as? String else { return nil }
                 let cat = (obj["category"] as? String) ?? "Stylize"
@@ -895,7 +897,7 @@ enum RemoteCatalogClient {
                 )
             }
         case .bodyEffect:
-            let arr = (json["body-effects"] as? [[String: Any]]) ?? []
+            let arr = topArray ?? (json?["body-effects"] as? [[String: Any]]) ?? []
             return arr.compactMap { obj in
                 guard let id = obj["id"] as? String, let name = obj["name"] as? String else { return nil }
                 let cat = (obj["category"] as? String) ?? "Glow"
@@ -911,7 +913,7 @@ enum RemoteCatalogClient {
                 )
             }
         case .sticker:
-            let arr = (json["stickers"] as? [[String: Any]]) ?? []
+            let arr = topArray ?? (json?["stickers"] as? [[String: Any]]) ?? []
             return arr.compactMap { obj in
                 guard let id = obj["id"] as? String, let name = obj["name"] as? String else { return nil }
                 let cat = (obj["category"] as? String) ?? "General"
@@ -1017,6 +1019,26 @@ final class CatalogRepository {
             if let tr = clip.transitionAfter, isAppliedPresetUnavailable(kind: .transition, nameOrId: tr) {
                 let label = "Transition: \(tr)"
                 if seen.insert(label).inserted { out.append(label) }
+            }
+            if let tplId = clip.textTemplateId, !tplId.isEmpty,
+               (clip.textTemplateSpecJson?.isEmpty ?? true),
+               isAppliedPresetUnavailable(kind: .textTemplate, nameOrId: tplId) {
+                let label = "Template: \(tplId)"
+                if seen.insert(label).inserted { out.append(label) }
+            }
+            if clip.kind == .caption,
+               (clip.captionStyleJson?.isEmpty ?? true),
+               let style = clip.textEffectStyle, !style.isEmpty, style != "none",
+               isAppliedPresetUnavailable(kind: .captionStyle, nameOrId: style) {
+                let label = "Caption: \(style)"
+                if seen.insert(label).inserted { out.append(label) }
+            }
+            let animKind: CatalogKind = (clip.kind == .text || clip.kind == .caption) ? .textAnimation : .mediaAnimation
+            for animId in [clip.animInId, clip.animOutId, clip.animLoopId].compactMap({ $0 }) {
+                if !animId.isEmpty && animId != "none" && isAppliedPresetUnavailable(kind: animKind, nameOrId: animId) {
+                    let label = "Animation: \(animId)"
+                    if seen.insert(label).inserted { out.append(label) }
+                }
             }
         }
         return out

@@ -118,10 +118,14 @@ struct ClypraMobilePrototypeApp: App {
             .sheet(item: $store.deleteProjectConfirmTarget) { target in
                 DeleteProjectSheetView(store: store, project: target)
             }
+            .onChange(of: store.effectiveIsOnline) { online in
+                StudioTextEffectRenderer.shared.setOffline(!online)
+            }
             .onAppear {
                 loadPersistedStateIfNeeded()
                 store.engineBridge.initializeAsync()
                 store.startNetworkMonitoring()
+                StudioTextEffectRenderer.shared.setOffline(!store.effectiveIsOnline)
                 if store.effectiveIsOnline {
                     AppUpdateManager.shared.checkOnStartup()
                 }

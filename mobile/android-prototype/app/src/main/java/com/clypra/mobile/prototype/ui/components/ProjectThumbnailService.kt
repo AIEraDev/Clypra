@@ -69,7 +69,7 @@ object ProjectThumbnailService {
     private fun dir(context: Context): File = File(context.filesDir, "project_thumbs").apply { mkdirs() }
 
     private fun fileFor(context: Context, projectId: String): File {
-        val safe = projectId.replace("/", "_")
+        val safe = projectId.replace(Regex("[^a-zA-Z0-9._-]+"), "_")
         return File(dir(context), "$safe.v2.jpg")
     }
 

@@ -114,9 +114,9 @@ class MainActivity : ComponentActivity() {
                         s.skipInitialSplash = true
                     }
                     s.catalogRepo.configureCacheDir(this@MainActivity.filesDir)
+                    com.clypra.mobile.prototype.engine.ClipAnimationCatalog.configureCacheDir(this@MainActivity.filesDir)
                     s.attachAppContext(this@MainActivity)
                     s.attachFavoritePrefs(this@MainActivity)
-                    com.clypra.mobile.prototype.engine.VideoExportEngine.cleanupOrphans(this@MainActivity, olderThanMs = 3_600_000L)
                     com.clypra.mobile.prototype.persistence.UnifiedMobileCache.enforceBudgetsAsync(this@MainActivity)
                     ProjectPersistence.load(this@MainActivity)?.let { saved ->
                         s.darkTheme = saved.darkTheme
@@ -143,6 +143,9 @@ class MainActivity : ComponentActivity() {
                         com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
                     }
                 }
+            }
+            LaunchedEffect(store.effectiveIsOnline) {
+                com.clypra.mobile.prototype.engine.StudioTextEffectRenderer.setOffline(!store.effectiveIsOnline)
             }
             LaunchedEffect(store.darkTheme) {
                 val style = if (store.darkTheme) {

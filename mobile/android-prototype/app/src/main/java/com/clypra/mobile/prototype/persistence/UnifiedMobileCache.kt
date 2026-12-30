@@ -49,14 +49,18 @@ object UnifiedMobileCache {
         val filesDir = context.filesDir
         val draftsAndMediaBytes =
             fileSize(File(filesDir, "clypra_state.json")) +
+                fileSize(File(filesDir, "clypra_state.json.bak")) +
                 fileSize(File(filesDir, "clypra_text_library.json")) +
+                fileSize(File(filesDir, "clypra_text_library.json.bak")) +
                 dirBytes(File(filesDir, "media")) +
+                dirBytes(File(filesDir, "luts")) +
+                dirBytes(File(filesDir, "models/whisper")) +
                 dirBytes(File(filesDir, "project_thumbs"))
         val exportsBytes = dirBytes(File(filesDir, "exports"))
         val proxyBytes = dirBytes(File(filesDir, "proxies"))
 
-        var cacheBytes = 0L
-        var cacheFiles = 0
+        var cacheBytes = dirBytes(File(filesDir, "dev_logs"))
+        var cacheFiles = dirStats(File(filesDir, "dev_logs")).second
         for (bucket in regenerableBuckets) {
             val (b, n) = dirStats(dirFor(context, bucket))
             cacheBytes += b
@@ -95,6 +99,10 @@ object UnifiedMobileCache {
             appCtx.cacheDir.listFiles { f ->
                 f.isFile && f.name.endsWith(".clypra.json") && f.lastModified() < staleCutoffMs
             }?.forEach { stale -> runCatching { stale.delete() } }
+            // Sweep orphan export temp files off the main UI thread (moved from MainActivity.onCreate).
+            runCatching {
+                com.clypra.mobile.prototype.engine.VideoExportEngine.cleanupOrphans(appCtx, olderThanMs = 3_600_000L)
+            }
         }
     }
 

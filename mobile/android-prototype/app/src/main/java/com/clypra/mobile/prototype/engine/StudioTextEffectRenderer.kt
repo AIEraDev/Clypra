@@ -36,7 +36,18 @@ object StudioTextEffectRenderer {
 
     @Volatile private var webView: WebView? = null
     @Volatile private var isReady = false
+    @Volatile private var isOffline = false
     @Volatile private var appContext: Context? = null
+
+    fun setOffline(offline: Boolean) {
+        isOffline = offline
+        mainHandler.post {
+            webView?.let { wv ->
+                wv.settings.blockNetworkLoads = offline
+                wv.evaluateJavascript("window.__clypraOffline = ${if (offline) "true" else "false"};", null)
+            }
+        }
+    }
 
     private data class PendingMeta(val key: String, val diskFile: File?, val kindTag: Int) // 0=fx, 1=tpl, 2=caption
 
@@ -345,6 +356,7 @@ object StudioTextEffectRenderer {
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.blockNetworkLoads = isOffline
             addJavascriptInterface(JsBridge(), "ClypraHost")
             webViewClient = object : android.webkit.WebViewClient() {
                 override fun onRenderProcessGone(
