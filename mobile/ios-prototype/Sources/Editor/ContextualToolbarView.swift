@@ -317,7 +317,7 @@ struct ContextualToolbarView: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(color)
-                .frame(width: 60, height: 54)
+                .frame(width: 56, height: 54)
 
                 if hasNested {
                     Circle()
@@ -342,7 +342,7 @@ struct ContextualToolbarView: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(color)
-                .frame(width: 60, height: 54)
+                .frame(width: 56, height: 54)
 
                 if hasNested {
                     Circle()

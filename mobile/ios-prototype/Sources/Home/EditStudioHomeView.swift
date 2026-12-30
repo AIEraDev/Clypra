@@ -546,7 +546,7 @@ private struct ToolBentoCard: View {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(accent.opacity(isDark ? 0.15 : 0.12))
                     .frame(width: 38, height: 38)
-                    .overlay(ClypraIcon(name: icon, size: 18).foregroundColor(accent))
+                    .overlay(ClypraIcon(name: icon, size: 19).foregroundColor(accent))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label)
                         .font(ClypraFont.sans(13, weight: .semibold))

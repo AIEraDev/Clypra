@@ -784,7 +784,7 @@ struct TextSheetView: View {
                         .font(ClypraFont.sans(fontSz, weight: .heavy))
                         .foregroundColor(fgColor)
                 }
-                .lineLimit(3)
+                .lineLimit(1)
                 .minimumScaleFactor(0.68)
                 .multilineTextAlignment(mAlign)
             } else if styleId == "outline" {

@@ -242,7 +242,7 @@ struct MediaPickerSheetView: View {
                                             .tracking(-0.2)
                                             .foregroundColor(p.textPrimary)
                                             .padding(.top, 18)
-                                        Text("Allow Photo Library access to browse Recents here, or tap Open Files to pick with zero permissions.")
+                                        Text("Grant photo and video access to browse your Recents here, or use Files to pick items without permission.")
                                             .font(ClypraFont.sans(13))
                                             .lineSpacing(4)
                                             .foregroundColor(p.textMuted)

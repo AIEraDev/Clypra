@@ -55,7 +55,7 @@ struct SpotlightSearchOverlay: View {
         let hairline = isDark ? Color.white.opacity(0.08) : p.borderDefault
         let scrim = (isDark ? Color(hex: 0x06090D) : Color(hex: 0xF0F4F8)).opacity(Double((isDark ? 0.80 : 0.86) * enterProgress))
 
-        let results = computeResults()
+        let (results, elapsedMs) = computeResultsWithTiming()
         let cleanHighlight = query.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: "^[>#]", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
@@ -134,8 +134,9 @@ struct SpotlightSearchOverlay: View {
                                     .overlay(Capsule().stroke(active ? p.accentPrimary : hairline, lineWidth: 0.5))
                             }
                         }
-                        Text("\(results.count) matches")
+                        Text("\(results.count) · \(String(format: "%.1f", elapsedMs))ms")
                             .font(ClypraFont.mono(10))
+                            .monospacedDigit()
                             .foregroundColor(p.textMuted)
                             .padding(.leading, 4)
                     }
@@ -280,23 +281,30 @@ struct SpotlightSearchOverlay: View {
         ]
     }
 
+    private func computeResultsWithTiming() -> ([SpotlightEntry], Double) {
+        let start = CFAbsoluteTimeGetCurrent()
+        let items = computeResults()
+        let ms = max(0.1, (CFAbsoluteTimeGetCurrent() - start) * 1000.0)
+        return (items, ms)
+    }
+
     private func computeResults() -> [SpotlightEntry] {
         let lower = query.trimmingCharacters(in: .whitespaces).lowercased()
         let cmds = allCommands()
         var out: [SpotlightEntry] = []
 
         if lower.hasPrefix(">") {
-            let cq = String(lower.dropFirst()).trimmingCharacters(in: .whitespaces)
-            for c in cmds where cq.isEmpty || fuzzy(c.trigger.lowercased(), cq) || fuzzy(c.title.lowercased(), cq) {
+            let cmdQuery = String(lower.dropFirst()).trimmingCharacters(in: .whitespaces)
+            for c in cmds where cmdQuery.isEmpty || fuzzy(c.trigger.lowercased(), cmdQuery) || fuzzy(c.title.lowercased(), cmdQuery) {
                 out.append(.command(c))
             }
         } else if lower.hasPrefix("#") {
             let tag = String(lower.dropFirst()).trimmingCharacters(in: .whitespaces)
             let apiCatalog = store.catalogRepo.allCachedApiItems()
-            for pr in store.projects where tag.isEmpty || (tag == "missing" && pr.missingAssetCount > 0) || pr.aspectRatio.lowercased().contains(tag) {
+            for pr in store.projects where tag.isEmpty || (tag == "missing" && pr.missingAssetCount > 0) || pr.aspectRatio.lowercased().contains(tag) || pr.name.lowercased().contains(tag) {
                 out.append(.project(pr, store.formatTimecode(pr.totalDurationSec)))
             }
-            for item in apiCatalog where tag.isEmpty || item.category.lowercased().contains(tag) || item.title.lowercased().contains(tag) {
+            for item in apiCatalog where tag.isEmpty || (tag == "cached" && store.catalogRepo.isCached(item.id)) || item.category.lowercased().contains(tag) || item.kind.rawValue.lowercased().contains(tag) || item.title.lowercased().contains(tag) {
                 out.append(.catalog(item, store.catalogRepo.isCached(item.id)))
             }
         } else {
@@ -322,7 +330,7 @@ struct SpotlightSearchOverlay: View {
                 }
             }
         }
-        return Array(out.prefix(20))
+        return Array(out.prefix(24))
     }
 
     private func fuzzy(_ hay: String, _ needle: String) -> Bool {

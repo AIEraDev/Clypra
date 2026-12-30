@@ -386,6 +386,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                 liveTemplateControlsJson = TextTemplateMeta.encodeControls(selectedTemplateControls) ?: "{}",
                 liveTemplateDurationSec = selectedTemplateMeta?.durationSec ?: 4.0,
                 liveTemplateHeroSec = selectedTemplateMeta?.heroTimeSec ?: 1.0,
+                isUpper = isUpper,
                 badgeLabel = (if (tab == TextStudioTab.TEMPLATES) selectedTemplateItem?.title else null)
                     ?: (if (tab == TextStudioTab.EFFECTS) selectedEffectItem?.title else null)
                     ?: selectedTemplateItem?.title
@@ -1436,12 +1437,14 @@ private fun LiveTextPreviewStage(
     liveTemplateControlsJson: String = "{}",
     liveTemplateDurationSec: Double = 4.0,
     liveTemplateHeroSec: Double = 1.0,
+    isUpper: Boolean = false,
     badgeLabel: String
 ) {
     val palette = LocalClypraPalette.current
     val styleId = effectStyle.lowercase()
     val isPlaceholder = text.isBlank()
-    val displayText = if (isPlaceholder) "Your Title" else text
+    val rawDisplay = if (isPlaceholder) "Your Title" else text
+    val displayText = if (isUpper || styleId == "cinema") rawDisplay.uppercase(Locale.getDefault()) else rawDisplay
     val fgColor = if (styleId == "gold") Color(0xFFFCD34D) else Color(colorHex)
     val fontSp = (fontSize * 0.62f).coerceIn(12f, 26f).sp
     val trackingSp = if (styleId == "cinema") 2.4.sp else 0.sp
@@ -1553,7 +1556,8 @@ private fun LiveTextPreviewStage(
                 )
             } else if (!liveRawJson.isNullOrBlank()) {
                 val ctx = LocalContext.current
-                val liveTxt = text.trim().ifEmpty { liveSampleText }
+                val rawLiveTxt = text.trim().ifEmpty { liveSampleText }
+                val liveTxt = if (isUpper) rawLiveTxt.uppercase(Locale.getDefault()) else rawLiveTxt
                 var fxBmp by remember(liveRawJson, liveTxt) {
                     mutableStateOf(StudioTextEffectRenderer.getCached(ctx, liveRawJson, liveTxt))
                 }
