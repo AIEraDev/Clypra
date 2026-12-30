@@ -299,6 +299,7 @@ export class NativeRasterBridge {
       expandedPointText?: boolean;
       baseWidth?: number;
       baseHeight?: number;
+      rasterScale?: number;
     }
   >();
   private readonly imageCache = new Map<string, Promise<void>>();
@@ -421,6 +422,7 @@ export class NativeRasterBridge {
             scene,
             options.phase ?? "visible-playback",
             options.nonBlockingText === true,
+            options.rasterScale,
           )
         : Promise.resolve([]),
       hasComplexBg
@@ -1299,12 +1301,22 @@ export class NativeRasterBridge {
     scene: EvaluatedScene,
     phase: TextRenderTracePhase,
     nonBlocking: boolean,
+    rasterScale?: number,
   ): Promise<NativeRasterLayerSnapshot[]> {
     this.lastTextRasterDiagnostics = {};
     const layers = scene.visualLayers.filter(
       (layer) => layer.layerType === "text",
     );
     if (layers.length === 0) return [];
+
+    const safeScale =
+      typeof rasterScale === "number" &&
+      Number.isFinite(rasterScale) &&
+      rasterScale > 0
+        ? Math.min(4, Math.max(1, rasterScale))
+        : 1;
+    const scaleKeySuffix =
+      safeScale !== 1 ? `:rs=${safeScale.toFixed(3)}` : "";
 
     if (
       nonBlocking &&
@@ -1362,8 +1374,9 @@ export class NativeRasterBridge {
             });
           }
           const bleed = this.textSnapshotBleedByLayerId.get(layer.layerId);
-          const texW = previous.width;
-          const texH = previous.height;
+          const snapScale = bleed?.rasterScale && bleed.rasterScale > 0 ? bleed.rasterScale : 1;
+          const texW = previous.width / snapScale;
+          const texH = previous.height / snapScale;
           const isTemplate =
             layer.clipKind === "text-template" || Boolean(layer.templateId);
           const isEffect = Boolean(layer.styleId);
@@ -1470,7 +1483,7 @@ export class NativeRasterBridge {
     }
 
     const pendingAssets = layers.map(async (layer) => {
-      const key = buildNativeTextRasterKey(layer);
+      const key = `${buildNativeTextRasterKey(layer)}${scaleKeySuffix}`;
       this.lastTextRasterDiagnostics[layer.layerId] = this.textCache.has(key)
         ? "hit"
         : "miss";
@@ -1478,14 +1491,14 @@ export class NativeRasterBridge {
       const existingBleed = hadCachedKey
         ? this.textSnapshotBleedByLayerId.get(layer.layerId)
         : undefined;
-      const asset = await this.getTextRaster(layer, key, phase);
+      const asset = await this.getTextRaster(layer, key, phase, safeScale);
       // Pixels are immutable; placement is not. Entry/leave motion and
       // opacity must be expressed as native compositor uniforms instead of
       // causing a new Canvas raster and GPU upload every frame.
       // Compute display dimensions from animation scale so the GPU quad
       // scales the immutable texture rather than triggering re-rasterization.
-      const texW = asset.width;
-      const texH = asset.height;
+      const texW = asset.width / safeScale;
+      const texH = asset.height / safeScale;
       const isTemplate =
         layer.clipKind === "text-template" || Boolean(layer.templateId);
       const isEffect = Boolean(layer.styleId);
@@ -1625,6 +1638,7 @@ export class NativeRasterBridge {
               ? layer.height
               : ((layer as { baseHeight?: number }).baseHeight ?? layer.height)))
           : ((layer as { baseHeight?: number }).baseHeight ?? layer.height),
+        rasterScale: safeScale,
       });
       return positioned;
     });
@@ -1652,6 +1666,7 @@ export class NativeRasterBridge {
     layer: NativeTextLayer,
     key: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     let raster = this.textCache.get(key);
     if (!raster) {
@@ -1662,8 +1677,9 @@ export class NativeRasterBridge {
         contentLength: layer.text.length,
         width: layer.width,
         height: layer.height,
+        rasterScale,
       });
-      raster = this._buildTextRaster(layer, key, phase);
+      raster = this._buildTextRaster(layer, key, phase, rasterScale);
       this.textCache.set(key, raster);
       evictOldest(this.textCache, MAX_TEXT_CACHE_ENTRIES);
       void raster.catch(() => {
@@ -1710,6 +1726,7 @@ export class NativeRasterBridge {
     layer: NativeTextLayer,
     key: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const isTemplate =
       Boolean(layer.templateId) || layer.clipKind === "text-template";
@@ -1721,6 +1738,7 @@ export class NativeRasterBridge {
           layer,
           key,
           phase,
+          rasterScale,
         );
         recordRendererByClipKind(textKind(layer), "worker-template");
         return asset;
@@ -1730,7 +1748,7 @@ export class NativeRasterBridge {
           err,
         );
         recordRendererByClipKind(textKind(layer), "canvas-2d-fallback");
-        return rasterizeTextLayerForNative(layer, { phase });
+        return rasterizeTextLayerForNative(layer, { phase, rasterScale });
       }
     }
 
@@ -1798,6 +1816,7 @@ export class NativeRasterBridge {
               evalHeight,
               key,
               phase,
+              rasterScale,
             );
           recordRendererByClipKind(textKind(layer), "worker-effect");
           return asset;
@@ -1813,7 +1832,7 @@ export class NativeRasterBridge {
 
     // ── Plain text + legacy effects + cold definition path: main thread ────────
     recordRendererByClipKind(textKind(layer), "canvas-2d");
-    return rasterizeTextLayerForNative(layer, { phase });
+    return rasterizeTextLayerForNative(layer, { phase, rasterScale });
   }
 
   private async prepareTextAsset(input: TextPreparationInput): Promise<void> {

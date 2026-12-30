@@ -1754,8 +1754,15 @@ export async function rasterizeTextLayerForNative(
     phase?: TextRenderTracePhase;
     rendererPath?: "native-raster" | "webview-canvas";
     deferTelemetry?: boolean;
+    rasterScale?: number;
   } = {},
 ): Promise<NativeTextRasterAsset> {
+  const safeRasterScale =
+    typeof options.rasterScale === "number" &&
+    Number.isFinite(options.rasterScale) &&
+    options.rasterScale > 0
+      ? Math.min(4, Math.max(1, options.rasterScale))
+      : 1;
   // Preserve the authored empty value in project state, but keep the preview
   // geometry valid while the user is clearing or replacing text.
   if (resolvePreviewText(layer.text) !== layer.text) {
@@ -1877,6 +1884,7 @@ export async function rasterizeTextLayerForNative(
           layer,
           rasterKey,
           options.phase ?? "visible-playback",
+          safeRasterScale,
         );
       } catch (err) {
         console.warn(
@@ -1947,6 +1955,7 @@ export async function rasterizeTextLayerForNative(
           evalHeight,
           rasterKey,
           options.phase ?? "visible-playback",
+          safeRasterScale,
         );
       } catch (err) {
         console.warn(
@@ -2051,14 +2060,20 @@ export async function rasterizeTextLayerForNative(
     };
   }
 
-  const canvas = createCanvas(width, height);
+  const effectiveScale = Math.max(
+    1,
+    Math.min(safeRasterScale, 8192 / Math.max(1, width, height)),
+  );
+  const scaledWidth = Math.max(1, Math.round(width * effectiveScale));
+  const scaledHeight = Math.max(1, Math.round(height * effectiveScale));
+  const canvas = createCanvas(scaledWidth, scaledHeight);
   const ctx = get2DContext(canvas, { alpha: true });
   if (!ctx)
     throw new Error(
       "Unable to create a 2D context for native text rasterization",
     );
 
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(effectiveScale, 0, 0, effectiveScale, 0, 0);
   ctx.clearRect(0, 0, width, height);
   const rasterLayer =
     baseWidth === layer.width && baseHeight === layer.height
@@ -2077,15 +2092,19 @@ export async function rasterizeTextLayerForNative(
   // template frames. Uint8ClampedArray is accepted directly by createImageData
   // (browser canvas path) and converted to number[] only at the Tauri IPC
   // boundary where the JSON serializer actually requires it.
-  const rgba = ctx.getImageData(0, 0, width, height).data;
+  const rgba = ctx.getImageData(0, 0, scaledWidth, scaledHeight).data;
   const readbackMs = performance.now() - readbackStartedAt;
   const cropKey = getTemplateCropCacheKey(layer);
-  const effectiveCropKey =
-    cropKey && layer.templateAnimated
-      ? `${cropKey}:t${Math.round((layer.time ?? 0) * 30)}`
+  const baseCropKey =
+    cropKey && effectiveScale !== 1
+      ? `${cropKey}:rs${effectiveScale.toFixed(3)}`
       : cropKey;
+  const effectiveCropKey =
+    baseCropKey && layer.templateAnimated
+      ? `${baseCropKey}:t${Math.round((layer.time ?? 0) * 30)}`
+      : baseCropKey;
   const croppedTemplate = effectiveCropKey
-    ? cropTemplateAsset(rgba, width, height, effectiveCropKey)
+    ? cropTemplateAsset(rgba, scaledWidth, scaledHeight, effectiveCropKey)
     : null;
   const hasActiveMotionPhase =
     layer.motionInProgress !== undefined ||
@@ -2097,7 +2116,7 @@ export async function rasterizeTextLayerForNative(
     getTextRenderKind(layer) === "plain" &&
     !layer.background &&
     !(layer as { backgroundColor?: string }).backgroundColor
-      ? cropTransparentBounds(rgba, width, height)
+      ? cropTransparentBounds(rgba, scaledWidth, scaledHeight)
       : null;
   const croppedAsset = croppedTemplate ?? croppedPlainText;
   const cacheKey = buildNativeTextRasterKey(layer);
@@ -2119,7 +2138,7 @@ export async function rasterizeTextLayerForNative(
       (options.rendererPath ?? "native-raster") === "webview-canvas"
         ? readbackMs
         : 0,
-    outputPixels: width * height,
+    outputPixels: scaledWidth * scaledHeight,
     totalMs,
     operation:
       layer.animationOperation ??
@@ -2141,10 +2160,10 @@ export async function rasterizeTextLayerForNative(
   }
 
   const resolvedX = croppedAsset
-    ? layer.x + originOffsetX - bleedX + croppedAsset.offsetX
+    ? layer.x + originOffsetX - bleedX + croppedAsset.offsetX / effectiveScale
     : layer.x + originOffsetX - bleedX;
   const resolvedY = croppedAsset
-    ? layer.y + originOffsetY - bleedY + croppedAsset.offsetY
+    ? layer.y + originOffsetY - bleedY + croppedAsset.offsetY / effectiveScale
     : layer.y + originOffsetY - bleedY;
   const resolvedBleedX = resolvedX - layer.x;
   const resolvedBleedY = resolvedY - layer.y;
@@ -2152,8 +2171,8 @@ export async function rasterizeTextLayerForNative(
     baseWidth > (layer.baseWidth ?? layer.width) ||
     baseHeight > (layer.baseHeight ?? layer.height);
   const outputRgba = croppedAsset?.rgba ?? rgba;
-  const outputWidth = croppedAsset?.width ?? width;
-  const outputHeight = croppedAsset?.height ?? height;
+  const outputWidth = croppedAsset?.width ?? scaledWidth;
+  const outputHeight = croppedAsset?.height ?? scaledHeight;
 
   return {
     layerId: layer.layerId,

@@ -306,12 +306,13 @@ export class TemplateRasterizerWorkerClient {
     layer: EvaluatedTextLayer,
     rasterKey: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const existing = this.inFlight.get(rasterKey);
     if (existing) {
       return existing;
     }
-    const promise = this._doRasterizeTemplate(layer, rasterKey, phase);
+    const promise = this._doRasterizeTemplate(layer, rasterKey, phase, rasterScale);
     this.inFlight.set(rasterKey, promise);
     void promise.finally(() => this.inFlight.delete(rasterKey)).catch(() => {});
     return promise;
@@ -321,6 +322,7 @@ export class TemplateRasterizerWorkerClient {
     layer: EvaluatedTextLayer,
     rasterKey: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const totalStartedAt = performance.now();
 
@@ -330,7 +332,7 @@ export class TemplateRasterizerWorkerClient {
       // which handles lazy-loading from the catalog.
       const { rasterizeTextLayerForNative } =
         await import("@/components/editor/preview/nativeTextPreview");
-      return rasterizeTextLayerForNative(layer, { phase });
+      return rasterizeTextLayerForNative(layer, { phase, rasterScale });
     }
 
     const renderInputs = resolveRenderInputs(layer, artifact);
@@ -350,6 +352,7 @@ export class TemplateRasterizerWorkerClient {
             layerWidth: layer.width,
             layerHeight: layer.height,
             controlValues: renderInputs.controlValues,
+            rasterScale,
           } as Omit<WorkerRenderTemplateMessage, "id">,
           `RENDER_TEMPLATE:${phase}`,
         );
@@ -387,7 +390,7 @@ export class TemplateRasterizerWorkerClient {
     // Worker unavailable or failed — fall back to main-thread rasterizer.
     const { rasterizeTextLayerForNative } =
       await import("@/components/editor/preview/nativeTextPreview");
-    return rasterizeTextLayerForNative(layer, { phase });
+    return rasterizeTextLayerForNative(layer, { phase, rasterScale });
   }
 
   // ─── Effect rasterization ──────────────────────────────────────────────────
@@ -414,6 +417,7 @@ export class TemplateRasterizerWorkerClient {
     canvasHeight: number,
     rasterKey: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const existing = this.inFlight.get(rasterKey);
     if (existing) {
@@ -426,6 +430,7 @@ export class TemplateRasterizerWorkerClient {
       canvasHeight,
       rasterKey,
       phase,
+      rasterScale,
     );
     this.inFlight.set(rasterKey, promise);
     void promise.finally(() => this.inFlight.delete(rasterKey)).catch(() => {});
@@ -439,6 +444,7 @@ export class TemplateRasterizerWorkerClient {
     canvasHeight: number,
     rasterKey: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const totalStartedAt = performance.now();
 
@@ -452,6 +458,7 @@ export class TemplateRasterizerWorkerClient {
             time: layer.time ?? 0,
             evalWidth: canvasWidth,
             evalHeight: canvasHeight,
+            rasterScale,
           } as Omit<WorkerRenderEffectMessage, "id">,
           `RENDER_EFFECT:${phase}`,
         );
@@ -502,12 +509,13 @@ export class TemplateRasterizerWorkerClient {
     layer: EvaluatedTextLayer,
     rasterKey: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const existing = this.inFlight.get(rasterKey);
     if (existing) {
       return existing;
     }
-    const promise = this._doRasterizeCaption(layer, rasterKey, phase);
+    const promise = this._doRasterizeCaption(layer, rasterKey, phase, rasterScale);
     this.inFlight.set(rasterKey, promise);
     void promise.finally(() => this.inFlight.delete(rasterKey)).catch(() => {});
     return promise;
@@ -517,6 +525,7 @@ export class TemplateRasterizerWorkerClient {
     layer: EvaluatedTextLayer,
     rasterKey: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const totalStartedAt = performance.now();
     const cue = layer.captionCue;
@@ -525,7 +534,7 @@ export class TemplateRasterizerWorkerClient {
       const { rasterizeTextLayerForNative } = await import(
         "@/components/editor/preview/nativeTextPreview"
       );
-      return rasterizeTextLayerForNative(layer, { phase });
+      return rasterizeTextLayerForNative(layer, { phase, rasterScale });
     }
 
     const canvasWidth = Math.max(
@@ -551,6 +560,7 @@ export class TemplateRasterizerWorkerClient {
               canvasHeight,
               fontFamily: preset.fontFamily,
               timeMs: layer.captionTimeMs,
+              rasterScale,
               phase,
             } as Omit<WorkerRenderCaptionMessage, "id">,
             `RENDER_CAPTION:${phase}`,

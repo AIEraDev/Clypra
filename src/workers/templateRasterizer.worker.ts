@@ -115,6 +115,7 @@ export interface WorkerRenderTemplateMessage {
   layerWidth: number;
   layerHeight: number;
   controlValues: Record<string, unknown>;
+  rasterScale?: number;
   phase?: string;
 }
 
@@ -125,6 +126,7 @@ export interface WorkerRenderEffectMessage {
   time: number;
   evalWidth: number;
   evalHeight: number;
+  rasterScale?: number;
   phase?: string;
 }
 
@@ -137,10 +139,26 @@ export interface WorkerRenderCaptionMessage {
   canvasWidth: number;
   canvasHeight: number;
   scale?: number;
+  rasterScale?: number;
   positionYRatio?: number;
   timeMs?: number;
   fontFamily?: string;
   phase?: string;
+}
+
+const MAX_WORKER_RASTER_DIMENSION = 8192;
+
+function resolveWorkerRasterScale(
+  requested: number | undefined,
+  logicalWidth: number,
+  logicalHeight: number,
+): number {
+  const base =
+    typeof requested === "number" && Number.isFinite(requested) && requested > 0
+      ? Math.min(4, Math.max(1, requested))
+      : 1;
+  const maxDim = Math.max(1, logicalWidth, logicalHeight);
+  return Math.max(1, Math.min(base, MAX_WORKER_RASTER_DIMENSION / maxDim));
 }
 
 export interface WorkerDisposeMessage {
@@ -261,8 +279,15 @@ async function handleRenderTemplate(
     controlValues,
   } = msg;
 
-  const width = Math.max(1, Math.round(layerWidth));
-  const height = Math.max(1, Math.round(layerHeight));
+  const logicalWidth = Math.max(1, Math.round(layerWidth));
+  const logicalHeight = Math.max(1, Math.round(layerHeight));
+  const scale = resolveWorkerRasterScale(
+    msg.rasterScale,
+    logicalWidth,
+    logicalHeight,
+  );
+  const width = Math.max(1, Math.round(logicalWidth * scale));
+  const height = Math.max(1, Math.round(logicalHeight * scale));
 
   // Ensure all fonts used by text nodes in the template are loaded in worker
   if (artifact?.document?.nodes) {
@@ -298,8 +323,8 @@ async function handleRenderTemplate(
 
   // If layer is sized to content bounds, render directly into layer dimensions with exact offset translation.
   const isContentBounded =
-    width < docWidth * 0.85 &&
-    height < docHeight * 0.85 &&
+    logicalWidth < docWidth * 0.85 &&
+    logicalHeight < docHeight * 0.85 &&
     contentBounds.width > 0 &&
     contentBounds.height > 0;
 
@@ -311,13 +336,14 @@ async function handleRenderTemplate(
   let croppedHeight = height;
 
   if (isContentBounded) {
-    const scale = width / Math.max(1, contentBounds.width);
-    const uniformWidth = Math.max(1, Math.round(docWidth * scale));
-    const uniformHeight = Math.max(1, Math.round(docHeight * scale));
-    const offsetX0 = -Math.round(contentBounds.minX * scale);
-    const offsetY0 = -Math.round(contentBounds.minY * scale);
+    const contentScale = logicalWidth / Math.max(1, contentBounds.width);
+    const uniformWidth = Math.max(1, Math.round(docWidth * contentScale));
+    const uniformHeight = Math.max(1, Math.round(docHeight * contentScale));
+    const offsetX0 = -Math.round(contentBounds.minX * contentScale);
+    const offsetY0 = -Math.round(contentBounds.minY * contentScale);
 
     ctx.save();
+    ctx.scale(scale, scale);
     ctx.translate(offsetX0, offsetY0);
     renderTextTemplateToCanvas(ctx, {
       artifact,
@@ -336,8 +362,8 @@ async function handleRenderTemplate(
   } else {
     const layout = calculateOptimalTemplateLayout(
       artifact,
-      width,
-      height,
+      logicalWidth,
+      logicalHeight,
       controlValues,
     );
     const uniformWidth = layout.uniformWidth;
@@ -346,6 +372,7 @@ async function handleRenderTemplate(
     const offsetY0 = layout.offsetY;
 
     ctx.save();
+    ctx.scale(scale, scale);
     ctx.translate(offsetX0, offsetY0);
     renderTextTemplateToCanvas(ctx, {
       artifact,
@@ -370,7 +397,7 @@ async function handleRenderTemplate(
       bounds = staticBoundsCache.get(staticCacheKey) ?? null;
     } else {
       const imgData = ctx.getImageData(0, 0, width, height);
-      bounds = findVisibleBounds(imgData.data, width, height, 8);
+      bounds = findVisibleBounds(imgData.data, width, height, Math.round(8 * scale));
       if (staticCacheKey) {
         if (staticBoundsCache.size >= MAX_WORKER_BOUNDS_CACHE) {
           const oldest = staticBoundsCache.keys().next().value;
@@ -383,8 +410,12 @@ async function handleRenderTemplate(
     if (!bounds) {
       bitmap = createBlankBitmap();
     } else {
-      offsetX = bounds.left;
-      offsetY = bounds.top;
+      // Crop window stays in texture pixels; returned offsetX/offsetY are in
+      // logical canvas units so compositor placement matches 1x preview.
+      const cropX = bounds.left;
+      const cropY = bounds.top;
+      offsetX = cropX / scale;
+      offsetY = cropY / scale;
       croppedWidth = Math.max(1, bounds.width);
       croppedHeight = Math.max(1, bounds.height);
 
@@ -393,8 +424,8 @@ async function handleRenderTemplate(
       if (croppedCtx) {
         croppedCtx.drawImage(
           offscreen,
-          offsetX,
-          offsetY,
+          cropX,
+          cropY,
           croppedWidth,
           croppedHeight,
           0,
@@ -463,8 +494,15 @@ async function handleRenderEffect(
 ): Promise<void> {
   const { id, sceneDocument, time, evalWidth, evalHeight } = msg;
 
-  const width = Math.max(1, Math.round(evalWidth));
-  const height = Math.max(1, Math.round(evalHeight));
+  const logicalWidth = Math.max(1, Math.round(evalWidth));
+  const logicalHeight = Math.max(1, Math.round(evalHeight));
+  const scale = resolveWorkerRasterScale(
+    msg.rasterScale,
+    logicalWidth,
+    logicalHeight,
+  );
+  const width = Math.max(1, Math.round(logicalWidth * scale));
+  const height = Math.max(1, Math.round(logicalHeight * scale));
 
   // Ensure font in scene document is loaded in worker
   const sceneText = (sceneDocument as any)?.text;
@@ -478,15 +516,18 @@ async function handleRenderEffect(
   if (!evalCtx) throw new Error("OffscreenCanvas 2D context not available");
   evalCtx.clearRect(0, 0, width, height);
 
+  evalCtx.save();
+  evalCtx.scale(scale, scale);
   renderTextEffectToCanvas(evalCtx, {
     source: sceneDocument as any,
     context: {
       environment: "editor",
       time,
-      width,
-      height,
+      width: logicalWidth,
+      height: logicalHeight,
     },
   });
+  evalCtx.restore();
 
   const staticEffectKey = computeStaticEffectKey(sceneDocument, width, height);
 
@@ -495,7 +536,7 @@ async function handleRenderEffect(
     bounds = staticBoundsCache.get(staticEffectKey) ?? null;
   } else {
     const imgData = evalCtx.getImageData(0, 0, width, height);
-    bounds = findVisibleBounds(imgData.data, width, height, 16);
+    bounds = findVisibleBounds(imgData.data, width, height, Math.round(16 * scale));
     if (staticEffectKey) {
       if (staticBoundsCache.size >= MAX_WORKER_BOUNDS_CACHE) {
         const oldest = staticBoundsCache.keys().next().value;
@@ -513,11 +554,13 @@ async function handleRenderEffect(
 
   if (!bounds) {
     bitmap = createBlankBitmap();
-    offsetX = Math.round(width / 2);
-    offsetY = Math.round(height / 2);
+    offsetX = Math.round(logicalWidth / 2);
+    offsetY = Math.round(logicalHeight / 2);
   } else {
-    offsetX = bounds.left;
-    offsetY = bounds.top;
+    const cropX = bounds.left;
+    const cropY = bounds.top;
+    offsetX = cropX / scale;
+    offsetY = cropY / scale;
     croppedWidth = Math.max(1, bounds.width);
     croppedHeight = Math.max(1, bounds.height);
 
@@ -526,8 +569,8 @@ async function handleRenderEffect(
     if (croppedCtx) {
       croppedCtx.drawImage(
         evalCanvas,
-        offsetX,
-        offsetY,
+        cropX,
+        cropY,
         croppedWidth,
         croppedHeight,
         0,
@@ -582,8 +625,15 @@ async function handleRenderCaption(
   }
 
   const rasterStart = performance.now();
-  const width = Math.max(1, Math.round(canvasWidth));
-  const height = Math.max(1, Math.round(canvasHeight));
+  const logicalWidth = Math.max(1, Math.round(canvasWidth));
+  const logicalHeight = Math.max(1, Math.round(canvasHeight));
+  const rScale = resolveWorkerRasterScale(
+    msg.rasterScale,
+    logicalWidth,
+    logicalHeight,
+  );
+  const width = Math.max(1, Math.round(logicalWidth * rScale));
+  const height = Math.max(1, Math.round(logicalHeight * rScale));
 
   const offscreen = new OffscreenCanvas(width, height);
   const ctx = offscreen.getContext("2d", { alpha: true });
@@ -591,20 +641,25 @@ async function handleRenderCaption(
 
   ctx.clearRect(0, 0, width, height);
 
+  ctx.save();
+  ctx.scale(rScale, rScale);
   const result = renderCaptionToCanvas(ctx, {
     cue,
     activeWordIndex,
     preset,
-    canvasWidth: width,
-    canvasHeight: height,
+    canvasWidth: logicalWidth,
+    canvasHeight: logicalHeight,
     scale,
     positionYRatio,
     timeMs,
   });
+  ctx.restore();
 
   const bounds = result.bounds;
-  const croppedWidth = Math.max(1, bounds.width);
-  const croppedHeight = Math.max(1, bounds.height);
+  const cropX = Math.max(0, Math.round(bounds.x * rScale));
+  const cropY = Math.max(0, Math.round(bounds.y * rScale));
+  const croppedWidth = Math.max(1, Math.round(bounds.width * rScale));
+  const croppedHeight = Math.max(1, Math.round(bounds.height * rScale));
 
   let bitmap: ImageBitmap;
   const cropped = new OffscreenCanvas(croppedWidth, croppedHeight);
@@ -612,8 +667,8 @@ async function handleRenderCaption(
   if (croppedCtx) {
     croppedCtx.drawImage(
       offscreen,
-      bounds.x,
-      bounds.y,
+      cropX,
+      cropY,
       croppedWidth,
       croppedHeight,
       0,
