@@ -311,7 +311,11 @@ export type KineticCapabilityKey =
   | "text.spans"
   | "text.wordTimingsCanonical";
 
-export function getClientKineticCapabilities(): Record<KineticCapabilityKey, boolean> {
+export const KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH = 0.012 as const;
+
+export function getClientKineticCapabilities(): Record<KineticCapabilityKey, boolean> & {
+  maxBlurFractionOfWidth: number;
+} {
   const hasSegmenter =
     typeof Intl !== "undefined" &&
     typeof (Intl as { Segmenter?: unknown }).Segmenter === "function";
@@ -323,5 +327,6 @@ export function getClientKineticCapabilities(): Record<KineticCapabilityKey, boo
     "text.graphemeTracking": hasSegmenter,
     "text.spans": true,
     "text.wordTimingsCanonical": true,
+    maxBlurFractionOfWidth: KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH,
   };
 }

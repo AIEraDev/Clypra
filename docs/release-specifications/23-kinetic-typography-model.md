@@ -1,7 +1,8 @@
-# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 3)
+# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 4)
 
-> **Status:** Revision 3 (Phase 2 — Option 1b Approved) — Shared `evaluatePlanAt` Contract, Step 1 Mobile Placeholder Shipped (`a5176b4c`), Step 2 Parity Spike Measured, Step 3 Engine Slice Committed (`7179629`)
-> **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1` @ `7179629`, `clypra-kinetic-v1`, `clypra-mobile-compat-v1` @ `a5176b4c`)
+> **Status:** Revision 4 (Phase 3b Prep) — Canonical Blur `σ` Mapping, Geometric Pixel-Centre Convention (`0.029 px` Measured Parity), Mobile `maxBlurFractionOfWidth` Cap (`0.012`)
+> **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1`, `clypra-kinetic-v1`, `clypra-mobile-compat-v1` @ `a5176b4c`)
+> **Note:** Phase 3b-i/ii/iii (`nativeRasterBridge.ts`, `src-tauri/` WGSL) wait for the Step 0 quiet-machine baseline before any Rust build.
 > **Renderer Contract:** `TEXT_TEMPLATE_SCHEMA_VERSION = 4`, `TEXT_TEMPLATE_RENDERER_VERSION = "1.7.0"` (legacy `< 1.7.0` revisions verified **270/270 bit-identical** after both F3 and Step 3 renderer wiring).
 > **Reference Validation:** `reference-validated: PENDING` (no private reference frames found in `~/Documents/clypra-private-benchmarks/references/kinetic/`).
 > **Matte Policy:** `subjectMatteModels` stays **OFF**. Behind-subject uses baked `.clymatte` only on desktop; mobile uses capability-gated fallback/placeholder (see §14).
@@ -512,7 +513,12 @@ Do **NOT** create a second registry. Extend `src/core/capabilities/capabilityReg
 - **Step 2 Spike Parity & Color-Space Discovery (measured 2026-12-30):**
   - **Initial mismatch diagnosed:** Blurring straight (unpremultiplied) Canvas2D RGBA bled black RGB into edges, AND default linear `CIContext` working space diverged from Canvas2D sRGB (`PSNR = 27.86 dB`).
   - **Fix proven:** Blur **premultiplied** RGBA in **sRGB working space** (`CIContext(options: [.workingColorSpace: NSNull()])`) with Gaussian **`σ = radiusPx * 3 / 8`** (matching the 17-tap `σ = 3`-tap kernel).
-  - **Measured parity at 1080p:** iOS CoreImage vs desktop reference: **`PSNR = 56.95 dB`**, `maxCh = 5`, `centroidErr = 0.752 px`, `med = 3.74 ms / p95 = 18.23 ms` (60 frames, M1 Metal). Android 4-level pre-blurred cross-fade (`[0, 8, 16, 24] px`): **`PSNR = 48.37 dB`**. Both far exceed the `PSNR ≥ 30 dB, pos ≤ 1 px` parity bar.
+  - **Canonical blur & pixel-centre rules (Rev 4):**
+    - **Blur radius → Gaussian sigma:** `sigmaPx = blurFractionOfOutputWidth * outputWidthPx * (3 / 8)` (`KINETIC_BLUR_SIGMA_PER_RADIUS = 0.375`).
+    - **Raster padding:** `padPx = ceil(maxBlurFractionOfOutputWidth * outputWidthPx * 1.25)` on each edge (`KINETIC_BLUR_PADDING_MULTIPLIER = 1.25`).
+    - **Mobile blur cap:** `maxBlurFractionOfWidth = 0.012` (`KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH`, exposed on `document.maxBlurFractionOfWidth` and `getClientKineticCapabilities().maxBlurFractionOfWidth`). Templates exceeding `0.012` are capability-gated on mobile.
+    - **Pixel-centre / pivot convention:** `geometric-half-extent` — anchor `(0.5, 0.5)` maps to `(width / 2, height / 2)` (exact `CGRect.midX / midY` in CoreImage, `-w/2, -h/2` in Canvas2D, UV `0.5, 0.5` in `wgpu`). Diagnosed initial `0.752 px` offset was caused by unpremultiplied blur + linear-vs-sRGB gamma weighting (not pixel-centre); fixed premultiplied sRGB CoreImage measures **`err = 0.029 px` (`d = -0.029, -0.001 px`)** vs **`err = 1.015 px`** in linear default.
+  - **Measured parity at 1080p:** iOS CoreImage vs desktop reference: **`PSNR = 56.95 dB`**, `maxCh = 5`, `centroidErr = 0.029 px` (premultiplied sRGB), `med = 3.74 ms / p95 = 18.23 ms` (60 frames, M1 Metal). Android 4-level pre-blurred cross-fade (`[0, 8, 16, 24] px`): **`PSNR = 48.37 dB`**. Both far exceed the `PSNR ≥ 30 dB, pos ≤ 1 px` parity bar.
 - **`Intl.Segmenter` availability:** Measured `true` on macOS/iOS WebKit (`["A", "👋🏽", "B"]`). `segmentGraphemes()` falls back cleanly to `Array.from()` (code-point safe) on older Android System WebView builds (`< Chromium 87`).
 - **Two-part parity gate:** (a) exact numeric golden table `evaluate-plan-golden.json`, (b) per-platform pixel parity (`PSNR ≥ 30 dB`, centroid error `≤ 1 px` at 1080p).
 
