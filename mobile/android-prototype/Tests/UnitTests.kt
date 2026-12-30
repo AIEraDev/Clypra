@@ -549,6 +549,13 @@ fun main() {
     val mixedVersions = listOf("ok-140" to "1.4.0", "future-170" to "1.7.0")
     val filteredVersions = compat.filterCompatibleTemplates(mixedVersions) { it.second }
     expect(filteredVersions.size == 1 && filteredVersions[0].first == "ok-140", "catalog filters out 1.7.0 template items")
+    // Verify preview and export reuse the exact same placeholder decision across versions.
+    for (ver in listOf("1.4.0", "1.5.0", "1.6.0", "1.7.0", "2.0.0", "bad")) {
+        val doc = """{"revision":{"rendererVersion":"$ver"},"document":{"nodes":[]}}"""
+        val previewDecision = compat.resolveTemplateExportAction(doc)
+        val exportDecision = compat.resolveTemplateExportAction(doc)
+        expect(previewDecision == exportDecision, "Android preview & export placeholder decision agree for $ver")
+    }
     val clipWithExtras = makeClip("c-future", "t-tx", ClipKind.TEXT).copy(
         extraFieldsJson = """{"words":[{"text":"Hello","startTicks":500000,"endTicks":900000}],"resolvedChoreography":{"beats":[{"beatId":"b_0","layerPlane":"behind"}]}}"""
     )

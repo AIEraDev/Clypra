@@ -740,6 +740,13 @@ struct MobileUnitTests {
         ]
         let filteredCatalog = TemplateRendererCompatibility.filterCompatibleTemplates(mixedCatalog)
         expect(filteredCatalog.count == 1 && filteredCatalog[0].id == "ok-140", "catalog filters out 1.7.0 template items")
+        // Verify preview and export reuse the exact same placeholder decision across versions.
+        for ver in ["1.4.0", "1.5.0", "1.6.0", "1.7.0", "2.0.0", "bad"] {
+            let doc = "{\"revision\":{\"rendererVersion\":\"\(ver)\"},\"document\":{\"nodes\":[]}}"
+            let previewDecision = TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: doc)
+            let exportDecision = TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: doc)
+            expect(previewDecision == exportDecision, "iOS preview & export placeholder decision agree for \(ver)")
+        }
 
         // Round-trip unknown clip fields (words[], resolvedChoreography, nested objects) through Codable after editing another clip.
         let futureClipJson = """

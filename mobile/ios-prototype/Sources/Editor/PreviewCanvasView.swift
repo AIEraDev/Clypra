@@ -608,22 +608,39 @@ struct PreviewCanvasView: View {
         if let tplRaw = t.textTemplateSpecJson, !tplRaw.isEmpty {
             let localTime = max(0.0, min(t.durationSec, playheadSec - t.startTimeSec))
             let ctrlJson = t.textTemplateControlsJson ?? "{}"
-            StudioTextTemplateFrameView(
-                rawJson: tplRaw,
-                controlsJson: ctrlJson,
-                localTimeSec: localTime,
-                durationSec: max(0.5, t.durationSec),
-                isPlaying: isPlaying,
-                maxWidth: cW * 0.94,
-                maxHeight: max(72, canvasSize.height * 0.62),
-                fallbackTitle: headline,
-                fallbackSubtitle: subtitle,
-                accent: accent
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
-            )
+            switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: tplRaw) {
+            case .unsupportedPlaceholder(_, let message):
+                Text(message)
+                    .font(ClypraFont.sans(max(10, min(14, fontSz * 0.55)), weight: .semibold))
+                    .foregroundColor(Color(hex: 0xFDE68A))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: cW * 0.72)
+                    .background(Color(hex: 0x17171F).opacity(0.90))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(isSelected ? accent : Color(hex: 0xF59E0B), lineWidth: 1.5)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            case .renderTemplate:
+                StudioTextTemplateFrameView(
+                    rawJson: tplRaw,
+                    controlsJson: ctrlJson,
+                    localTimeSec: localTime,
+                    durationSec: max(0.5, t.durationSec),
+                    isPlaying: isPlaying,
+                    maxWidth: cW * 0.94,
+                    maxHeight: max(72, canvasSize.height * 0.62),
+                    fallbackTitle: headline,
+                    fallbackSubtitle: subtitle,
+                    accent: accent
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
+                )
+            }
         } else {
             let content = VStack(alignment: hAlign, spacing: max(1, fontSz * 0.12)) {
             if styleId == "api-spec", let spec = TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson), let rawJson = spec.rawJson {

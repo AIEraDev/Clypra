@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.TemplateRendererCompatibility
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.TextTemplateMeta
@@ -907,19 +908,40 @@ private fun StyledTextVisual(
     val tplRaw = t.textTemplateSpecJson?.takeIf { it.isNotBlank() }
 
     if (tplRaw != null) {
-        val localTime = (playheadSec - t.startTimeSec).coerceIn(0.0, t.durationSec.coerceAtLeast(0.5))
-        StudioTextTemplateFrame(
-            rawJson = tplRaw,
-            controlsJson = t.textTemplateControlsJson.orEmpty().ifBlank { "{}" },
-            localTimeSec = localTime,
-            durationSec = t.durationSec.coerceAtLeast(0.5),
-            isPlaying = isPlaying,
-            maxWidthDp = cW * 0.94f,
-            maxHeightDp = (canvasHeightDp * 0.62f).coerceAtLeast(72f),
-            fallbackTitle = t.textContent.ifBlank { "Template" },
-            fallbackSubtitle = t.textSubtitle,
-            accentColor = accentColor
-        )
+        val compatAction = TemplateRendererCompatibility.resolveTemplateExportAction(tplRaw)
+        if (compatAction is TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .widthIn(max = (cW * 0.72f).dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xE617171F))
+                    .border(1.5.dp, Color(0xFFF59E0B), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    compatAction.message,
+                    color = Color(0xFFFDE68A),
+                    fontSize = (fontSizeVal * 0.55f).coerceIn(10f, 14f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            val localTime = (playheadSec - t.startTimeSec).coerceIn(0.0, t.durationSec.coerceAtLeast(0.5))
+            StudioTextTemplateFrame(
+                rawJson = tplRaw,
+                controlsJson = t.textTemplateControlsJson.orEmpty().ifBlank { "{}" },
+                localTimeSec = localTime,
+                durationSec = t.durationSec.coerceAtLeast(0.5),
+                isPlaying = isPlaying,
+                maxWidthDp = cW * 0.94f,
+                maxHeightDp = (canvasHeightDp * 0.62f).coerceAtLeast(72f),
+                fallbackTitle = t.textContent.ifBlank { "Template" },
+                fallbackSubtitle = t.textSubtitle,
+                accentColor = accentColor
+            )
+        }
     } else if (isTemplateCard) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
