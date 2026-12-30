@@ -175,7 +175,10 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleWebRelease bundlePlayRelease lintVitalWebRelease lintVitalPlayRelease --console=plain
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dkotlin.daemon.jvmargs=-Xmx3g"
+        run: |
+          ./gradlew assembleWebRelease lintVitalWebRelease --no-daemon --console=plain
+          ./gradlew bundlePlayRelease lintVitalPlayRelease --no-daemon --console=plain
 
       - name: Verify APK signature, AAB presence & Play permission compliance
         run: |
