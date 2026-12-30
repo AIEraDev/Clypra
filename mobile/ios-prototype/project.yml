@@ -111,6 +111,3 @@ targets:
           - GoogleSansFlex.ttf
     scheme:
       testTargets: []
-      configVariants:
-        - Debug
-        - Release
