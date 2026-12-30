@@ -67,11 +67,14 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private var appStore: PrototypeStore? = null
     private val shareImportExecutor = Executors.newSingleThreadExecutor()
+    private val shareImportSeq = java.util.concurrent.atomic.AtomicLong(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        enableEdgeToEdge()
+        // Start with dark system bar icons matching the dark cold splash background.
+        val splashBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = splashBarStyle, navigationBarStyle = splashBarStyle)
         val coldShareIntent = if (savedInstanceState == null && hasIncomingMediaIntent(intent)) intent else null
         setContent {
             val store = remember {
@@ -273,11 +276,12 @@ class MainActivity : ComponentActivity() {
         store.sharedImportLabel = label
         store.isImportingSharedMedia = true
 
+        val mySeq = shareImportSeq.incrementAndGet()
         val appCtx = applicationContext
         shareImportExecutor.execute {
             val imported = RealMediaImporter.importUris(appCtx, uris)
             runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing || mySeq != shareImportSeq.get()) return@runOnUiThread
                 store.isImportingSharedMedia = false
                 store.openSharedMediaAssets(imported, totalRequested = uris.size)
             }

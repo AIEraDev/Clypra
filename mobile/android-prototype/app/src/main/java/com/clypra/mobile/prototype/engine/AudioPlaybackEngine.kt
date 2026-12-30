@@ -198,6 +198,49 @@ object AudioPlaybackEngine {
     }
 
     /**
+     * Decodes interleaved PCM F32 covering `timelineDur` at playback `speed` (0.25x..4.0x).
+     * When `speed != 1.0`, decodes `timelineDur * speed` source seconds and linearly resamples
+     * to `timelineDur` so preview and export audio stay chunk-aligned without stutter.
+     */
+    internal fun decodeSpeedMatchedF32(
+        engine: ClypraEngine,
+        path: String,
+        srcStart: Double,
+        timelineDur: Double,
+        speed: Double,
+        sampleRate: Int,
+        channels: Int
+    ): FloatArray? {
+        val clampedSpeed = speed.coerceIn(0.25, 4.0)
+        if (kotlin.math.abs(clampedSpeed - 1.0) <= 0.01) {
+            return engine.decodeAudioF32(path, srcStart, timelineDur, sampleRate, channels)
+        }
+        val srcDur = (timelineDur * clampedSpeed).coerceAtLeast(0.01)
+        val raw = engine.decodeAudioF32(path, srcStart, srcDur, sampleRate, channels) ?: return null
+        if (raw.isEmpty()) return raw
+        val inFrames = raw.size / channels
+        val outFrames = (timelineDur * sampleRate).toInt().coerceAtLeast(1)
+        if (inFrames < 2) return FloatArray(outFrames * channels)
+        val out = FloatArray(outFrames * channels)
+        val lastIn = inFrames - 1
+        for (of in 0 until outFrames) {
+            val srcPos = of * clampedSpeed
+            val i0 = srcPos.toInt().coerceIn(0, lastIn)
+            val i1 = (i0 + 1).coerceAtMost(lastIn)
+            val frac = (srcPos - i0).toFloat().coerceIn(0f, 1f)
+            val outIdx = of * channels
+            val base0 = i0 * channels
+            val base1 = i1 * channels
+            for (ch in 0 until channels) {
+                val s0 = raw[base0 + ch]
+                val s1 = raw[base1 + ch]
+                out[outIdx + ch] = s0 + (s1 - s0) * frac
+            }
+        }
+        return out
+    }
+
+    /**
      * Mixes all audible clips overlapping `[chunkStart, chunkStart + chunkDur)` into interleaved stereo F32.
      * Emits silence across gaps and seamlessly bridges consecutive split/cut boundaries.
      */
@@ -221,9 +264,9 @@ object AudioPlaybackEngine {
             val clipEnd = clip.startTimeSec + clip.durationSec
             val path = clip.mediaAssetId
             if (clip.startTimeSec <= chunkStart + 0.001 && clipEnd >= chunkEnd - 0.001 && path != null) {
-                val speed = clip.speed.toDouble().coerceAtLeast(0.1)
+                val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
                 val srcStart = (clip.trimStartSec + (chunkStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
-                val decoded = engine.decodeAudioF32(path, srcStart, chunkDur, SAMPLE_RATE, CHANNELS)
+                val decoded = decodeSpeedMatchedF32(engine, path, srcStart, chunkDur, speed, SAMPLE_RATE, CHANNELS)
                 if (decoded != null && decoded.isNotEmpty()) {
                     val baseGain = clip.volume.coerceIn(0f, 1f)
                     val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
@@ -264,9 +307,9 @@ object AudioPlaybackEngine {
             val ovDur = ovEnd - ovStart
             if (ovDur <= 0.002) continue
 
-            val speed = clip.speed.toDouble().coerceAtLeast(0.1)
+            val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
             val srcStart = (clip.trimStartSec + (ovStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
-            val decoded = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+            val decoded = decodeSpeedMatchedF32(engine, path, srcStart, ovDur, speed, SAMPLE_RATE, CHANNELS) ?: continue
             if (decoded.isEmpty()) continue
 
             val dstFrameOffset = ((ovStart - chunkStart) * SAMPLE_RATE).toInt().coerceAtLeast(0)

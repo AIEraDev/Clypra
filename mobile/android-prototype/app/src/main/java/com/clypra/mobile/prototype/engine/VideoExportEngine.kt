@@ -686,10 +686,11 @@ object VideoExportEngine {
                         val ovStart = max(audioCursorSec, cStart)
                         val ovEnd = min(audioCursorSec + dur, cEnd)
                         if (ovEnd <= ovStart) continue
-                        val srcStart = clip.trimStartSec + (ovStart - cStart) * clip.speed.toDouble()
+                        val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
+                        val srcStart = (clip.trimStartSec + (ovStart - cStart) * speed).coerceAtLeast(0.0)
                         val ovDur = ovEnd - ovStart
                         val path = clip.mediaAssetId ?: continue
-                        val pcm = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+                        val pcm = AudioPlaybackEngine.decodeSpeedMatchedF32(engine, path, srcStart, ovDur, speed, SAMPLE_RATE, CHANNELS) ?: continue
                         val dstOff = (((ovStart - audioCursorSec) * SAMPLE_RATE).roundToInt() * CHANNELS).coerceIn(0, mix.size)
                         val baseGain = clip.volume.coerceIn(0f, 1f)
                         val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
@@ -1019,10 +1020,11 @@ object VideoExportEngine {
                 val ovStart = max(cursorSec, cStart)
                 val ovEnd = min(cursorSec + dur, cEnd)
                 if (ovEnd <= ovStart) continue
-                val srcStart = clip.trimStartSec + (ovStart - cStart) * clip.speed.toDouble()
+                val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
+                val srcStart = (clip.trimStartSec + (ovStart - cStart) * speed).coerceAtLeast(0.0)
                 val ovDur = ovEnd - ovStart
                 val path = clip.mediaAssetId ?: continue
-                val pcm = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+                val pcm = AudioPlaybackEngine.decodeSpeedMatchedF32(engine, path, srcStart, ovDur, speed, SAMPLE_RATE, CHANNELS) ?: continue
                 val dstOffsetFloats = (((ovStart - cursorSec) * SAMPLE_RATE).roundToInt() * CHANNELS).coerceIn(0, mix.size)
                 val baseGain = clip.volume.coerceIn(0f, 1f)
                 val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
