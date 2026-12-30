@@ -69,10 +69,14 @@ describe("capabilityRegistry", () => {
     expect(getVisiblePropertyTabs("text").map((t) => t.id)).toEqual([
       "text",
       "animation",
+      "subject",
+      "tracking",
     ]);
     expect(getVisiblePropertyTabs("text-template").map((t) => t.id)).toEqual([
       "text",
       "animation",
+      "subject",
+      "tracking",
     ]);
     expect(getVisiblePropertyTabs("audio").map((t) => t.id)).toEqual([
       "basic",

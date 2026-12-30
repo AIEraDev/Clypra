@@ -78,14 +78,19 @@ describe("CapCut Parity Text Property Panel", () => {
   it("renders CapCut primary top navigation tabs: Text, Animation (and excludes top Transform tab)", () => {
     render(<PropertiesPanel />);
 
-    // Text tab
-    expect(screen.getByRole("button", { name: /^Text$/i })).toBeDefined();
+    // Primary Text tab (multiple buttons may carry label "Text", e.g. preset toggle)
+    expect(
+      screen.getAllByRole("button", { name: /^Text$/i }).length,
+    ).toBeGreaterThanOrEqual(1);
 
     // Animation tab
     expect(screen.getByRole("button", { name: /Animation/i })).toBeDefined();
 
-    // Top Transform tab is excluded for text clips
-    expect(screen.queryByRole("button", { name: /^Transform$/i })).toBeNull();
+    // Top Transform tab is excluded from the primary tab bar (accordion remains inside Basic)
+    const tabBar = screen.getByRole("button", { name: /Animation/i }).parentElement!;
+    expect(
+      Array.from(tabBar.querySelectorAll("button")).map((b) => b.textContent?.trim()),
+    ).not.toContain("Transform");
   });
 
   it("switches to Animation tab properly", () => {
@@ -146,16 +151,17 @@ describe("CapCut Parity Text Property Panel", () => {
 
   });
 
-  it("keeps Bubble sub-tab locked coming soon while preserving sticky header textarea", () => {
+  it("keeps Bubble sub-tab interactive while preserving sticky header textarea", () => {
     render(<PropertiesPanel />);
 
     // Initially in Basic: textarea is present in sticky header
     expect(screen.getByLabelText("Plain text content")).toBeDefined();
 
-    // Bubble sub-tab is locked coming soon
+    // Bubble sub-tab is enabled and switches cleanly
     const bubbleBtn = screen.getByRole("button", { name: /^Bubble$/i });
-    expect(bubbleBtn).toBeDisabled();
-    expect(bubbleBtn).toHaveAttribute("title", "Coming soon");
+    expect(bubbleBtn).not.toBeDisabled();
+    fireEvent.click(bubbleBtn);
+    expect(screen.getByLabelText("Plain text content")).toBeDefined();
 
     // Effects sub-tab must NOT exist
     expect(screen.queryByRole("button", { name: /^Effects$/i })).toBeNull();
