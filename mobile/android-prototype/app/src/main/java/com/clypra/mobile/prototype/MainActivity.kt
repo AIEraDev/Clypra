@@ -68,6 +68,36 @@ class MainActivity : ComponentActivity() {
     private var appStore: PrototypeStore? = null
     private val shareImportExecutor = Executors.newSingleThreadExecutor()
     private val shareImportSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private var connectivityManager: android.net.ConnectivityManager? = null
+
+    private fun registerNetworkMonitor(store: PrototypeStore) {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        connectivityManager = cm
+        val activeCaps = cm.getNetworkCapabilities(cm.activeNetwork)
+        store.isDeviceOnline = activeCaps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            activeCaps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                runOnUiThread { store.isDeviceOnline = true }
+            }
+            override fun onLost(network: android.net.Network) {
+                val stillOnline = cm.getNetworkCapabilities(cm.activeNetwork)
+                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                runOnUiThread { store.isDeviceOnline = stillOnline }
+            }
+            override fun onCapabilitiesChanged(
+                network: android.net.Network,
+                caps: android.net.NetworkCapabilities
+            ) {
+                val online = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                runOnUiThread { store.isDeviceOnline = online }
+            }
+        }
+        networkCallback = callback
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,7 +138,10 @@ class MainActivity : ComponentActivity() {
                         s.syncSeqWithLoadedProjects(saved.projects)
                     }
                     s.engineSession.initializeAsync()
-                    com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
+                    registerNetworkMonitor(s)
+                    if (s.effectiveIsOnline) {
+                        com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
+                    }
                 }
             }
             LaunchedEffect(store.darkTheme) {
@@ -289,6 +322,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
         shareImportExecutor.shutdownNow()
         appStore?.engineSession?.destroy()
         super.onDestroy()

@@ -182,8 +182,11 @@ enum RemoteCatalogClient {
 
     private static var cacheDir: URL? {
         guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        let dir = docs.appendingPathComponent("catalog_cache", isDirectory: true)
+        var dir = docs.appendingPathComponent("catalog_cache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
         return dir
     }
 
@@ -466,12 +469,26 @@ enum RemoteCatalogClient {
     }
 
     static func loadCache(kind: CatalogKind) -> [CatalogItem] {
-        guard let url = cacheFile(kind: kind),
-              let data = try? Data(contentsOf: url),
-              let items = try? JSONDecoder().decode([CatalogItem].self, from: data) else {
-            return []
+        if let url = cacheFile(kind: kind),
+           let data = try? Data(contentsOf: url),
+           let items = try? JSONDecoder().decode([CatalogItem].self, from: data),
+           !items.isEmpty {
+            return items
         }
-        return items
+        // Fallback: aggregate per-category text effect/template caches so Library Hub &
+        // CatalogBrowserSheetView see offline-cached items even if the merged file was never written.
+        if kind == .textEffect || kind == .textTemplate {
+            let cats = kind == .textTemplate ? textTemplateCategories : textEffectCategories
+            var seen = Set<String>()
+            var out: [CatalogItem] = []
+            for (catId, _) in cats {
+                for item in loadTextCache(isTemplate: kind == .textTemplate, category: catId) {
+                    if seen.insert(item.id).inserted { out.append(item) }
+                }
+            }
+            return out
+        }
+        return []
     }
 
     static let textEffectCategories: [(id: String, label: String)] = [
@@ -540,6 +557,57 @@ enum RemoteCatalogClient {
     private static let specCacheLock = NSLock()
     private static var effectSpecCache: [String: TextEffectRenderSpec] = [:]
 
+    private static func safePathToken(_ raw: String) -> String {
+        let encoded = raw.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._")))
+        return (encoded ?? raw).replacingOccurrences(of: "..", with: "_")
+    }
+
+    private static var effectSpecDir: URL? {
+        guard let dir = cacheDir?.appendingPathComponent("effect_specs", isDirectory: true) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static var templateSpecDir: URL? {
+        guard let dir = cacheDir?.appendingPathComponent("template_specs", isDirectory: true) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func parseEffectSpec(from data: Data) -> TextEffectRenderSpec? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        var spec = TextEffectRenderSpec()
+        spec.sampleText = (obj["text"] as? String) ?? ""
+        spec.fillHex = parseHexColor(obj["fillColor"] as? String) ?? 0xFFFFFF
+        if let stops = obj["fillGradientStops"] as? [[String: Any]], !stops.isEmpty {
+            spec.gradientStartHex = parseHexColor(stops.first?["color"] as? String)
+            spec.gradientEndHex = parseHexColor(stops.last?["color"] as? String)
+        }
+        spec.strokeEnabled = (obj["strokeEnabled"] as? Bool) ?? false
+        spec.strokeHex = parseHexColor(obj["strokeColor"] as? String) ?? 0xFFFFFF
+        spec.strokeWidth = Float((obj["strokeWidth"] as? NSNumber)?.doubleValue ?? 0)
+        spec.strokeType = (obj["strokeType"] as? String) ?? "single"
+        spec.shadowEnabled = (obj["shadowEnabled"] as? Bool) ?? false
+        spec.shadowHex = parseHexColor(obj["shadowColor"] as? String) ?? 0x000000
+        spec.shadowOffsetX = Float((obj["shadowOffsetX"] as? NSNumber)?.doubleValue ?? 0)
+        spec.shadowOffsetY = Float((obj["shadowOffsetY"] as? NSNumber)?.doubleValue ?? 0)
+        spec.shadowBlur = Float((obj["shadowBlur"] as? NSNumber)?.doubleValue ?? 0)
+        if let glows = obj["glowLayers"] as? [[String: Any]],
+           let firstGlow = glows.first(where: { ($0["enabled"] as? Bool) == true }) {
+            spec.glowEnabled = true
+            spec.glowHex = parseHexColor(firstGlow["color"] as? String) ?? 0x7CC4E8
+            spec.glowBlur = Float((firstGlow["blur"] as? NSNumber)?.doubleValue ?? 14)
+        }
+        spec.panelEnabled = (obj["panelEnabled"] as? Bool) ?? false
+        spec.panelHex = parseHexColor(obj["panelColor"] as? String) ?? 0x1E1E26
+        spec.panelOpacity = Float(((obj["panelOpacity"] as? NSNumber)?.doubleValue ?? 85) / 100.0)
+        spec.skewX = Float((obj["skewX"] as? NSNumber)?.doubleValue ?? 0)
+        spec.letterSpacing = Float((obj["letterSpacing"] as? NSNumber)?.doubleValue ?? 0)
+        spec.fontWeight = (obj["fontWeight"] as? NSNumber)?.intValue ?? 800
+        spec.rawJson = String(data: data, encoding: .utf8)
+        return spec
+    }
+
     private static func parseHexColor(_ raw: String?) -> UInt32? {
         guard let raw else { return nil }
         var clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -552,55 +620,43 @@ enum RemoteCatalogClient {
     }
 
     /// Fetches the real full effect definition from `/text-effects/{cat}/{id}/revisions/{rev}`
-    /// (mirrors desktop `TextEffectsApi.getFullEffect`).
+    /// (mirrors desktop `TextEffectsApi.getFullEffect`), persisted to disk for offline reuse.
     static func fetchTextEffectSpec(category: String, id: String, revisionId: String?) async -> TextEffectRenderSpec? {
-        let key = "\(category):\(id):\(revisionId ?? "latest")"
+        let revTag = (revisionId?.isEmpty == false && revisionId != "live-v1") ? revisionId! : "latest"
+        let key = "\(category):\(id):\(revTag)"
         if let hit = specCacheLock.withLock({ effectSpecCache[key] }) { return hit }
-        let urls: [String] = [
-            revisionId.flatMap { $0.isEmpty || $0 == "live-v1" ? nil : "\(baseUrl)/text-effects/\(category)/\(id)/revisions/\($0)" },
-            "\(baseUrl)/text-effects/\(category)/\(id)"
-        ].compactMap { $0 }
+        let diskFile = effectSpecDir?.appendingPathComponent("\(safePathToken(category))_\(safePathToken(id))_\(safePathToken(revTag)).json")
+        if let diskFile, let data = try? Data(contentsOf: diskFile), let parsed = parseEffectSpec(from: data) {
+            specCacheLock.withLock { effectSpecCache[key] = parsed }
+            return parsed
+        }
+        let encCat = safePathToken(category)
+        let encId = safePathToken(id)
+        let candidates: [(url: String, isPinned: Bool)] = {
+            var list: [(String, Bool)] = []
+            if let rev = revisionId, !rev.isEmpty, rev != "live-v1" {
+                list.append(("\(baseUrl)/text-effects/\(encCat)/\(encId)/revisions/\(safePathToken(rev))", true))
+            }
+            list.append(("\(baseUrl)/text-effects/\(encCat)/\(encId)", false))
+            return list
+        }()
 
-        for urlStr in urls {
+        for (urlStr, isPinned) in candidates {
             guard let url = URL(string: urlStr) else { continue }
-            var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8.0)
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
             req.setValue("application/json", forHTTPHeaderField: "Accept")
             req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
             req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
             guard let (data, resp) = try? await URLSession.shared.data(for: req),
                   let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-
-            var spec = TextEffectRenderSpec()
-            spec.sampleText = (obj["text"] as? String) ?? ""
-            spec.fillHex = parseHexColor(obj["fillColor"] as? String) ?? 0xFFFFFF
-            if let stops = obj["fillGradientStops"] as? [[String: Any]], !stops.isEmpty {
-                spec.gradientStartHex = parseHexColor(stops.first?["color"] as? String)
-                spec.gradientEndHex = parseHexColor(stops.last?["color"] as? String)
+                  let spec = parseEffectSpec(from: data) else { continue }
+            // Never cache an unpinned fallback under a pinned revision key.
+            let storeTag = isPinned ? revTag : "latest"
+            let storeKey = "\(category):\(id):\(storeTag)"
+            specCacheLock.withLock { effectSpecCache[storeKey] = spec }
+            if let storeFile = effectSpecDir?.appendingPathComponent("\(safePathToken(category))_\(safePathToken(id))_\(safePathToken(storeTag)).json") {
+                try? data.write(to: storeFile, options: .atomic)
             }
-            spec.strokeEnabled = (obj["strokeEnabled"] as? Bool) ?? false
-            spec.strokeHex = parseHexColor(obj["strokeColor"] as? String) ?? 0xFFFFFF
-            spec.strokeWidth = Float((obj["strokeWidth"] as? NSNumber)?.doubleValue ?? 0)
-            spec.strokeType = (obj["strokeType"] as? String) ?? "single"
-            spec.shadowEnabled = (obj["shadowEnabled"] as? Bool) ?? false
-            spec.shadowHex = parseHexColor(obj["shadowColor"] as? String) ?? 0x000000
-            spec.shadowOffsetX = Float((obj["shadowOffsetX"] as? NSNumber)?.doubleValue ?? 0)
-            spec.shadowOffsetY = Float((obj["shadowOffsetY"] as? NSNumber)?.doubleValue ?? 0)
-            spec.shadowBlur = Float((obj["shadowBlur"] as? NSNumber)?.doubleValue ?? 0)
-            if let glows = obj["glowLayers"] as? [[String: Any]],
-               let firstGlow = glows.first(where: { ($0["enabled"] as? Bool) == true }) {
-                spec.glowEnabled = true
-                spec.glowHex = parseHexColor(firstGlow["color"] as? String) ?? 0x7CC4E8
-                spec.glowBlur = Float((firstGlow["blur"] as? NSNumber)?.doubleValue ?? 14)
-            }
-            spec.panelEnabled = (obj["panelEnabled"] as? Bool) ?? false
-            spec.panelHex = parseHexColor(obj["panelColor"] as? String) ?? 0x1E1E26
-            spec.panelOpacity = Float(((obj["panelOpacity"] as? NSNumber)?.doubleValue ?? 85) / 100.0)
-            spec.skewX = Float((obj["skewX"] as? NSNumber)?.doubleValue ?? 0)
-            spec.letterSpacing = Float((obj["letterSpacing"] as? NSNumber)?.doubleValue ?? 0)
-            spec.fontWeight = (obj["fontWeight"] as? NSNumber)?.intValue ?? 800
-            spec.rawJson = String(data: data, encoding: .utf8)
-            specCacheLock.withLock { effectSpecCache[key] = spec }
             return spec
         }
         return nil
@@ -609,18 +665,32 @@ enum RemoteCatalogClient {
     private static var templateSpecCache: [String: String] = [:]
 
     /// Fetches the canonical schemaVersion 4 text-template artifact JSON from
-    /// `/text-templates/{category}/{id}/revisions/{rev}` (fallback `/text-templates/{category}/{id}`).
+    /// `/text-templates/{category}/{id}/revisions/{rev}` (fallback `/text-templates/{category}/{id}`),
+    /// persisted to disk for offline reuse.
     static func fetchTextTemplateSpec(category: String, id: String, revisionId: String?) async -> String? {
-        let key = "\(category):\(id):\(revisionId ?? "latest")"
+        let revTag = (revisionId?.isEmpty == false && revisionId != "live-v1") ? revisionId! : "latest"
+        let key = "\(category):\(id):\(revTag)"
         if let hit = specCacheLock.withLock({ templateSpecCache[key] }) { return hit }
-        let urls: [String] = [
-            revisionId.flatMap { $0.isEmpty || $0 == "live-v1" ? nil : "\(baseUrl)/text-templates/\(category)/\(id)/revisions/\($0)" },
-            "\(baseUrl)/text-templates/\(category)/\(id)"
-        ].compactMap { $0 }
+        let diskFile = templateSpecDir?.appendingPathComponent("\(safePathToken(category))_\(safePathToken(id))_\(safePathToken(revTag)).json")
+        if let diskFile, let data = try? Data(contentsOf: diskFile), let jsonStr = String(data: data, encoding: .utf8),
+           TextTemplateMeta.parse(rawJson: jsonStr) != nil {
+            specCacheLock.withLock { templateSpecCache[key] = jsonStr }
+            return jsonStr
+        }
+        let encCat = safePathToken(category)
+        let encId = safePathToken(id)
+        let candidates: [(url: String, isPinned: Bool)] = {
+            var list: [(String, Bool)] = []
+            if let rev = revisionId, !rev.isEmpty, rev != "live-v1" {
+                list.append(("\(baseUrl)/text-templates/\(encCat)/\(encId)/revisions/\(safePathToken(rev))", true))
+            }
+            list.append(("\(baseUrl)/text-templates/\(encCat)/\(encId)", false))
+            return list
+        }()
 
-        for urlStr in urls {
+        for (urlStr, isPinned) in candidates {
             guard let url = URL(string: urlStr) else { continue }
-            var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8.0)
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
             req.setValue("application/json", forHTTPHeaderField: "Accept")
             req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
             req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
@@ -628,7 +698,13 @@ enum RemoteCatalogClient {
                   let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let jsonStr = String(data: data, encoding: .utf8),
                   TextTemplateMeta.parse(rawJson: jsonStr) != nil else { continue }
-            specCacheLock.withLock { templateSpecCache[key] = jsonStr }
+            // Never cache an unpinned fallback under a pinned revision key.
+            let storeTag = isPinned ? revTag : "latest"
+            let storeKey = "\(category):\(id):\(storeTag)"
+            specCacheLock.withLock { templateSpecCache[storeKey] = jsonStr }
+            if let storeFile = templateSpecDir?.appendingPathComponent("\(safePathToken(category))_\(safePathToken(id))_\(safePathToken(storeTag)).json") {
+                try? data.write(to: storeFile, options: .atomic)
+            }
             return jsonStr
         }
         return nil

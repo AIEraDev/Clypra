@@ -56,11 +56,32 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
+    private func touchForLru(_ url: URL) {
+        let now = Date()
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let mod = attrs[.modificationDate] as? Date,
+           now.timeIntervalSince(mod) <= 600 {
+            return
+        }
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+    }
+
+    private func decodeAndTouch(_ url: URL) -> UIImage? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if let data = try? Data(contentsOf: url), let img = UIImage(data: data) {
+            touchForLru(url)
+            return img
+        }
+        // Quarantine corrupt cached PNG immediately instead of waiting for startup cleanup.
+        try? FileManager.default.removeItem(at: url)
+        return nil
+    }
+
     func cachedCaptionFrame(text: String, styleJson: String, activeWordIdx: Int, maxW: Int = 760, maxH: Int = 240) -> UIImage? {
         let key = captionFrameKey(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx, maxW: maxW, maxH: maxH)
         if let hit = capRamCache.object(forKey: key as NSString) { return hit }
         let file = cacheDirectory.appendingPathComponent("cap_\(key).png")
-        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+        if let img = decodeAndTouch(file) {
             capRamCache.setObject(img, forKey: key as NSString)
             return img
         }
@@ -123,6 +144,12 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         tplRamCache.removeAllObjects()
     }
 
+    func clearAllRamCaches() {
+        ramCache.removeAllObjects()
+        tplRamCache.removeAllObjects()
+        capRamCache.removeAllObjects()
+    }
+
     func cachedTemplateFrame(
         rawJson: String,
         controlsJson: String,
@@ -135,7 +162,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         let key = templateFrameKey(rawJson: rawJson, controlsJson: controlsJson, qTime: qTime, durationSec: durationSec, maxW: maxW, maxH: maxH)
         if let hit = tplRamCache.object(forKey: key as NSString) { return hit }
         let file = cacheDirectory.appendingPathComponent("tpl_\(key).png")
-        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+        if let img = decodeAndTouch(file) {
             tplRamCache.setObject(img, forKey: key as NSString)
             return img
         }
@@ -233,7 +260,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         let key = shaKey(rawJson: rawJson, text: text)
         if let hit = ramCache.object(forKey: key as NSString) { return hit }
         let file = cacheDirectory.appendingPathComponent("\(key).png")
-        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+        if let img = decodeAndTouch(file) {
             ramCache.setObject(img, forKey: key as NSString)
             return img
         }

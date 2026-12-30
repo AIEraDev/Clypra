@@ -121,7 +121,10 @@ struct ClypraMobilePrototypeApp: App {
             .onAppear {
                 loadPersistedStateIfNeeded()
                 store.engineBridge.initializeAsync()
-                AppUpdateManager.shared.checkOnStartup()
+                store.startNetworkMonitoring()
+                if store.effectiveIsOnline {
+                    AppUpdateManager.shared.checkOnStartup()
+                }
             }
             .onOpenURL { url in
                 loadPersistedStateIfNeeded()
@@ -223,6 +226,11 @@ struct ClypraMobilePrototypeApp: App {
         guard !didLoadPersistedState else { return }
         didLoadPersistedState = true
         if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            var devLogsDir = docs.appendingPathComponent("dev_logs", isDirectory: true)
+            try? FileManager.default.createDirectory(at: devLogsDir, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? devLogsDir.setResourceValues(values)
             ClypraEngineHost.initDevLog(rootDir: docs.path)
             ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"\(AppUpdateManager.currentVersion)\"}")
         }

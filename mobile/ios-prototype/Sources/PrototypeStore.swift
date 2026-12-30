@@ -1,4 +1,6 @@
 import SwiftUI
+import CryptoKit
+import Network
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -99,6 +101,23 @@ final class PrototypeStore: ObservableObject {
     @Published var rippleEditEnabled: Bool = false
     @Published var showClipActions: Bool = false
     @Published var pixelsPerSecond: CGFloat = 72
+    @Published var isDeviceOnline: Bool = true
+    var effectiveIsOnline: Bool { scenario.isOnline && isDeviceOnline }
+    private let pathMonitor = NWPathMonitor()
+    private var pathMonitorStarted = false
+
+    func startNetworkMonitoring() {
+        guard !pathMonitorStarted else { return }
+        pathMonitorStarted = true
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in
+                self?.isDeviceOnline = online
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "com.clypra.network-monitor"))
+    }
+
     @Published var activeSheet: EditorSheet? = nil
     @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var catalogRevision: Int = 0
@@ -1616,11 +1635,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func fetchCatalog(_ kind: CatalogKind, includeBuiltIn: Bool = true) -> CatalogFetchResult {
-        catalogRepo.fetch(kind, isOnline: scenario.isOnline, includeBuiltIn: includeBuiltIn)
+        catalogRepo.fetch(kind, isOnline: effectiveIsOnline, includeBuiltIn: includeBuiltIn)
     }
 
     func refreshCatalog(_ kind: CatalogKind, force: Bool = false) async {
-        guard scenario.isOnline, RemoteCatalogClient.supportsLiveApi(kind: kind) else { return }
+        guard effectiveIsOnline, RemoteCatalogClient.supportsLiveApi(kind: kind) else { return }
         if !force && catalogRepo.hasAttemptedRemote(kind) { return }
         isFetchingCatalog = true
         catalogFetchingKind = kind
@@ -1683,23 +1702,35 @@ final class PrototypeStore: ObservableObject {
         case .sticker:
             if let urlStr = item.thumbnailUrl, urlStr.hasPrefix("https://"), let url = URL(string: urlStr) {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                let dir = docs.appendingPathComponent("stickers_cache", isDirectory: true)
-                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                // Store applied stickers under Documents/media/stickers/ (never regenerable stickers_cache)
+                // so Clear Cache and 32 MB LRU eviction cannot delete project-referenced stickers offline.
+                let mediaStickersDir = docs.appendingPathComponent("media/stickers", isDirectory: true)
+                try? FileManager.default.createDirectory(at: mediaStickersDir, withIntermediateDirectories: true)
+                let legacyCacheDir = docs.appendingPathComponent("stickers_cache", isDirectory: true)
                 let safeId = item.id.replacingOccurrences(of: "[^a-zA-Z0-9_-]+", with: "_", options: .regularExpression)
-                let dst = dir.appendingPathComponent("\(safeId).png")
+                let idHash = SHA256.hash(data: Data(item.id.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+                let dst = mediaStickersDir.appendingPathComponent("\(idHash).png")
+                let legacyDst = legacyCacheDir.appendingPathComponent("\(safeId).png")
+                if !FileManager.default.fileExists(atPath: dst.path),
+                   FileManager.default.fileExists(atPath: legacyDst.path) {
+                    try? FileManager.default.copyItem(at: legacyDst, to: dst)
+                }
                 if FileManager.default.fileExists(atPath: dst.path) {
                     importMediaAssets([MediaAsset(id: dst.path, name: item.title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: item.colorSeedHex)], asOverlay: true)
                     showToast("Added sticker: \(item.title)")
-                } else if !scenario.isOnline {
+                } else if !effectiveIsOnline {
                     showToast("Connect online to download sticker assets")
                 } else {
                     showToast("Downloading \(item.title)…")
                     let title = item.title
                     let seed = item.colorSeedHex
                     let targetProjectId = activeProjectId
+                    var req = URLRequest(url: url, timeoutInterval: 15.0)
+                    req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
                     Task {
-                        if let (data, resp) = try? await URLSession.shared.data(from: url),
-                           (resp as? HTTPURLResponse)?.statusCode == 200,
+                        if let (data, resp) = try? await URLSession.shared.data(for: req),
+                           let http = resp as? HTTPURLResponse,
+                           (200...299).contains(http.statusCode),
                            data.count > 64,
                            data.count <= 16 * 1024 * 1024,
                            UIImage(data: data) != nil {

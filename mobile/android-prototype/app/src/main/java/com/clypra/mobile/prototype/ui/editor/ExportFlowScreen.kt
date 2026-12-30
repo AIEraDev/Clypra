@@ -196,7 +196,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
     val clipboard = LocalClipboardManager.current
     val proj = store.activeProject
 
-    var device by remember { mutableStateOf(VideoExportEngine.inspectDevice(context, store.scenario.isOnline)) }
+    var device by remember { mutableStateOf(VideoExportEngine.inspectDevice(context, store.effectiveIsOnline)) }
     var sourceProfile by remember { mutableStateOf<ExportSourceProfile?>(null) }
     var confirmCancel by remember { mutableStateOf(false) }
     var startedAtMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -208,11 +208,11 @@ fun ExportFlowScreen(store: PrototypeStore) {
     var copiedDiagnostics by remember { mutableStateOf(false) }
     var previewMuted by remember { mutableStateOf(true) }
 
-    val effectiveDevice = remember(device, store.scenario.lowBattery, store.scenario.isOnline) {
+    val effectiveDevice = remember(device, store.scenario.lowBattery, store.effectiveIsOnline) {
         device.copy(
             batteryPercent = if (store.scenario.lowBattery) 11 else device.batteryPercent,
             isCharging = if (store.scenario.lowBattery) false else device.isCharging,
-            isOnline = store.scenario.isOnline
+            isOnline = store.effectiveIsOnline
         )
     }
     val unavailableEffects = remember(proj, store.catalogRevision) {
@@ -223,7 +223,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
     }
 
     LaunchedEffect(Unit) {
-        device = VideoExportEngine.inspectDevice(context, store.scenario.isOnline)
+        device = VideoExportEngine.inspectDevice(context, store.effectiveIsOnline)
     }
     LaunchedEffect(proj?.id, proj?.clips?.size) {
         sourceProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -289,7 +289,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
                 context = context,
                 project = proj,
                 config = store.exportConfig,
-                isOnline = store.scenario.isOnline,
+                isOnline = store.effectiveIsOnline,
                 unavailableEffects = store.catalogRepo.unavailableAppliedItems(proj),
                 onProgress = { p, lbl ->
                     store.exportProgress = p

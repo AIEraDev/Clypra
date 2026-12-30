@@ -85,8 +85,11 @@ final class WhisperModelManager: NSObject, ObservableObject, URLSessionDownloadD
 
     var modelsDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let dir = docs.appendingPathComponent("models/whisper", isDirectory: true)
+        var dir = docs.appendingPathComponent("models/whisper", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
         return dir
     }
 
