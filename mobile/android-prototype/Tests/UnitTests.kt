@@ -600,6 +600,17 @@ fun main() {
     expect(blend.lowerLevelIndex == 1 && blend.upperLevelIndex == 2, "Android fallback blur picks [8, 16] levels")
     expectNear(blend.upperWeight, 0.44, 0.001, "Android fallback blur cross-fade weight")
     expect(!kt.shouldUseRenderEffect(30) && kt.shouldUseRenderEffect(31), "Android uses RenderEffect strictly on API 31+")
+    // Exact inverse of Android hwui Blur::convertRadiusToSigma(r) = r / sqrt(3) + 0.5.
+    val targetSigma = 5.76
+    val reRadius = kt.androidRenderEffectRadiusPx(targetSigma)
+    val roundTripSigma = reRadius / kotlin.math.sqrt(3.0) + 0.5
+    expectNear(roundTripSigma, targetSigma, 1e-9, "androidRenderEffectRadiusPx inverts hwui convertRadiusToSigma exactly")
+    expect(kt.androidRenderEffectRadiusPx(0.4) == 0.0, "androidRenderEffectRadiusPx clamps sigma <= 0.5 to 0")
+    expect(kt.kovesiBoxHalfWidths(1.5, 3).contentEquals(intArrayOf(1, 1, 1)), "Kovesi sigma=1.5 -> [1,1,1]")
+    expect(kt.kovesiBoxHalfWidths(2.0, 3).contentEquals(intArrayOf(1, 1, 2)), "Kovesi sigma=2.0 -> [1,1,2]")
+    expect(kt.kovesiBoxHalfWidths(3.0, 3).contentEquals(intArrayOf(2, 2, 3)), "Kovesi sigma=3.0 -> [2,2,3]")
+    expect(kt.kovesiBoxHalfWidths(6.0, 3).contentEquals(intArrayOf(5, 5, 6)), "Kovesi sigma=6.0 -> [5,5,6]")
+    expect(kt.kovesiBoxHalfWidths(8.64, 3).contentEquals(intArrayOf(8, 8, 8)), "Kovesi sigma=8.64 -> [8,8,8]")
     val future180 = """{"revision":{"rendererVersion":"1.8.0"},"document":{"nodes":[]}}"""
     val action180 = compat.resolveTemplateExportAction(future180, kt.BUNDLE_RENDERER_VERSION)
     expect(

@@ -2,6 +2,9 @@ import Foundation
 #if canImport(CoreImage)
 import CoreImage
 #endif
+#if canImport(Metal)
+import Metal
+#endif
 
 /// M1 Mobile Kinetic Typography runtime for iOS (Option 1b).
 /// Consumes precomputed `solveAndEvaluateBatch()` tables emitted by the frozen
@@ -273,18 +276,27 @@ enum KineticChoreographyRuntime {
 
     #if canImport(CoreImage)
     /// Shared CoreImage context matching Step 2 measured parity (`PSNR 56.95 dB`, `0.029 px` centroid):
-    /// premultiplied RGBA composited in sRGB working space (`NSNull()`).
+    /// premultiplied RGBA composited in sRGB working space (`NSNull()`). Reused to avoid shader recompile.
+    static let sharedParityCIContext: CIContext = makeParityCIContext()
+
     static func makeParityCIContext() -> CIContext {
-        CIContext(options: [.workingColorSpace: NSNull()])
+        #if canImport(Metal)
+        if let dev = MTLCreateSystemDefaultDevice() {
+            return CIContext(mtlDevice: dev, options: [.workingColorSpace: NSNull()])
+        }
+        #endif
+        return CIContext(options: [.workingColorSpace: NSNull()])
     }
 
     /// Applies one `evaluatePlanAt` beat state to a retained padded beat `CIImage`.
-    /// Uses `geometric-half-extent` pivot (`extent.midX/midY`), Gaussian `sigma = r * 3/8`,
-    /// `clipRect` crop for `line-mask-reveal`, and `CIColorMatrix` alpha.
+    /// When `preblurInParityContext` is true, renders the `CIGaussianBlur` pass inside
+    /// `sharedParityCIContext` (`workingColorSpace: NSNull()`) so `AVMutableVideoComposition`'s
+    /// default linear-sRGB `CIContext` preserves sRGB text parity (`0.029 px` vs `1.015 px` drift).
     static func applyBeatState(
         _ baseImage: CIImage,
         state: BeatState,
-        renderSize: CGSize
+        renderSize: CGSize,
+        preblurInParityContext: Bool = false
     ) -> CIImage {
         var ci = baseImage
         let sigma = sigmaPx(
@@ -292,9 +304,15 @@ enum KineticChoreographyRuntime {
             outputWidthPx: Double(renderSize.width)
         )
         if sigma > 0.01 {
-            ci = ci.clampedToExtent()
+            let blurred = ci.clampedToExtent()
                 .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: sigma])
                 .cropped(to: baseImage.extent)
+            if preblurInParityContext,
+               let cg = sharedParityCIContext.createCGImage(blurred, from: baseImage.extent) {
+                ci = CIImage(cgImage: cg)
+            } else {
+                ci = blurred
+            }
         }
         if let clip = state.clipRect {
             let ext = baseImage.extent

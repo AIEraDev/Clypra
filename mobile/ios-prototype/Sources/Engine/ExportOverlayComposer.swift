@@ -30,7 +30,12 @@ enum ExportOverlayComposer {
                 var composed = CIImage.empty()
                 for st in beatStates {
                     guard st.opacity > 0.001, let baseCI = beatImgs[st.rasterKey] else { continue }
-                    let transformed = KineticChoreographyRuntime.applyBeatState(baseCI, state: st, renderSize: renderSize)
+                    let transformed = KineticChoreographyRuntime.applyBeatState(
+                        baseCI,
+                        state: st,
+                        renderSize: renderSize,
+                        preblurInParityContext: true
+                    )
                     composed = transformed.composited(over: composed)
                 }
                 return composed

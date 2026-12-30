@@ -1201,12 +1201,15 @@ private fun KineticChoreographyPreviewFrame(
                                 scaleX = st.transform.scaleX.toFloat()
                                 scaleY = st.transform.scaleY.toFloat()
                                 rotationZ = st.transform.rotateDeg.toFloat()
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && sigmaPx > 0.01f) {
-                                    renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                        sigmaPx,
-                                        sigmaPx,
-                                        android.graphics.Shader.TileMode.CLAMP
-                                    ).asComposeRenderEffect()
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && sigmaPx > 0.5f) {
+                                    val effectRadius = KineticChoreographyRuntime.androidRenderEffectRadiusPx(sigmaPx.toDouble()).toFloat()
+                                    if (effectRadius > 0.01f) {
+                                        renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                            effectRadius,
+                                            effectRadius,
+                                            android.graphics.Shader.TileMode.CLAMP
+                                        ).asComposeRenderEffect()
+                                    }
                                 }
                             }
                     )
