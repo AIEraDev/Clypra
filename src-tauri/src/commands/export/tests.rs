@@ -892,4 +892,39 @@ mod tests {
         assert!(!args.contains(&"tv".to_string()), "gif must not receive tv range tag: {args:?}");
         assert!(args.contains(&"gif".to_string()));
     }
+
+    #[test]
+    fn vaapi_export_uses_hwupload_filter_and_omits_sw_pix_fmt() {
+        let cfg = ExportConfig {
+            width: 1280,
+            height: 720,
+            frame_rate: 30.0,
+            total_frames: 60,
+            output_path: "/tmp/out.mp4".to_string(),
+            codec: "h265".to_string(),
+            preset: "medium".to_string(),
+            crf: 23,
+            pixel_format: "yuv420p".to_string(),
+            audio_clips: None,
+        };
+        let encoder = crate::commands::native_export::SelectedEncoder {
+            codec_name: "hevc_vaapi".to_string(),
+            hw_type: crate::commands::native_export::HwAccelType::Vaapi,
+            hwaccel_flag: Some("/dev/dri/renderD128".to_string()),
+        };
+        assert_eq!(
+            export_video_filter_for_encoder("h265", &encoder).as_deref(),
+            Some("scale=out_color_matrix=bt709:out_range=tv,format=nv12,hwupload")
+        );
+        let mut cmd = tokio::process::Command::new("ffmpeg");
+        apply_export_codec_args(&mut cmd, &cfg, &encoder).expect("vaapi codec args");
+        let args: Vec<String> = cmd
+            .as_std()
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.contains(&"hevc_vaapi".to_string()));
+        assert!(args.contains(&"hvc1".to_string()));
+        assert!(!args.contains(&"-pix_fmt".to_string()), "vaapi must not force software -pix_fmt: {args:?}");
+    }
 }

@@ -85,8 +85,17 @@ pub async fn start_video_export(
     // Generate session ID
     let session_id = uuid::Uuid::new_v4().to_string();
 
+    // Select encoder before input args so VAAPI can initialize `-vaapi_device` upfront.
+    let encoder = crate::commands::native_export::detect_best_encoder(&config.codec);
+
     // Build FFmpeg command
     let mut cmd = crate::commands::binary_resolver::create_async_command("ffmpeg");
+
+    if encoder.hw_type == crate::commands::native_export::HwAccelType::Vaapi {
+        if let Some(ref node) = encoder.hwaccel_flag {
+            cmd.arg("-vaapi_device").arg(node);
+        }
+    }
 
     // Input 0: raw RGBA frames from stdin
     cmd.arg("-thread_queue_size")
@@ -139,8 +148,14 @@ pub async fn start_video_export(
     // GIF is a video-only palette format and must never mux AAC or skip palettegen.
     if !valid_audio_clips.is_empty() && config.codec != "gif" {
         let total_duration = config.total_frames as f64 / config.frame_rate;
-        let filter_complex =
+        let raw_filter_complex =
             build_export_audio_filter_complex(&valid_audio_clips, total_duration, &config.codec);
+        let filter_complex =
+            if encoder.hw_type == crate::commands::native_export::HwAccelType::Vaapi {
+                raw_filter_complex.replace("[v];", ",format=nv12,hwupload[v];")
+            } else {
+                raw_filter_complex
+            };
         cmd.arg("-filter_complex").arg(filter_complex);
 
         // Map streams explicitly: compositor video [v], mixed audio [a]
@@ -162,13 +177,12 @@ pub async fn start_video_export(
             {
                 cmd.arg("-vf").arg(vf);
             }
-        } else if let Some(vf) = export_video_scale_filter(&config.codec) {
+        } else if let Some(vf) = export_video_filter_for_encoder(&config.codec, &encoder) {
             cmd.arg("-vf").arg(vf);
         }
     }
 
     // Video codec settings with hardware acceleration and Rec.709 color tagging
-    let encoder = crate::commands::native_export::detect_best_encoder(&config.codec);
     apply_export_codec_args(&mut cmd, &config, &encoder)?;
 
     // Calculate atomic temporary output path on the same filesystem volume

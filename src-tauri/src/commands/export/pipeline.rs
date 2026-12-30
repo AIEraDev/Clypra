@@ -125,6 +125,21 @@ pub(crate) fn export_video_scale_filter(codec: &str) -> Option<&'static str> {
     }
 }
 
+/// Returns the FFmpeg video filter converting compositor RGBA readback to
+/// Rec.709 limited-range YUV for YUV codecs, uploading to VAAPI surfaces when
+/// encoding with `HwAccelType::Vaapi`, or `None` for RGB/palette codecs.
+pub(crate) fn export_video_filter_for_encoder(
+    codec: &str,
+    encoder: &crate::commands::native_export::SelectedEncoder,
+) -> Option<String> {
+    let base = export_video_scale_filter(codec)?;
+    if encoder.hw_type == crate::commands::native_export::HwAccelType::Vaapi {
+        Some(format!("{base},format=nv12,hwupload"))
+    } else {
+        Some(base.to_string())
+    }
+}
+
 /// Optimal two-pass palette filter for GIF exports so neutral greys and
 /// saturated colors are preserved accurately instead of FFmpeg's coarse
 /// default palette (which shifts grey-128 by `[+16, +16, +42]`).
@@ -254,12 +269,23 @@ pub(crate) fn apply_export_codec_args(
                 cmd.arg("-tag:v").arg("hvc1");
             }
         }
-        HwAccelType::Qsv | HwAccelType::Amf | HwAccelType::Vaapi => {
+        HwAccelType::Qsv | HwAccelType::Amf => {
             cmd.arg("-c:v").arg(&encoder.codec_name);
             cmd.arg("-b:v").arg(target_bitrate.to_string());
             cmd.arg("-bf").arg("0");
             cmd.arg("-g").arg(gop_size.to_string());
             cmd.arg("-pix_fmt").arg(&config.pixel_format);
+            if config.codec == "h265" || config.codec == "hevc" {
+                cmd.arg("-tag:v").arg("hvc1");
+            }
+        }
+        HwAccelType::Vaapi => {
+            // VAAPI frames are uploaded via `format=nv12,hwupload` into hardware
+            // surfaces, so do not force a software `-pix_fmt` on the encoder.
+            cmd.arg("-c:v").arg(&encoder.codec_name);
+            cmd.arg("-b:v").arg(target_bitrate.to_string());
+            cmd.arg("-bf").arg("0");
+            cmd.arg("-g").arg(gop_size.to_string());
             if config.codec == "h265" || config.codec == "hevc" {
                 cmd.arg("-tag:v").arg("hvc1");
             }
