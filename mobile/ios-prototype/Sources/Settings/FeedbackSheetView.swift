@@ -274,6 +274,7 @@ struct FeedbackSheetView: View {
                                     .lineLimit(2...4)
                                     .padding(12)
                                     .background(cardBg)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.borderDefault, lineWidth: 0.75))
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
                         }
@@ -302,6 +303,7 @@ struct FeedbackSheetView: View {
                             }
                             .padding(12)
                             .background(cardBg)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.borderDefault, lineWidth: 0.75))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
 

@@ -386,7 +386,7 @@ struct TextSheetView: View {
                 }
             }
         }
-        .task(id: "\(tab.rawValue)-\(fxCategory)-\(tplCategory)") {
+        .task(id: "\(tab.rawValue)-\(fxCategory)-\(tplCategory)-\(store.effectiveIsOnline)") {
             if tab == .effects {
                 let cached = RemoteCatalogClient.loadTextCache(isTemplate: false, category: fxCategory)
                 if !cached.isEmpty {
@@ -1207,7 +1207,8 @@ struct TextSheetView: View {
                                 isOffline: library.isOffline(item.id),
                                 palette: p,
                                 onToggleSave: {
-                                    library.toggleSaved(item: item, isTemplate: true, category: tplCategory, rawJson: nil, customFont: selectedFont, customColor: colorHex)
+                                    let pinnedRaw = (on ? selectedTemplateRawJson : nil) ?? library.rawJson(for: item.id)
+                                    library.toggleSaved(item: item, isTemplate: true, category: tplCategory, rawJson: pinnedRaw, customFont: selectedFont, customColor: colorHex)
                                     store.haptic(0)
                                 },
                                 onSelect: {

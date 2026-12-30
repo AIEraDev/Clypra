@@ -250,6 +250,9 @@ struct SpotlightSearchOverlay: View {
             SpotlightCommand(id: "new_16_9", trigger: ">new 16:9", title: "New Widescreen Video (16:9)", subtitle: "Create a blank 1920×1080 project", icon: .ratioWidescreen) {
                 store.createProject(name: "New Video", aspectRatio: "16:9", openPickerAfter: false); dismiss()
             },
+            SpotlightCommand(id: "new_1_1", trigger: ">new 1:1", title: "New Square Post (1:1)", subtitle: "Create a blank 1080×1080 project", icon: .ratioSquare) {
+                store.createProject(name: "New Square", aspectRatio: "1:1", openPickerAfter: false); dismiss()
+            },
             SpotlightCommand(id: "theme", trigger: ">theme", title: "Toggle \(store.darkTheme ? "Light" : "Dark") Mode", subtitle: "Runs active transition (\(store.themeTransitionStyle.shortLabel))", icon: store.darkTheme ? .themeLight : .themeDark) {
                 let origin = store.spotlightOrigin
                 dismiss()
@@ -261,6 +264,7 @@ struct SpotlightSearchOverlay: View {
             },
             SpotlightCommand(id: "captions", trigger: ">captions", title: "Auto-Captions", subtitle: "Open Captions sheet on latest project", icon: .captionsTab) {
                 if let first = store.projects.first { store.openProject(first.id) }
+                else { store.createProject(name: "Quick Captions", aspectRatio: store.defaultAspect, openPickerAfter: false) }
                 store.activeSheet = .captions
                 dismiss()
             },

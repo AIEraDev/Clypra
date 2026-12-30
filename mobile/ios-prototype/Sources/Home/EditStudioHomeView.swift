@@ -349,7 +349,7 @@ private struct RecentStoryboardRail: View {
                     }
                 }
 
-                // Positioned Left & Right edge scroll buttons aligned exactly with the 86pt thumbnails
+                // Positioned Left & Right edge scroll buttons aligned cleanly above duration badge (matching Android)
                 HStack {
                     if scrollIndex > 0 {
                         Button {
@@ -360,9 +360,9 @@ private struct RecentStoryboardRail: View {
                             }
                         } label: {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(p.textPrimary)
-                                .frame(width: 34, height: 86)
+                                .frame(width: 30, height: 46)
                                 .background(edgeBg)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
@@ -377,15 +377,16 @@ private struct RecentStoryboardRail: View {
                             }
                         } label: {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(p.textPrimary)
-                                .frame(width: 34, height: 86)
+                                .frame(width: 30, height: 46)
                                 .background(edgeBg)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 }
-                .frame(height: 86)
+                .padding(.top, 18)
+                .frame(height: 86, alignment: .top)
             }
         }
     }

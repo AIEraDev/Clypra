@@ -87,7 +87,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
     val isDark = palette.isDark
     val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
     val kind = store.activeCatalogKind
-    val supportsLiveAudition = kind == CatalogKind.FILTER || kind == CatalogKind.VIDEO_EFFECT || kind == CatalogKind.TRANSITION
+    val supportsLiveAudition = kind == CatalogKind.FILTER || kind == CatalogKind.VIDEO_EFFECT || kind == CatalogKind.BODY_EFFECT || kind == CatalogKind.TRANSITION
     val scope = rememberCoroutineScope()
 
     var searchText by remember { mutableStateOf("") }

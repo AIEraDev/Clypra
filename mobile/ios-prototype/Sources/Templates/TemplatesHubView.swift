@@ -233,7 +233,7 @@ struct TemplatesHubView: View {
         }
         .padding(.horizontal, 16)
         .background(p.bgCanvas.ignoresSafeArea())
-        .task(id: selectedKind) {
+        .task(id: "\(selectedKind.rawValue)-\(store.effectiveIsOnline)") {
             await store.refreshCatalog(selectedKind)
         }
         .sheet(item: $previewItem) { item in
@@ -291,7 +291,7 @@ private struct LibraryEmptyStateView: View {
             case .sticker: return .stickersTab
             case .transition: return .transitionsTab
             case .filter: return .filtersTab
-            case .videoEffect: return .effectsTab
+            case .videoEffect, .bodyEffect: return .effectsTab
             case .captionStyle: return .captionsTab
             default: return .launchTemplates
             }
@@ -416,12 +416,14 @@ private struct LibraryItemPreviewSheetView: View {
                         .font(ClypraFont.sans(18, weight: .bold))
                         .foregroundColor(palette.textPrimary)
                         .lineLimit(2)
-                    HStack(spacing: 6) {
-                        pill(item.kind.rawValue, palette.accentPrimary.opacity(0.14), palette.accentPrimary)
-                        pill(item.category, palette.surfaceRaised, palette.textMuted)
-                        pill(isOffline ? "Saved" : "Online", cached ? palette.success.opacity(0.14) : palette.surfaceRaised, cached ? palette.success : palette.textMuted)
-                        if let dur = item.durationSec {
-                            pill(formatDurationBadge(dur), palette.surfaceRaised, palette.textMuted)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            pill(item.kind.rawValue, palette.accentPrimary.opacity(0.14), palette.accentPrimary)
+                            pill(item.category, palette.surfaceRaised, palette.textMuted)
+                            pill(isOffline ? "Saved" : "Online", cached ? palette.success.opacity(0.14) : palette.surfaceRaised, cached ? palette.success : palette.textMuted)
+                            if let dur = item.durationSec {
+                                pill(formatDurationBadge(dur), palette.surfaceRaised, palette.textMuted)
+                            }
                         }
                     }
                     if !sortedParams.isEmpty {
@@ -438,6 +440,16 @@ private struct LibraryItemPreviewSheetView: View {
                 Spacer(minLength: 0)
 
                 HStack(spacing: 10) {
+                    Button(action: onToggleBookmark) {
+                        Text(isBookmarked ? "★" : "☆")
+                            .font(ClypraFont.sans(18, weight: .bold))
+                            .foregroundColor(isBookmarked ? palette.accentPrimary : palette.textPrimary)
+                            .frame(width: 46, height: 46)
+                            .background(isBookmarked ? palette.accentPrimary.opacity(0.16) : palette.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+
                     Button(action: onClose) {
                         Text("Close")
                             .font(ClypraFont.sans(14, weight: .semibold))
@@ -445,16 +457,6 @@ private struct LibraryItemPreviewSheetView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
                             .background(palette.surfaceRaised)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: onToggleBookmark) {
-                        Text(isBookmarked ? "★" : "☆")
-                            .font(ClypraFont.sans(18, weight: .bold))
-                            .foregroundColor(isBookmarked ? palette.accentPrimary : palette.textPrimary)
-                            .frame(width: 46, height: 46)
-                            .background(isBookmarked ? palette.accentPrimary.opacity(0.16) : palette.surfaceRaised)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)

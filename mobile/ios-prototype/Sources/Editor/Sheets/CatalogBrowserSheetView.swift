@@ -274,7 +274,7 @@ struct CatalogBrowserSheetView: View {
         .onAppear {
             detent = supportsLiveAudition ? .medium : .large
         }
-        .task(id: store.activeCatalogKind) {
+        .task(id: "\(store.activeCatalogKind.rawValue)-\(store.effectiveIsOnline)") {
             selectedCategory = "All"
             if !supportsLiveAudition && detent == .medium {
                 detent = .large

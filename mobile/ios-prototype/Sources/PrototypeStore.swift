@@ -259,6 +259,7 @@ final class PrototypeStore: ObservableObject {
         let (w, h): (Int, Int) = {
             switch aspectRatio {
             case "16:9": return (1920, 1080)
+            case "4:5": return (1080, 1350)
             case "1:1": return (1080, 1080)
             case "21:9": return (2520, 1080)
             default: return (1080, 1920)
@@ -300,7 +301,7 @@ final class PrototypeStore: ObservableObject {
         showDebugMenu = false
 
         let primaryVisual = valid.first(where: { $0.kind != .audio }) ?? valid[0]
-        let supportedAspects: Set<String> = ["16:9", "9:16", "1:1", "21:9"]
+        let supportedAspects: Set<String> = ["16:9", "9:16", "4:5", "1:1", "21:9"]
         let aspect = supportedAspects.contains(primaryVisual.aspectLabel) ? primaryVisual.aspectLabel : defaultAspect
         let projectName = RealMediaImporter.suggestProjectName(primaryVisual.name, kind: primaryVisual.kind)
 
@@ -2158,11 +2159,12 @@ final class PrototypeStore: ObservableObject {
     /// using its stored `fitMode`.
     func cycleProjectAspectRatio() {
         guard let current = activeProject else { return }
-        let order = ["9:16", "16:9", "1:1", "21:9"]
+        let order = ["9:16", "4:5", "16:9", "1:1", "21:9"]
         let idx = order.firstIndex(of: current.aspectRatio) ?? 0
         let nextRatio = order[(idx + 1) % order.count]
         let dims: (Int, Int) = switch nextRatio {
         case "16:9": (1920, 1080)
+        case "4:5": (1080, 1350)
         case "1:1": (1080, 1080)
         case "21:9": (2520, 1080)
         default: (1080, 1920)

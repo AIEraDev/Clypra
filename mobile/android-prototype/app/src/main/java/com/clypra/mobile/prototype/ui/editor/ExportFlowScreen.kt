@@ -657,7 +657,7 @@ private fun ExportConfigureStage(
                             shape = CircleShape,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp)
+                                .padding(10.dp)
                         ) {
                             Text(
                                 store.formatTimecode(proj.totalDurationSec),

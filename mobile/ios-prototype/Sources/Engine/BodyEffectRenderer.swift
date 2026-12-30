@@ -166,15 +166,11 @@ final class BodyEffectRenderer: @unchecked Sendable {
             let halo = glowOverlay.applyingFilter("CIScreenBlendMode", parameters: [
                 kCIInputBackgroundImageKey: image
             ]).cropped(to: extent)
-            // Re-composite crisp subject foreground slightly on top so the glow radiates behind.
-            let coreMask = mask.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: 0.72, y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: 0.72, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: 0.72, w: 0)
-            ])
+            // Re-composite 100% crisp subject foreground on top so skin tones stay natural
+            // and the cyan glow radiates strictly behind the silhouette (matching Android).
             return image.applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: halo,
-                kCIInputMaskImageKey: coreMask
+                kCIInputMaskImageKey: mask
             ]).cropped(to: extent)
 
         case .particles:

@@ -35,7 +35,7 @@ struct PreviewCanvasView: View {
 
     var body: some View {
         let p = store.palette
-        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "21:9" ? 21.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : 9.0/16.0))
+        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "21:9" ? 21.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : (project.aspectRatio == "4:5" ? 4.0/5.0 : 9.0/16.0)))
         let active = store.activeClipsAt(store.playheadSec)
         let base = active.first { $0.kind == .video || $0.kind == .image }
         let overlays = active.filter { ($0.kind == .video || $0.kind == .image) && $0.id != base?.id }
@@ -203,7 +203,7 @@ struct PreviewCanvasView: View {
                             .background(Color.black.opacity(0.62))
                             .clipShape(Capsule())
                         Spacer()
-                        Text("Compare")
+                        Text("Hold to compare")
                             .font(ClypraFont.sans(10, weight: .medium))
                             .foregroundColor(.white.opacity(0.85))
                             .lineLimit(1)
@@ -213,7 +213,7 @@ struct PreviewCanvasView: View {
                             .clipShape(Capsule())
                     }
                     .padding(.horizontal, 8)
-                    .padding(.top, 32)
+                    .padding(.top, 10)
                     Spacer()
                 }
                 .allowsHitTesting(false)

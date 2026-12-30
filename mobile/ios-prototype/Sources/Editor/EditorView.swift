@@ -57,7 +57,8 @@ struct EditorView: View {
                             let pct = ProxyManager.shared.activeProgress.values.first
                             let lbl: String = {
                                 if let pct, store.proxyEditingEnabled { return "PRX \(pct)%" }
-                                if store.proxyEditingEnabled { return "PROXY" }
+                                if store.proxyEditingEnabled && ProxyManager.shared.isProxyActiveForProject(proj) { return "PROXY" }
+                                if store.proxyEditingEnabled { return "PRX ON" }
                                 return "ORIG"
                             }()
                             Text(lbl)

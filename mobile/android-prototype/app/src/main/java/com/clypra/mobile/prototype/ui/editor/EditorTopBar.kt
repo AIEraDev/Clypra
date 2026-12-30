@@ -55,7 +55,13 @@ internal fun EditorTopBar(store: PrototypeStore, project: Project) {
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(glassBg)
-                .clickable { store.closeEditor() },
+                .clickable {
+                    when {
+                        store.isRecordingVoiceOver -> store.showToast("Stop recording voiceover before leaving the editor")
+                        store.exportStage == com.clypra.mobile.prototype.state.ExportStage.RUNNING -> store.showToast("Wait for export to finish or cancel it first")
+                        else -> store.closeEditor()
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(
