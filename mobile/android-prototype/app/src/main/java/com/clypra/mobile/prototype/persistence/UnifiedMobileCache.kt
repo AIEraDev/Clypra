@@ -144,6 +144,7 @@ object UnifiedMobileCache {
         runCatching { com.clypra.mobile.prototype.engine.StudioTextEffectRenderer.clearAllRamCaches() }
         runCatching { com.clypra.mobile.prototype.engine.ImageRgbaCache.clearAll(context) }
         runCatching { com.clypra.mobile.prototype.ui.components.ProjectThumbnailService.clearMemoryCache() }
+        runCatching { com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.clearCache() }
         return CacheClearResult(clearedFiles = cleared, freedBytes = freed)
     }
 

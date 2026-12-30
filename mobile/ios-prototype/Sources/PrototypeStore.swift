@@ -1,5 +1,6 @@
 import SwiftUI
 import CryptoKit
+import Network
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -100,6 +101,23 @@ final class PrototypeStore: ObservableObject {
     @Published var rippleEditEnabled: Bool = false
     @Published var showClipActions: Bool = false
     @Published var pixelsPerSecond: CGFloat = 72
+    @Published var isDeviceOnline: Bool = true
+    var effectiveIsOnline: Bool { scenario.isOnline && isDeviceOnline }
+    private let pathMonitor = NWPathMonitor()
+    private var pathMonitorStarted = false
+
+    func startNetworkMonitoring() {
+        guard !pathMonitorStarted else { return }
+        pathMonitorStarted = true
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in
+                self?.isDeviceOnline = online
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "com.clypra.network-monitor"))
+    }
+
     @Published var activeSheet: EditorSheet? = nil
     @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var catalogRevision: Int = 0
@@ -1617,11 +1635,11 @@ final class PrototypeStore: ObservableObject {
     }
 
     func fetchCatalog(_ kind: CatalogKind, includeBuiltIn: Bool = true) -> CatalogFetchResult {
-        catalogRepo.fetch(kind, isOnline: scenario.isOnline, includeBuiltIn: includeBuiltIn)
+        catalogRepo.fetch(kind, isOnline: effectiveIsOnline, includeBuiltIn: includeBuiltIn)
     }
 
     func refreshCatalog(_ kind: CatalogKind, force: Bool = false) async {
-        guard scenario.isOnline, RemoteCatalogClient.supportsLiveApi(kind: kind) else { return }
+        guard effectiveIsOnline, RemoteCatalogClient.supportsLiveApi(kind: kind) else { return }
         if !force && catalogRepo.hasAttemptedRemote(kind) { return }
         isFetchingCatalog = true
         catalogFetchingKind = kind
@@ -1700,7 +1718,7 @@ final class PrototypeStore: ObservableObject {
                 if FileManager.default.fileExists(atPath: dst.path) {
                     importMediaAssets([MediaAsset(id: dst.path, name: item.title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: item.colorSeedHex)], asOverlay: true)
                     showToast("Added sticker: \(item.title)")
-                } else if !scenario.isOnline {
+                } else if !effectiveIsOnline {
                     showToast("Connect online to download sticker assets")
                 } else {
                     showToast("Downloading \(item.title)…")

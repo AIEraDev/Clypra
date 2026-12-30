@@ -123,6 +123,12 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         tplRamCache.removeAllObjects()
     }
 
+    func clearAllRamCaches() {
+        ramCache.removeAllObjects()
+        tplRamCache.removeAllObjects()
+        capRamCache.removeAllObjects()
+    }
+
     func cachedTemplateFrame(
         rawJson: String,
         controlsJson: String,

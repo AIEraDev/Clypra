@@ -121,7 +121,10 @@ struct ClypraMobilePrototypeApp: App {
             .onAppear {
                 loadPersistedStateIfNeeded()
                 store.engineBridge.initializeAsync()
-                AppUpdateManager.shared.checkOnStartup()
+                store.startNetworkMonitoring()
+                if store.effectiveIsOnline {
+                    AppUpdateManager.shared.checkOnStartup()
+                }
             }
             .onOpenURL { url in
                 loadPersistedStateIfNeeded()

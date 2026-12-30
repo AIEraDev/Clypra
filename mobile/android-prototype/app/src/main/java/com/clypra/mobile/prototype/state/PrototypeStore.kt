@@ -132,6 +132,8 @@ class PrototypeStore {
     var showClipActions by mutableStateOf(false)
     var pendingImportAsOverlay by mutableStateOf(false)
     var pixelsPerSecond by mutableFloatStateOf(72f)
+    var isDeviceOnline by mutableStateOf(true)
+    val effectiveIsOnline: Boolean get() = scenario.isOnline && isDeviceOnline
     var activeSheet by mutableStateOf(EditorSheet.NONE)
     var activeCatalogKind by mutableStateOf(CatalogKind.STICKER)
     var catalogRevision by mutableIntStateOf(0)
@@ -1551,10 +1553,10 @@ class PrototypeStore {
     }
 
     fun fetchCatalog(kind: CatalogKind, includeBuiltIn: Boolean = true): CatalogFetchResult =
-        catalogRepo.fetch(kind, scenario.isOnline, includeBuiltIn = includeBuiltIn)
+        catalogRepo.fetch(kind, effectiveIsOnline, includeBuiltIn = includeBuiltIn)
 
     suspend fun refreshCatalog(kind: CatalogKind, force: Boolean = false) {
-        if (!scenario.isOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
+        if (!effectiveIsOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
         if (!force && catalogRepo.hasAttemptedRemote(kind)) return
         isFetchingCatalog = true
         catalogFetchingKind = kind
@@ -1658,7 +1660,7 @@ class PrototypeStore {
                     if (dst.exists() && dst.length() > 64L) {
                         importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
                         showToast("Added sticker: ${item.title}")
-                    } else if (!scenario.isOnline) {
+                    } else if (!effectiveIsOnline) {
                         showToast("Connect online to download sticker assets")
                     } else {
                         showToast("Downloading ${item.title}…")

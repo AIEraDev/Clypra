@@ -12,6 +12,7 @@ import {
 } from "@clypra-studio/engine/captions";
 
 const loadedFonts = new Set();
+const failedFonts = new Set();
 
 // Exact port of desktop src/core/fonts/bundledFontAssets.ts — 0ms local offline fonts
 const BUNDLED_FAMILIES = new Set([
@@ -32,6 +33,7 @@ async function ensureGoogleFont(family, weight) {
   if (!clean) return false;
   const key = `${clean}:${weight || 400}`;
   if (loadedFonts.has(key)) return true;
+  if (failedFonts.has(key)) return false;
 
   const w = Number(weight) || 700;
   // Fast path: 0ms local bundled @font-face (declared in fonts.css)
@@ -56,6 +58,14 @@ async function ensureGoogleFont(family, weight) {
   if (systemFonts.has(clean)) {
     loadedFonts.add(key);
     return true;
+  }
+
+  // Short-circuit remote Google Font fetches immediately when offline so renders/exports never stall.
+  if (
+    globalThis.__clypraOffline === true ||
+    (typeof navigator !== "undefined" && navigator.onLine === false)
+  ) {
+    return false;
   }
 
   const weights = Array.from(new Set([400, 500, 600, 700, 800, 900, w])).sort((a, b) => a - b).join(";");
@@ -137,6 +147,7 @@ async function ensureGoogleFont(family, weight) {
       ]);
     }
   } catch (_) {}
+  failedFonts.add(key);
   return false;
 }
 
