@@ -27,13 +27,14 @@ struct CatalogBrowserSheetView: View {
         switch item.kind {
         case .filter: return clip.filterPreset == item.title || clip.filterPreset == item.id
         case .videoEffect: return clip.effectKind == item.title || clip.effectKind == item.id
+        case .bodyEffect: return clip.bodyEffectKind == item.title || clip.bodyEffectKind == item.id
         case .transition: return clip.transitionAfter == item.title || clip.transitionAfter == item.id
         default: return false
         }
     }
 
     private var supportsLiveAudition: Bool {
-        store.activeCatalogKind == .filter || store.activeCatalogKind == .videoEffect || store.activeCatalogKind == .transition
+        store.activeCatalogKind == .filter || store.activeCatalogKind == .videoEffect || store.activeCatalogKind == .bodyEffect || store.activeCatalogKind == .transition
     }
 
     var body: some View {

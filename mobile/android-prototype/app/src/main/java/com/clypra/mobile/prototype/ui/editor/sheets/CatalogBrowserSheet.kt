@@ -401,6 +401,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                         val applied = when (item.kind) {
                             CatalogKind.FILTER -> activeClip?.filterPreset == item.title || activeClip?.filterPreset == item.id
                             CatalogKind.VIDEO_EFFECT -> activeClip?.effectKind == item.title || activeClip?.effectKind == item.id
+                            CatalogKind.BODY_EFFECT -> activeClip?.bodyEffectKind == item.title || activeClip?.bodyEffectKind == item.id
                             CatalogKind.TRANSITION -> activeClip?.transitionAfter == item.title || activeClip?.transitionAfter == item.id
                             else -> false
                         }
