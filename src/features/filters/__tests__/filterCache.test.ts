@@ -74,5 +74,27 @@ describe("FilterCacheManager — In-Memory & Fallback Cache Safety", () => {
         globalThis.fetch = originalFetch;
       }
     });
+
+    it("rejects instead of caching an empty filter when a valid remote fetch fails offline", async () => {
+      const originalFetch = globalThis.fetch;
+      try {
+        globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+
+        const remoteFilter: FilterAsset = {
+          id: "f-offline-fail-1",
+          name: "Offline Filter",
+          type: "filter",
+          category: "cinematic",
+          description: "",
+          thumbnail: "",
+          url: "https://api.clypra.com/filters/offline-fail.json",
+        };
+
+        await expect(filterCacheManager.downloadFilter(remoteFilter)).rejects.toThrow();
+        expect(filterCacheManager.isCached("f-offline-fail-1")).toBe(false);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 });

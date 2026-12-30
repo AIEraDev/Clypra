@@ -58,26 +58,45 @@ export async function submitFeedback(
     ? await perfLogService.generateDiagnosticReport().catch(() => undefined)
     : undefined;
 
-  const baseUrl = getApiBaseUrl().replace(/\/+$/, "");
-  const endpoint = `${baseUrl}/api/v1/feedback`;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new Error("You are offline. Reconnect to the internet to submit feedback.");
+  }
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: getApiHeaders(),
-    body: JSON.stringify({
-      type: input.type,
-      description,
-      stepsToReproduce: input.stepsToReproduce?.trim() || undefined,
-      contactEmail: input.contactEmail?.trim() || undefined,
-      includeDiagnostics,
-      appVersion,
-      osFamily: detectOsFamily(),
-      platform: detectPlatformName(),
-      locale: input.locale,
-      sessionId: sessionId || undefined,
-      diagnosticReport,
-    }),
-  });
+  const baseUrl = getApiBaseUrl().replace(/\/+$/, "");
+  const endpoint = baseUrl.endsWith("/api/v1")
+    ? `${baseUrl}/feedback`
+    : `${baseUrl}/api/v1/feedback`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15_000);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: getApiHeaders(),
+      signal: controller.signal,
+      body: JSON.stringify({
+        type: input.type,
+        description,
+        stepsToReproduce: input.stepsToReproduce?.trim() || undefined,
+        contactEmail: input.contactEmail?.trim() || undefined,
+        includeDiagnostics,
+        appVersion,
+        osFamily: detectOsFamily(),
+        platform: detectPlatformName(),
+        locale: input.locale,
+        sessionId: sessionId || undefined,
+        diagnosticReport,
+      }),
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("Feedback submission timed out. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   let payload: Record<string, unknown> | null = null;
   try {
