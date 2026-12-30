@@ -215,7 +215,7 @@ For a healthy native session, every line should show `"native-surface"` and `cpu
 ### Regression suite
 
 ```bash
-cd /Users/AIEraDev/Documents/clypra-family/clypra
+cd <repo-root>
 npx vitest run src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts
 # Expected: 106 tests, 0 errors
 ```
