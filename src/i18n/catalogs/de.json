@@ -1072,7 +1072,7 @@
   "properties.speed.reverseDisabledByFlag": "Rückwärtswiedergabe ist in den experimentellen Funktionen deaktiviert",
   "launch.nav.start": "Start",
   "launch.nav.capture": "Capture",
-  "launch.presetsHeading": "Start with Preset",
+  "launch.presetsHeading": "Mit Vorlage starten",
   "launch.presetsSubheading": "Choose aspect ratio or create custom",
   "launch.preset.widescreenName": "Widescreen",
   "launch.preset.widescreenDesc": "YouTube · 1080p",
