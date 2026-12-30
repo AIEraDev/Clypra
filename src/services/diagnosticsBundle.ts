@@ -12,15 +12,21 @@ export interface DesktopDiagnosticsInput {
   extraNotes?: string;
 }
 
-const PATH_REGEX = /(\/(?:Users|home|var|tmp|private|opt|Volumes)[^\s"'(),;:]*|[A-Za-z]:\\[^\s"'(),;:]+)/g;
+const FILE_URL_REGEX = /file:\/\/\/[^\s"'(),;:]+/gi;
+const QUOTED_PATH_REGEX = /(["'])(?:\/(?:Users|home|root|var|tmp|private|opt|Volumes|Applications|Library)\/[^"'\n]+|[A-Za-z]:[\\/][^"'\n]+)\1/g;
+const PATH_REGEX = /((?:\/(?:Users|home|root|var|tmp|private|opt|Volumes|Applications|Library)|~)\/[^\s"'(),;:]*|[A-Za-z]:[\\/][^\s"'(),;:]+)/g;
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-const TOKEN_REGEX = /(bearer\s+|token["']?\s*[:=]\s*["']?)[A-Za-z0-9._-]{12,}/gi;
+const IPV4_REGEX = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+const TOKEN_REGEX = /((?:bearer\s+)|(?:(?:api[_-]?key|token|secret|password|authorization|x-api-key|sig)["']?\s*[:=]\s*["']?))[A-Za-z0-9._~+/=-]{6,}/gi;
 
 export function scrubDiagnosticsText(raw: string): string {
   return raw
+    .replace(FILE_URL_REGEX, "file://<path>")
+    .replace(QUOTED_PATH_REGEX, '$1<path>$1')
     .replace(PATH_REGEX, "<path>")
     .replace(EMAIL_REGEX, "<email>")
-    .replace(TOKEN_REGEX, "$1<redacted>");
+    .replace(TOKEN_REGEX, "$1<redacted>")
+    .replace(IPV4_REGEX, "<ip>");
 }
 
 export function buildDesktopDiagnosticsBundle(input: DesktopDiagnosticsInput): string {

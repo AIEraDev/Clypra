@@ -152,9 +152,13 @@ pub async fn send_files_to_peer(
         .build()
         .map_err(|e| e.to_string())?;
 
+    let peer_host = match peer_ip.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(v6)) => format!("[{v6}]"),
+        _ => peer_ip.clone(),
+    };
     let prep_url = format!(
         "http://{}:{}/api/localsend/v2/prepare-upload",
-        peer_ip, peer_port
+        peer_host, peer_port
     );
     let prep_body = PrepareBody {
         info: serde_json::to_value(&service.device_info).unwrap_or_default(),
@@ -196,10 +200,17 @@ pub async fn send_files_to_peer(
             .get(&file_id)
             .ok_or_else(|| format!("Missing token for file {name}"))?;
 
-        let upload_url = format!(
-            "http://{}:{}/api/localsend/v2/upload?sessionId={}&fileId={}&token={}",
-            peer_ip, peer_port, session_id, file_id, token
-        );
+        let mut parsed_upload = reqwest::Url::parse(&format!(
+            "http://{}:{}/api/localsend/v2/upload",
+            peer_host, peer_port
+        ))
+        .map_err(|e| format!("Invalid peer upload URL: {e}"))?;
+        parsed_upload
+            .query_pairs_mut()
+            .append_pair("sessionId", &session_id)
+            .append_pair("fileId", &file_id)
+            .append_pair("token", token);
+        let upload_url = parsed_upload.to_string();
 
         let file = tokio::fs::File::open(&file_path_str)
             .await

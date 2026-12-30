@@ -26,6 +26,17 @@ pub fn test_encoder_available(encoder: &str) -> bool {
 }
 
 pub fn detect_best_encoder(codec: &str) -> SelectedEncoder {
+    if matches!(codec, "gif" | "vp9" | "webm") {
+        return SelectedEncoder {
+            codec_name: if codec == "gif" {
+                "gif".into()
+            } else {
+                "libvpx-vp9".into()
+            },
+            hw_type: HwAccelType::Software,
+            hwaccel_flag: None,
+        };
+    }
     #[cfg(target_os = "macos")]
     {
         match codec {
@@ -49,33 +60,26 @@ pub fn detect_best_encoder(codec: &str) -> SelectedEncoder {
     #[cfg(target_os = "windows")]
     {
         let is_hevc = codec == "h265" || codec == "hevc";
-        if test_encoder_available("h264_nvenc") {
+        let (nvenc, qsv, amf) = if is_hevc {
+            ("hevc_nvenc", "hevc_qsv", "hevc_amf")
+        } else {
+            ("h264_nvenc", "h264_qsv", "h264_amf")
+        };
+        if test_encoder_available(nvenc) {
             SelectedEncoder {
-                codec_name: if is_hevc {
-                    "hevc_nvenc".into()
-                } else {
-                    "h264_nvenc".into()
-                },
+                codec_name: nvenc.into(),
                 hw_type: HwAccelType::Nvenc,
                 hwaccel_flag: Some("cuda".into()),
             }
-        } else if test_encoder_available("h264_qsv") {
+        } else if test_encoder_available(qsv) {
             SelectedEncoder {
-                codec_name: if is_hevc {
-                    "hevc_qsv".into()
-                } else {
-                    "h264_qsv".into()
-                },
+                codec_name: qsv.into(),
                 hw_type: HwAccelType::Qsv,
                 hwaccel_flag: Some("qsv".into()),
             }
-        } else if test_encoder_available("h264_amf") {
+        } else if test_encoder_available(amf) {
             SelectedEncoder {
-                codec_name: if is_hevc {
-                    "hevc_amf".into()
-                } else {
-                    "h264_amf".into()
-                },
+                codec_name: amf.into(),
                 hw_type: HwAccelType::Amf,
                 hwaccel_flag: Some("d3d11va".into()),
             }
@@ -86,6 +90,11 @@ pub fn detect_best_encoder(codec: &str) -> SelectedEncoder {
     #[cfg(target_os = "linux")]
     {
         let is_hevc = codec == "h265" || codec == "hevc";
+        let (vaapi, nvenc) = if is_hevc {
+            ("hevc_vaapi", "hevc_nvenc")
+        } else {
+            ("h264_vaapi", "h264_nvenc")
+        };
         let vaapi_nodes = ["/dev/dri/renderD128", "/dev/dri/renderD129"];
         let valid_vaapi_node = vaapi_nodes.iter().find(|node| {
             std::fs::OpenOptions::new()
@@ -96,26 +105,18 @@ pub fn detect_best_encoder(codec: &str) -> SelectedEncoder {
         });
 
         if let Some(node) = valid_vaapi_node {
-            if test_encoder_available(if is_hevc { "hevc_vaapi" } else { "h264_vaapi" }) {
+            if test_encoder_available(vaapi) {
                 return SelectedEncoder {
-                    codec_name: if is_hevc {
-                        "hevc_vaapi".into()
-                    } else {
-                        "h264_vaapi".into()
-                    },
+                    codec_name: vaapi.into(),
                     hw_type: HwAccelType::Vaapi,
                     hwaccel_flag: Some(node.to_string()),
                 };
             }
         }
 
-        if test_encoder_available("h264_nvenc") {
+        if test_encoder_available(nvenc) {
             SelectedEncoder {
-                codec_name: if is_hevc {
-                    "hevc_nvenc".into()
-                } else {
-                    "h264_nvenc".into()
-                },
+                codec_name: nvenc.into(),
                 hw_type: HwAccelType::Nvenc,
                 hwaccel_flag: Some("cuda".into()),
             }

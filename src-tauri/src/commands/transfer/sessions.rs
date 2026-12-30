@@ -1,5 +1,6 @@
-use crate::transfer::{SessionState, TransferSession};
-use tauri::AppHandle;
+use crate::transfer::server::types::CancelledEventPayload;
+use crate::transfer::TransferSession;
+use tauri::{AppHandle, Emitter};
 
 use super::helpers::{get_service, local_ip};
 
@@ -27,19 +28,15 @@ pub async fn reject_transfer_session(app: AppHandle, session_id: String) -> Resu
     }
 }
 
-/// Marks a session as cancelled and cleans up tokens.
+/// Marks a session as cancelled, revokes tokens, discards partials, and notifies UI.
 #[tauri::command]
 pub async fn cancel_transfer_session(app: AppHandle, session_id: String) -> Result<(), String> {
     let service = get_service(&app)?;
-
-    if let Some((_, tx)) = service.consent_senders.remove(&session_id) {
-        let _ = tx.send(false);
-    }
-
-    if let Some(mut s) = service.sessions.get_mut(&session_id) {
-        s.state = SessionState::Cancelled;
-    }
-
+    service.cancel_session(&session_id);
+    let _ = app.emit(
+        "clypra://transfer-cancelled",
+        CancelledEventPayload { session_id },
+    );
     Ok(())
 }
 

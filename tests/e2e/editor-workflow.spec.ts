@@ -14,7 +14,7 @@ test.describe("Clypra Editor Frontend Workflow (Playwright)", () => {
     await page.goto("/");
 
     // Verify header and primary call-to-action button
-    await expect(page.getByText("Start a new project")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Start with Preset" })).toBeVisible();
     const newProjectBtn = page.getByRole("button", { name: "New Project" });
     await expect(newProjectBtn).toBeVisible();
     await expect(newProjectBtn).toBeEnabled();
@@ -33,7 +33,7 @@ test.describe("Clypra Editor Frontend Workflow (Playwright)", () => {
     await expect(page.locator("body")).not.toHaveClass(/error/);
 
     // Verify launch screen is no longer displayed
-    await expect(page.getByText("Start a new project")).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Start with Preset" })).not.toBeVisible();
   });
 
   test("SCN-03: Editor workspace renders timeline controls and responsive layout", async ({ page }) => {

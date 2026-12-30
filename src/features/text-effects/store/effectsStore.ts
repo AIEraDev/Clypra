@@ -97,6 +97,15 @@ export const useEffectsStore = create<EffectsState>((set, get) => ({
     if (!options.forceRefresh && existing && existing.length > 0 && isFresh)
       return;
 
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      if (existing && existing.length > 0) return;
+      set({
+        indexLoading: false,
+        indexError: "You're offline. Cached effects remain available.",
+      });
+      return;
+    }
+
     set({ indexLoading: true, indexError: null });
 
     try {

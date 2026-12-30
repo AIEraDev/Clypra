@@ -54,7 +54,9 @@ function openDatabase(): Promise<IDBDatabase> {
     return Promise.reject(new Error("indexedDB is not available"));
   }
   return new Promise((resolve, reject) => {
+    let timedOut = false;
     const timer = setTimeout(() => {
+      timedOut = true;
       reject(new Error("indexedDB.open timed out after 1000ms"));
     }, 1000);
 
@@ -70,15 +72,23 @@ function openDatabase(): Promise<IDBDatabase> {
 
       request.onsuccess = (event) => {
         clearTimeout(timer);
-        resolve((event.target as IDBOpenDBRequest).result);
+        const db = (event.target as IDBOpenDBRequest).result;
+        if (timedOut) {
+          db.close();
+          return;
+        }
+        resolve(db);
       };
       request.onerror = (event) => {
         clearTimeout(timer);
+        if (timedOut) return;
         reject((event.target as IDBOpenDBRequest).error);
       };
     } catch (err) {
       clearTimeout(timer);
-      reject(err);
+      if (!timedOut) {
+        reject(err);
+      }
     }
   });
 }
@@ -99,6 +109,10 @@ function withStore<T>(
         tx.onerror = () => {
           db.close();
           reject(tx.error);
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error ?? new Error("IndexedDB transaction aborted"));
         };
       }),
   );

@@ -85,7 +85,11 @@ fn token_key(params: &UploadQuery) -> String {
     format!("{}:{}", params.session_id, params.file_id)
 }
 
-fn validate(service: &TransferService, params: &UploadQuery) -> Result<(String, u64), UploadError> {
+fn validate(
+    service: &TransferService,
+    params: &UploadQuery,
+    allow_complete: bool,
+) -> Result<(String, u64), UploadError> {
     let valid = service
         .file_tokens
         .get(&token_key(params))
@@ -98,6 +102,13 @@ fn validate(service: &TransferService, params: &UploadQuery) -> Result<(String, 
         .sessions
         .get(&params.session_id)
         .ok_or(UploadError::NotFound("Session not found"))?;
+    let state_allowed = matches!(
+        session.state,
+        SessionState::Accepted | SessionState::InProgress
+    ) || (allow_complete && session.state == SessionState::Complete);
+    if !state_allowed {
+        return Err(UploadError::Forbidden);
+    }
     session
         .files
         .iter()
@@ -119,7 +130,7 @@ pub async fn upload_status(
     service: &TransferService,
     params: &UploadQuery,
 ) -> Result<(u64, u64), UploadError> {
-    let (_, total) = validate(service, params)?;
+    let (_, total) = validate(service, params, true)?;
     let key = token_key(params);
     if service.completed_uploads.contains_key(&key) {
         return Ok((total, total));
@@ -138,7 +149,7 @@ pub async fn receive_upload_chunk<S, E>(
 where
     S: Stream<Item = Result<Bytes, E>> + Unpin,
 {
-    let (file_name, total) = validate(service, params)?;
+    let (file_name, total) = validate(service, params, true)?;
     let key = token_key(params);
     let _guard =
         InFlightGuard::acquire(&service.uploads_in_flight, &key).ok_or(UploadError::InFlight)?;
@@ -146,6 +157,15 @@ where
     if service.completed_uploads.contains_key(&key) {
         // Replay after a lost final response: never re-complete the file.
         return Err(UploadError::Conflict { received: total });
+    }
+    // Reject new writes to a session that is already complete for any other reason.
+    if service
+        .sessions
+        .get(&params.session_id)
+        .map(|s| s.state == SessionState::Complete)
+        .unwrap_or(true)
+    {
+        return Err(UploadError::Forbidden);
     }
     let persisted = persisted_len(service, &key).await;
     let offset = decide_offset(persisted, params.offset)
@@ -420,5 +440,24 @@ mod tests {
             })
         ));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn cancelled_or_rejected_session_refuses_uploads() {
+        for bad_state in [
+            SessionState::Cancelled,
+            SessionState::Rejected,
+            SessionState::Pending,
+            SessionState::Complete,
+        ] {
+            let (svc, q, dir) = setup(4);
+            svc.sessions.get_mut("s1").unwrap().state = bad_state.clone();
+            let chunk: Chunks = vec![ok(b"abcd")];
+            let r = receive_upload_chunk(&svc, &at(&q, Some(0)), stream::iter(chunk), |_, _| {}).await;
+            assert_eq!(r, Err(UploadError::Forbidden), "state {bad_state:?} must reject upload");
+            assert_eq!(svc.sessions.get("s1").unwrap().state, bad_state);
+            assert!(svc.partial_uploads.is_empty());
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }

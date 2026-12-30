@@ -47,6 +47,10 @@ pub(crate) async fn has_audio_stream(path: &str) -> bool {
 }
 
 pub(crate) fn build_atempo_filter_chain(mut speed: f64) -> String {
+    if !speed.is_finite() || speed <= 0.0 {
+        return "atempo=1.0000".to_string();
+    }
+    speed = speed.clamp(0.01, 100.0);
     let mut filters = Vec::new();
     while speed > 2.0 {
         filters.push("atempo=2.0".to_string());
