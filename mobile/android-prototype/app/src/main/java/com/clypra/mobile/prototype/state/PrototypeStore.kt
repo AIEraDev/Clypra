@@ -1635,32 +1635,107 @@ class PrototypeStore {
                 val urlStr = item.thumbnailUrl
                 val ctx = appContext
                 if (ctx != null && !urlStr.isNullOrBlank() && urlStr.startsWith("https://")) {
-                    val cacheDir = java.io.File(ctx.filesDir, "stickers_cache").apply { mkdirs() }
+                    // Store applied stickers in filesDir/media/stickers/ (never evictable stickers_cache)
+                    // so Clear Cache and 32 MB LRU eviction cannot delete project-referenced stickers offline.
+                    val mediaStickersDir = java.io.File(ctx.filesDir, "media/stickers").apply { mkdirs() }
+                    val legacyCacheDir = java.io.File(ctx.filesDir, "stickers_cache")
                     val safeId = item.id.replace(Regex("[^a-zA-Z0-9_-]+"), "_")
-                    val dst = java.io.File(cacheDir, "$safeId.png")
+                    val idHash = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(item.id.toByteArray(Charsets.UTF_8))
+                        .take(8)
+                        .joinToString("") { "%02x".format(it) }
+                    val dst = java.io.File(mediaStickersDir, "$idHash.png")
+                    val legacyDst = java.io.File(legacyCacheDir, "$safeId.png")
+                    if (!dst.exists() && legacyDst.exists() && legacyDst.length() > 64L) {
+                        runCatching {
+                            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(legacyDst.absolutePath, opts)
+                            if (opts.outWidth > 0 && opts.outHeight > 0) {
+                                legacyDst.copyTo(dst, overwrite = true)
+                            }
+                        }
+                    }
                     if (dst.exists() && dst.length() > 64L) {
                         importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
                         showToast("Added sticker: ${item.title}")
+                    } else if (!scenario.isOnline) {
+                        showToast("Connect online to download sticker assets")
                     } else {
                         showToast("Downloading ${item.title}…")
+                        val targetProjectId = activeProjectId
+                        val title = item.title
+                        val seed = item.colorSeedHex
                         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                         Thread {
+                            val tmp = java.io.File(mediaStickersDir, "$idHash.${System.nanoTime()}.tmp")
                             val ok = runCatching {
-                                val conn = java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection
-                                conn.connectTimeout = 8000
-                                conn.readTimeout = 8000
-                                val bytes = conn.inputStream.use { it.readBytes() }
-                                conn.disconnect()
-                                if (bytes.size > 64) {
-                                    dst.writeBytes(bytes)
-                                    true
-                                } else false
-                            }.getOrDefault(false)
-                            mainHandler.post {
-                                if (ok) {
-                                    importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
-                                    showToast("Added sticker: ${item.title}")
+                                val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 8000
+                                    readTimeout = 10000
+                                    setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                                }
+                                val code = conn.responseCode
+                                val contentType = conn.contentType?.lowercase().orEmpty()
+                                val maxBytes = 16 * 1024 * 1024
+                                val bytes = try {
+                                    if (code !in 200..299) return@runCatching false
+                                    conn.inputStream.use { input ->
+                                        val baos = java.io.ByteArrayOutputStream()
+                                        val buf = ByteArray(16 * 1024)
+                                        var total = 0
+                                        while (true) {
+                                            val n = input.read(buf)
+                                            if (n <= 0) break
+                                            total += n
+                                            if (total > maxBytes) return@runCatching false
+                                            baos.write(buf, 0, n)
+                                        }
+                                        baos.toByteArray()
+                                    }
+                                } finally {
+                                    conn.disconnect()
+                                }
+                                if (bytes.size <= 64) return@runCatching false
+                                val head = String(bytes, 0, minOf(bytes.size, 128), Charsets.UTF_8).trimStart()
+                                val isSvg = contentType.contains("svg") || head.startsWith("<svg") || head.startsWith("<?xml")
+                                val outBytes = if (isSvg) {
+                                    val bmp = com.clypra.mobile.prototype.ui.components.MiniSvgRenderer.render(bytes, size = 512)
+                                        ?: return@runCatching false
+                                    try {
+                                        java.io.ByteArrayOutputStream().use { pngOut ->
+                                            if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, pngOut)) {
+                                                return@runCatching false
+                                            }
+                                            pngOut.toByteArray()
+                                        }
+                                    } finally {
+                                        bmp.recycle()
+                                    }
                                 } else {
+                                    val check = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, check)
+                                    if (check.outWidth <= 0 || check.outHeight <= 0) return@runCatching false
+                                    bytes
+                                }
+                                java.io.FileOutputStream(tmp).use { fos ->
+                                    fos.write(outBytes)
+                                    fos.fd.sync()
+                                }
+                                if (!tmp.renameTo(dst)) {
+                                    tmp.copyTo(dst, overwrite = true)
+                                    tmp.delete()
+                                }
+                                true
+                            }.getOrElse {
+                                tmp.delete()
+                                false
+                            }
+                            if (!ok) tmp.delete()
+                            mainHandler.post {
+                                if (ok && activeProjectId == targetProjectId) {
+                                    importMediaAssets(listOf(MediaAsset(dst.absolutePath, title, MediaKind.IMAGE, 3.0, "Sticker", seed)), asOverlay = true)
+                                    showToast("Added sticker: $title")
+                                } else if (!ok) {
                                     showToast("Couldn't download sticker — check connection")
                                 }
                             }

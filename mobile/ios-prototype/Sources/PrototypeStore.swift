@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -1683,10 +1684,19 @@ final class PrototypeStore: ObservableObject {
         case .sticker:
             if let urlStr = item.thumbnailUrl, urlStr.hasPrefix("https://"), let url = URL(string: urlStr) {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-                let dir = docs.appendingPathComponent("stickers_cache", isDirectory: true)
-                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                // Store applied stickers under Documents/media/stickers/ (never regenerable stickers_cache)
+                // so Clear Cache and 32 MB LRU eviction cannot delete project-referenced stickers offline.
+                let mediaStickersDir = docs.appendingPathComponent("media/stickers", isDirectory: true)
+                try? FileManager.default.createDirectory(at: mediaStickersDir, withIntermediateDirectories: true)
+                let legacyCacheDir = docs.appendingPathComponent("stickers_cache", isDirectory: true)
                 let safeId = item.id.replacingOccurrences(of: "[^a-zA-Z0-9_-]+", with: "_", options: .regularExpression)
-                let dst = dir.appendingPathComponent("\(safeId).png")
+                let idHash = SHA256.hash(data: Data(item.id.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+                let dst = mediaStickersDir.appendingPathComponent("\(idHash).png")
+                let legacyDst = legacyCacheDir.appendingPathComponent("\(safeId).png")
+                if !FileManager.default.fileExists(atPath: dst.path),
+                   FileManager.default.fileExists(atPath: legacyDst.path) {
+                    try? FileManager.default.copyItem(at: legacyDst, to: dst)
+                }
                 if FileManager.default.fileExists(atPath: dst.path) {
                     importMediaAssets([MediaAsset(id: dst.path, name: item.title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: item.colorSeedHex)], asOverlay: true)
                     showToast("Added sticker: \(item.title)")
@@ -1697,9 +1707,12 @@ final class PrototypeStore: ObservableObject {
                     let title = item.title
                     let seed = item.colorSeedHex
                     let targetProjectId = activeProjectId
+                    var req = URLRequest(url: url, timeoutInterval: 15.0)
+                    req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
                     Task {
-                        if let (data, resp) = try? await URLSession.shared.data(from: url),
-                           (resp as? HTTPURLResponse)?.statusCode == 200,
+                        if let (data, resp) = try? await URLSession.shared.data(for: req),
+                           let http = resp as? HTTPURLResponse,
+                           (200...299).contains(http.statusCode),
                            data.count > 64,
                            data.count <= 16 * 1024 * 1024,
                            UIImage(data: data) != nil {

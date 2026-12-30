@@ -847,7 +847,8 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                     isSaved = TextLibraryStore.isSaved(item.id),
                                     isOffline = TextLibraryStore.isOffline(item.id),
                                     onToggleSave = {
-                                        TextLibraryStore.toggleSaved(ctx, item, isTemplate = true, category = tplCategory, rawJson = null, customFont = selectedFont, customColor = colorHex)
+                                        val pinnedRaw = (if (on) selectedTemplateRawJson else null) ?: TextLibraryStore.rawJsonFor(item.id)
+                                        TextLibraryStore.toggleSaved(ctx, item, isTemplate = true, category = tplCategory, rawJson = pinnedRaw, customFont = selectedFont, customColor = colorHex)
                                     },
                                     onSelect = {
                                         selectedTemplateItem = item
