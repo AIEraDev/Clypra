@@ -143,12 +143,12 @@ fun SourceRangeModalSheet(
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
-        dragHandle = { SheetDragHandlePill() },
-        modifier = Modifier.statusBarsPadding().fillMaxHeight(0.95f)
+        dragHandle = { SheetDragHandlePill() }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .fillMaxHeight(0.94f)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 16.dp)
