@@ -775,6 +775,35 @@ struct MobileUnitTests {
             expect(false, "iOS Clip Codable round-trip decoded unknown fields")
         }
 
+        // M1 Mobile Kinetic Typography runtime contract tests.
+        let m1Caps = KineticChoreographyRuntime.clientCapabilities()
+        expect((m1Caps["text.retainedLayers"] as? Bool) == true, "iOS reports text.retainedLayers = true")
+        expect((m1Caps["text.springBezier"] as? Bool) == true, "iOS reports text.springBezier = true")
+        expect((m1Caps["text.spans"] as? Bool) == true, "iOS reports text.spans = true")
+        expect((m1Caps["text.behindSubject.clymatte"] as? Bool) == false, "iOS gates behindSubject = false")
+        expect((m1Caps["maxBlurFractionOfWidth"] as? Double) == 0.012, "iOS reports maxBlurFractionOfWidth = 0.012")
+        expect(KineticChoreographyRuntime.supportsRequiredCapabilities(["text.retainedLayers", "text.springBezier", "text.spans"], maxBlurFraction: 0.012), "iOS supports Intro Pop v1 mobile-safe core")
+        expect(!KineticChoreographyRuntime.supportsRequiredCapabilities(["text.behindSubject.clymatte"]), "iOS rejects behindSubject as required capability")
+        expect(!KineticChoreographyRuntime.supportsRequiredCapabilities(["text.retainedLayers"], maxBlurFraction: 0.02), "iOS gates blur above 0.012w")
+        expectNear(KineticChoreographyRuntime.sigmaPx(blurFractionOfOutputWidth: 0.008, outputWidthPx: 1920), 5.76, 0.001, "iOS sigmaPx 0.008w @ 1080p")
+        expectNear(KineticChoreographyRuntime.sigmaPx(blurFractionOfOutputWidth: 0.025, outputWidthPx: 1920), 8.64, 0.001, "iOS sigmaPx clamped to 0.012w @ 1080p")
+        expect(KineticChoreographyRuntime.requiredPaddingPx(maxBlurFractionOfOutputWidth: 0.012, outputWidthPx: 1920) == 29, "iOS requiredPaddingPx 0.012w @ 1080p == 29")
+        let batchSampleJson = """
+        {"rendererVersion":"1.7.0","fps":30,"frameCount":1,"frames":[[{"beatId":"b_0","rasterKey":"kb_1","phase":"in","phaseProgress":0,"transform":{"translateX":0.5,"translateY":0.315,"rotateDeg":0,"scaleX":0.72,"scaleY":0.72,"skewXDeg":0,"skewYDeg":0,"anchorX":0.5,"anchorY":0.5},"opacity":0,"blurFractionOfOutputWidth":0,"clipRect":null,"layerPlane":"front"}]]}
+        """
+        if let env = KineticChoreographyRuntime.decodeBatchJson(batchSampleJson) {
+            let s0 = KineticChoreographyRuntime.states(in: env, frameIndex: 0)
+            expect(s0.count == 1 && s0[0].transform.scaleX == 0.72 && s0[0].layerPlane == "front", "iOS decodes evaluatePlanAt batch JSON accurately")
+        } else {
+            expect(false, "iOS failed to decode batch JSON")
+        }
+        // > 1.7.0 stays gated to explicit unsupported placeholder.
+        let future180 = "{\"revision\":{\"rendererVersion\":\"1.8.0\"},\"document\":{\"nodes\":[]}}"
+        switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: future180, supportedVersion: KineticChoreographyRuntime.bundleRendererVersion) {
+        case .unsupportedPlaceholder(let v, _): expect(v == "1.8.0", "M1 iOS rejects 1.8.0 with placeholder")
+        case .renderTemplate: expect(false, "M1 iOS must not render 1.8.0")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

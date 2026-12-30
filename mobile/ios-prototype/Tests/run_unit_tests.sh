@@ -15,6 +15,7 @@ swiftc \
   "$IOS_SRC/Logic/StorageMetricsLogic.swift" \
   "$IOS_SRC/Platform/AppUpdateManager.swift" \
   "$IOS_SRC/Engine/ExportPreflight.swift" \
+  "$IOS_SRC/Engine/KineticChoreographyRuntime.swift" \
   "$SCRIPT_DIR/UnitTests.swift" \
   -parse-as-library \
   -o "$OUT"

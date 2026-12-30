@@ -564,6 +564,32 @@ fun main() {
         "Android Clip preserves extraFieldsJson across edits"
     )
 
+    // M1 Mobile Kinetic Typography runtime contract tests.
+    val kt = com.clypra.mobile.prototype.engine.KineticChoreographyRuntime
+    val caps = kt.clientCapabilities()
+    expect(caps["text.retainedLayers"] == true, "Android reports text.retainedLayers = true")
+    expect(caps["text.springBezier"] == true, "Android reports text.springBezier = true")
+    expect(caps["text.spans"] == true, "Android reports text.spans = true")
+    expect(caps["text.behindSubject.clymatte"] == false, "Android gates behindSubject = false")
+    expect(caps["maxBlurFractionOfWidth"] == 0.012, "Android reports maxBlurFractionOfWidth = 0.012")
+    expect(kt.supportsRequiredCapabilities(listOf("text.retainedLayers", "text.springBezier", "text.spans"), 0.012), "Android supports Intro Pop v1 mobile-safe core")
+    expect(!kt.supportsRequiredCapabilities(listOf("text.behindSubject.clymatte")), "Android rejects behindSubject as required capability")
+    expect(!kt.supportsRequiredCapabilities(listOf("text.retainedLayers"), 0.02), "Android gates blur above 0.012w")
+    expectNear(kt.sigmaPx(0.008, 1920.0), 5.76, 0.001, "Android sigmaPx 0.008w @ 1080p")
+    expectNear(kt.sigmaPx(0.025, 1920.0), 8.64, 0.001, "Android sigmaPx clamped to 0.012w @ 1080p")
+    expect(kt.requiredPaddingPx(0.012, 1920.0) == 29, "Android requiredPaddingPx 0.012w @ 1080p == 29")
+    val blend = kt.resolveFallbackBlurBlend(0.006, 1920.0) // 11.52px between 8px (idx 1) and 16px (idx 2)
+    expect(blend.lowerLevelIndex == 1 && blend.upperLevelIndex == 2, "Android fallback blur picks [8, 16] levels")
+    expectNear(blend.upperWeight, 0.44, 0.001, "Android fallback blur cross-fade weight")
+    expect(!kt.shouldUseRenderEffect(30) && kt.shouldUseRenderEffect(31), "Android uses RenderEffect strictly on API 31+")
+    val future180 = """{"revision":{"rendererVersion":"1.8.0"},"document":{"nodes":[]}}"""
+    val action180 = compat.resolveTemplateExportAction(future180, kt.BUNDLE_RENDERER_VERSION)
+    expect(
+        action180 is com.clypra.mobile.prototype.model.TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder &&
+            action180.requiredVersion == "1.8.0",
+        "M1 Android rejects 1.8.0 with placeholder"
+    )
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }
