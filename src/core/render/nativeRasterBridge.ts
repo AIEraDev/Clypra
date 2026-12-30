@@ -68,6 +68,13 @@ import {
 } from "@/features/body-effects/bake/clymatteClient";
 import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
 import {
+  resolveKineticBeatLayersAt,
+  orderKineticBeatsWithSubjectMatte,
+  type RetainedKineticBeatEntry,
+  type KineticBeatLayerSnapshot,
+} from "@/core/render/kineticBeatLayers";
+import type { ResolvedChoreographyPlan } from "@clypra-studio/engine";
+import {
   isBakedBodyEffectRenderer,
   isUsableSubjectMatteStatus,
 } from "@/core/render/subjectMatteLayering";
@@ -331,6 +338,11 @@ export class NativeRasterBridge {
   private readonly matteInFlightByAssetId = new Map<
     string,
     Promise<NativeRasterLayerSnapshot | null>
+  >();
+  /** Instance-scoped retained kinetic beat cache (3b-i; keyed by rasterKey + scale). */
+  private readonly retainedKineticBeatCache = new Map<
+    string,
+    RetainedKineticBeatEntry
   >();
   /** Latest-request token per source clipId to cancel obsolete scrub reads. */
   private readonly matteLatestTokenByClip = new Map<string, number>();
@@ -1290,6 +1302,41 @@ export class NativeRasterBridge {
     assetId: string,
   ): UploadableNativeRaster | undefined {
     return this.assetsById.get(assetId) ?? this.textAssetsById.get(assetId);
+  }
+
+  /**
+   * 3b-i: Evaluate a `ResolvedChoreographyPlan` at `tTicks` using only the
+   * engine's `evaluatePlanAt` authority, retaining per-beat bitmaps across
+   * frames and ordering `behind < cutout < front`. Re-rasterises strictly on
+   * content/style `rasterKey` or `rasterScale` miss.
+   */
+  public async evaluateKineticBeatLayers(options: {
+    plan: ResolvedChoreographyPlan;
+    tTicks: number;
+    fps: number;
+    outputWidthPx: number;
+    outputHeightPx: number;
+    rasterScale?: number;
+    hasBakedMatte: boolean;
+    rasterizeBeat: Parameters<typeof resolveKineticBeatLayersAt>[0]["rasterizeBeat"];
+  }): Promise<{
+    snapshots: KineticBeatLayerSnapshot[];
+    reRasterCount: number;
+    cacheHitCount: number;
+    behindCount: number;
+    frontCount: number;
+    orderWithMatte: typeof orderKineticBeatsWithSubjectMatte;
+  }> {
+    const res = await resolveKineticBeatLayersAt({
+      ...options,
+      cache: this.retainedKineticBeatCache,
+    });
+    return { ...res, orderWithMatte: orderKineticBeatsWithSubjectMatte };
+  }
+
+  /** Clears instance-scoped retained kinetic beat entries. */
+  public clearKineticBeatCache(): void {
+    this.retainedKineticBeatCache.clear();
   }
 
   /** Returns cache outcomes for the most recent text raster request. */

@@ -1,0 +1,244 @@
+/**
+ * kineticBeatLayers.ts
+ *
+ * Step 3b-i: Retained per-beat-group layer adapter for desktop `NativeRasterBridge`.
+ *
+ * Rules:
+ * - Single evaluation authority: calls `evaluatePlanAt` from `@clypra-studio/engine`
+ *   exclusively (NO second easing/spring/stagger evaluator).
+ * - Content/style/scale retention: a beat raster is keyed by `beat.rasterKey` and
+ *   `rasterScale`. Time advances mutate GPU transform/opacity/blur/clipRect only,
+ *   triggering ZERO re-rasterisation.
+ * - Plane ordering: beats with `layerPlane === "behind"` are ordered below the
+ *   existing subject matte cutout layer (`behind < cutout < front`), preserving
+ *   intra-plane beat order. If no baked matte layer is present, behind beats
+ *   fall back explicitly to `front` with `fallbackReason = "missing-matte"`.
+ * - No global singletons: cache state lives on the owning `NativeRasterBridge` instance.
+ */
+
+import {
+  evaluatePlanAt,
+  KINETIC_BLUR_PADDING_MULTIPLIER,
+  KINETIC_BLUR_SIGMA_PER_RADIUS,
+  type EvaluatedBeatState,
+  type ResolvedBeat,
+  type ResolvedChoreographyPlan,
+} from "@clypra-studio/engine";
+
+export interface RetainedKineticBeatEntry {
+  cacheKey: string;
+  assetId: string;
+  rasterKey: string;
+  rasterScale: number;
+  widthPx: number;
+  heightPx: number;
+  padPx: number;
+}
+
+export interface KineticBeatLayerSnapshot {
+  beatId: string;
+  assetId: string;
+  cacheKey: string;
+  rasterKey: string;
+  cacheStatus: "hit" | "miss";
+  layerPlane: "front" | "behind";
+  requestedLayerPlane: "front" | "behind";
+  fallbackReason?: "missing-matte";
+  phase: EvaluatedBeatState["phase"];
+  phaseProgress: number;
+  transform: EvaluatedBeatState["transform"];
+  opacity: number;
+  blurFractionOfOutputWidth: number;
+  blurRadiusPx: number;
+  blurSigmaPx: number;
+  clipRect: EvaluatedBeatState["clipRect"];
+  widthPx: number;
+  heightPx: number;
+  padPx: number;
+}
+
+export interface EvaluateKineticBeatLayersOptions {
+  plan: ResolvedChoreographyPlan;
+  tTicks: number;
+  fps: number;
+  outputWidthPx: number;
+  outputHeightPx: number;
+  rasterScale?: number;
+  hasBakedMatte: boolean;
+  cache: Map<string, RetainedKineticBeatEntry>;
+  rasterizeBeat: (
+    beat: ResolvedBeat,
+    spec: {
+      cacheKey: string;
+      outputWidthPx: number;
+      outputHeightPx: number;
+      rasterScale: number;
+      padPx: number;
+    },
+  ) => Promise<{ assetId: string; widthPx: number; heightPx: number; padPx: number }>;
+}
+
+export function normalizeKineticRasterScale(rasterScale?: number): number {
+  if (typeof rasterScale === "number" && Number.isFinite(rasterScale) && rasterScale > 0) {
+    return Math.min(4, Math.max(1, rasterScale));
+  }
+  return 1;
+}
+
+export function buildKineticBeatRasterKey(rasterKey: string, rasterScale?: number): string {
+  const safeScale = normalizeKineticRasterScale(rasterScale);
+  return `kbeat:${rasterKey}:s=${safeScale.toFixed(3)}`;
+}
+
+export function requiredKineticBlurPaddingPx(
+  maxBlurFractionOfOutputWidth: number,
+  outputWidthPx: number,
+): number {
+  const frac = Math.max(0, maxBlurFractionOfOutputWidth);
+  const w = Math.max(1, outputWidthPx);
+  return Math.ceil(frac * w * KINETIC_BLUR_PADDING_MULTIPLIER);
+}
+
+/**
+ * Evaluates a `ResolvedChoreographyPlan` at `tTicks` using the single shared
+ * engine authority (`evaluatePlanAt`), re-rasterising each unique beat strictly
+ * when its content/style `rasterKey` or `rasterScale` is absent from `cache`.
+ */
+export async function resolveKineticBeatLayersAt(
+  options: EvaluateKineticBeatLayersOptions,
+): Promise<{
+  snapshots: KineticBeatLayerSnapshot[];
+  reRasterCount: number;
+  cacheHitCount: number;
+  behindCount: number;
+  frontCount: number;
+}> {
+  const {
+    plan,
+    tTicks,
+    fps,
+    outputWidthPx,
+    outputHeightPx,
+    hasBakedMatte,
+    cache,
+    rasterizeBeat,
+  } = options;
+  const safeScale = normalizeKineticRasterScale(options.rasterScale);
+  const scaledW = Math.max(1, Math.round(outputWidthPx * safeScale));
+  const scaledH = Math.max(1, Math.round(outputHeightPx * safeScale));
+
+  const states = evaluatePlanAt(plan, tTicks, fps);
+  const beatById = new Map<string, ResolvedBeat>();
+  for (const beat of plan.beats) {
+    beatById.set(beat.beatId, beat);
+  }
+
+  let reRasterCount = 0;
+  let cacheHitCount = 0;
+  let behindCount = 0;
+  let frontCount = 0;
+  const snapshots: KineticBeatLayerSnapshot[] = [];
+
+  for (const state of states) {
+    const beat = beatById.get(state.beatId);
+    if (!beat) continue;
+
+    const cacheKey = buildKineticBeatRasterKey(state.rasterKey, safeScale);
+    let entry = cache.get(cacheKey);
+    let cacheStatus: "hit" | "miss" = "hit";
+
+    if (!entry) {
+      cacheStatus = "miss";
+      reRasterCount += 1;
+      const padPx = requiredKineticBlurPaddingPx(
+        beat.motion.blurInFraction ?? 0,
+        scaledW,
+      );
+      const rendered = await rasterizeBeat(beat, {
+        cacheKey,
+        outputWidthPx: scaledW,
+        outputHeightPx: scaledH,
+        rasterScale: safeScale,
+        padPx,
+      });
+      entry = {
+        cacheKey,
+        assetId: rendered.assetId,
+        rasterKey: state.rasterKey,
+        rasterScale: safeScale,
+        widthPx: rendered.widthPx,
+        heightPx: rendered.heightPx,
+        padPx: rendered.padPx,
+      };
+      cache.set(cacheKey, entry);
+    } else {
+      cacheHitCount += 1;
+    }
+
+    const requestedPlane: "front" | "behind" =
+      state.layerPlane === "behind" ? "behind" : "front";
+    const resolvedPlane: "front" | "behind" =
+      requestedPlane === "behind" && hasBakedMatte ? "behind" : "front";
+    const fallbackReason =
+      requestedPlane === "behind" && !hasBakedMatte ? "missing-matte" : undefined;
+
+    if (resolvedPlane === "behind") behindCount += 1;
+    else frontCount += 1;
+
+    const blurRadiusPx = Math.max(0, state.blurFractionOfOutputWidth) * Math.max(1, outputWidthPx);
+    const blurSigmaPx = blurRadiusPx * KINETIC_BLUR_SIGMA_PER_RADIUS;
+
+    snapshots.push({
+      beatId: state.beatId,
+      assetId: entry.assetId,
+      cacheKey,
+      rasterKey: state.rasterKey,
+      cacheStatus,
+      layerPlane: resolvedPlane,
+      requestedLayerPlane: requestedPlane,
+      fallbackReason,
+      phase: state.phase,
+      phaseProgress: state.phaseProgress,
+      transform: state.transform,
+      opacity: state.opacity,
+      blurFractionOfOutputWidth: state.blurFractionOfOutputWidth,
+      blurRadiusPx,
+      blurSigmaPx,
+      clipRect: state.clipRect,
+      widthPx: entry.widthPx,
+      heightPx: entry.heightPx,
+      padPx: entry.padPx,
+    });
+  }
+
+  return { snapshots, reRasterCount, cacheHitCount, behindCount, frontCount };
+}
+
+/**
+ * Splits kinetic beat snapshots around a subject matte cutout layer while
+ * preserving exact intra-plane order: `behind beats -> cutout -> front beats`.
+ */
+export function orderKineticBeatsWithSubjectMatte<TCutout>(
+  beats: KineticBeatLayerSnapshot[],
+  cutoutLayer: TCutout | null,
+): Array<
+  | { kind: "beat"; snapshot: KineticBeatLayerSnapshot }
+  | { kind: "cutout"; layer: TCutout }
+> {
+  const behind = beats.filter((b) => b.layerPlane === "behind");
+  const front = beats.filter((b) => b.layerPlane !== "behind");
+  const ordered: Array<
+    | { kind: "beat"; snapshot: KineticBeatLayerSnapshot }
+    | { kind: "cutout"; layer: TCutout }
+  > = [];
+  for (const snapshot of behind) {
+    ordered.push({ kind: "beat", snapshot });
+  }
+  if (cutoutLayer !== null) {
+    ordered.push({ kind: "cutout", layer: cutoutLayer });
+  }
+  for (const snapshot of front) {
+    ordered.push({ kind: "beat", snapshot });
+  }
+  return ordered;
+}
