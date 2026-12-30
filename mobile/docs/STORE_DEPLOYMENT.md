@@ -47,8 +47,22 @@ Add these under **GitHub Repo → Settings → Secrets and variables → Actions
 | `APP_STORE_CONNECT_ISSUER_ID` | iOS | App Store Connect Issuer ID (UUID) |
 | `APP_STORE_CONNECT_API_KEY_P8` | iOS | Full contents of `AuthKey_<ID>.p8` (including `BEGIN`/`END` lines) |
 | `APPLE_TEAM_ID` | iOS | 10-character Apple Developer Team ID |
+| `CLOUDFLARE_API_TOKEN` | Both (optional) | Cloudflare API token with R2 write permission to auto-sync `mobile-updates/latest.json` |
+| `CLOUDFLARE_ACCOUNT_ID` | Both (optional) | Cloudflare Account ID for R2 sync |
 
-> Both jobs are **independently guarded**: if Play or App Store Connect secrets are not configured yet, that upload step emits a `::notice::` and skips cleanly without failing the rest of the release.
+### Optional Repository Variables (Settings → Secrets and variables → Actions → Variables)
+
+Once initial Play Store / App Store review completes, set these variables so every `mobile-v*` tag push releases hands-free without editing YAML:
+
+| Variable | Default | Production Value |
+| --- | --- | --- |
+| `GOOGLE_PLAY_DEFAULT_TRACK` | `internal` | `production` |
+| `GOOGLE_PLAY_DEFAULT_STATUS` | `draft` | `completed` |
+| `ANDROID_STORE_URL` | *(empty)* | `https://play.google.com/store/apps/details?id=com.clypra.mobile` |
+| `IOS_STORE_URL` | *(empty)* | `https://apps.apple.com/app/id<APP_ID>` |
+| `IOS_AUTO_SUBMIT` | `false` | `true` *(runs `mobile/scripts/asc-submit.mjs --submit`)* |
+
+> All upload steps are **independently guarded**: if Play, App Store Connect, or Cloudflare R2 secrets are not configured yet, that step emits a `::notice::` and skips cleanly without failing the rest of the release.
 
 ---
 
