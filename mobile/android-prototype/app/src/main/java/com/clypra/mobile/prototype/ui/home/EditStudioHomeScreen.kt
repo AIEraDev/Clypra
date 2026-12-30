@@ -511,7 +511,8 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                         exit = fadeOut(tween(150)),
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .size(width = 36.dp, height = 86.dp)
+                            .padding(top = 18.dp)
+                            .size(width = 30.dp, height = 46.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -541,7 +542,8 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                         exit = fadeOut(tween(150)),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(width = 36.dp, height = 86.dp)
+                            .padding(top = 18.dp)
+                            .size(width = 30.dp, height = 46.dp)
                     ) {
                         Box(
                             modifier = Modifier

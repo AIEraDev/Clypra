@@ -77,13 +77,24 @@ object UnifiedMobileCache {
         val appCtx = context.applicationContext
         executor.execute {
             val nowMs = System.currentTimeMillis()
+            val staleCutoffMs = nowMs - 3_600_000L
             for (bucket in regenerableBuckets) {
                 evictDirectoryLru(
                     dir = dirFor(appCtx, bucket),
                     budgetBytes = bucket.budgetBytes,
-                    staleTempCutoffMs = nowMs - 3_600_000L
+                    staleTempCutoffMs = staleCutoffMs
                 )
             }
+            // Cap preview-only proxies (observed growing past 1.9 GB on device) and clean orphan .tmp.mp4 files.
+            evictDirectoryLru(
+                dir = File(appCtx.filesDir, "proxies"),
+                budgetBytes = 512L * MB,
+                staleTempCutoffMs = staleCutoffMs
+            )
+            // Sweep stale LocalSend handoff manifests older than 1 hour from cacheDir.
+            appCtx.cacheDir.listFiles { f ->
+                f.isFile && f.name.endsWith(".clypra.json") && f.lastModified() < staleCutoffMs
+            }?.forEach { stale -> runCatching { stale.delete() } }
         }
     }
 
@@ -99,7 +110,7 @@ object UnifiedMobileCache {
             val len = f.length()
             val isStale = f.lastModified() < staleTempCutoffMs
             val isStaleZeroByte = len == 0L && isStale
-            val isStaleTmp = f.name.endsWith(".tmp") && isStale
+            val isStaleTmp = (f.name.endsWith(".tmp") || f.name.contains(".tmp.")) && isStale
             if (isStaleZeroByte || isStaleTmp) {
                 if (runCatching { f.delete() }.getOrDefault(false)) removed++
             } else {

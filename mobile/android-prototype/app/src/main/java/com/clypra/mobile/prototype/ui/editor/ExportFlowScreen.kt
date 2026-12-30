@@ -1358,7 +1358,7 @@ private fun ExportCompleteStage(
                     AndroidView(
                         factory = { ctx ->
                             VideoView(ctx).apply {
-                                setVideoPath(outFile.absolutePath)
+                                setVideoURI(android.net.Uri.fromFile(outFile))
                                 setOnPreparedListener { mp ->
                                     mp.isLooping = true
                                     val vol = if (previewMuted) 0f else 1f
