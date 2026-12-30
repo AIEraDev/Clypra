@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-30
+
+### Fixed
+
+- **Accurate Rec.709 Color on Export**: Added explicit `scale=out_color_matrix=bt709:out_range=tv` for YUV video exports (H.264, HEVC, ProRes, VP9/WebM) while excluding RGB/palette codecs (GIF, PNG, etc.).
+- **Full-Resolution Exports (No Proxy Substitution)**: Exports always decode original source media (including 4K, vertical 1080×1920, and long clips), and portrait 1080×1920 clips are no longer auto-proxied based on height alone.
+- **VideoDecoder Same-Instance Idempotency**: Added `last_scaled_frame` caching in `decode_video_frame_scaled` so repeated queries at the same timestamp return identical bytes instead of advancing to the next packet (`test_decoder_same_instance_idempotency`).
+- **GIF Palette Quantization & OOM Guard**: Added `split+palettegen`/`paletteuse` for GIF exports within a 1 GB uncompressed RGBA budget (preserving neutral grey-128) with streaming fallback above threshold.
+- **Unavailable Legacy Effects Handling**: Projects referencing retired/unpublished v1 effect, transition, or filter IDs open, save, and export cleanly with an "Effect Unavailable" placeholder.
+- **Lazy LocalSend Transfer Startup**: Removed unconditional launch-time socket binding on `*:53317`; the LAN transfer server now starts lazily when the Transfer panel opens while preserving receiver acceptance.
+- **Local Filter Conformance & Release Pipeline Hardening**: Derived local filter validation status from real-WGPU conformance evidence (`local-filters-conformance-v1.json`, 15/15 passing), enforced LF endings for `*.mjs`/`*.cjs` on Windows, staged all GitHub releases as draft prereleases with promotion-only updater manifest sync and Homebrew dispatch, and fixed `dev_log` release gating in `bake.rs`.
+
 ## [1.9.4] - 2026-12-22
 
 ### Added

@@ -1241,6 +1241,7 @@ mod tests {
         enc_cmd.args([
             "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", "30",
             "-i", "pipe:0",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv",
             "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         ]);
         if cfg!(target_os = "macos") {
@@ -1302,9 +1303,11 @@ mod tests {
         let enc_out = enc.wait_with_output().unwrap();
         assert!(enc_out.status.success(), "ffmpeg encode failed: {}", String::from_utf8_lossy(&enc_out.stderr));
 
-        // Decode all 5 frames back from MP4 and report encode-stage error separately.
+        // Decode all 5 frames back from MP4 with explicit BT.709 accurate conversion
+        // and report encode-stage error separately.
         let dec = Command::new("ffmpeg")
             .args(["-i"]).arg(&out_mp4)
+            .args(["-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int"])
             .args(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
             .stdout(Stdio::piped()).stderr(Stdio::piped())
             .output().unwrap();
