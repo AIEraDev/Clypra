@@ -278,4 +278,21 @@ describe("evaluateGlyphTransform", () => {
     const t = evaluateGlyphTransform(badPreset, 0.5, 0, 5);
     expect(t).toEqual(DEFAULT_GLYPH_TRANSFORM);
   });
+
+  it("produces deterministic seeded order for random stagger and varies across seeds", () => {
+    const items = [0, 1, 2, 3, 4, 5, 6, 7];
+    const run = (randomSeed?: number) =>
+      items.map((idx) =>
+        calculateGlyphStaggerProgress(0.45, idx, items.length, {
+          unit: "character",
+          overlap: 0.3,
+          order: "random",
+          ...(randomSeed !== undefined ? { randomSeed } : {}),
+        }),
+      );
+    const defaultRun = run();
+    expect(defaultRun).toEqual(run(42));
+    expect(run(101)).toEqual(run(101));
+    expect(run(101)).not.toEqual(run(42));
+  });
 });
