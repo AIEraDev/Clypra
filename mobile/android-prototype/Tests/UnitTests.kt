@@ -512,6 +512,21 @@ fun main() {
     )
     expect(cleanReport.warnings.none { it.id == "unavailable-effects" }, "clean export emits no unavailable-effects warning")
 
+    // Regression: StorageMetrics fractions never exceed 1.0 and tiny non-zero bytes show "< 1 KB".
+    val mOverflow = com.clypra.mobile.prototype.logic.computeRealStorageMetrics(99_000_000L, 100_000L, 100_000L, 100_000L)
+    expect(mOverflow.draftFraction + mOverflow.cacheFraction + mOverflow.proxyFraction + mOverflow.exportsFraction <= 1.0001f, "storage bar fractions normalized <= 1.0")
+    expect(com.clypra.mobile.prototype.logic.formatStorageSize(500L) == "< 1 KB", "sub-1KB non-zero size formats as < 1 KB")
+    val scrubbed = com.clypra.mobile.prototype.persistence.DiagnosticsExporter.scrub("open \"/Users/Jane Doe/clip.mp4\" api_key=sk_123456 password=secretpw")
+    expect(!scrubbed.contains("Jane Doe") && !scrubbed.contains("sk_123456") && !scrubbed.contains("secretpw"), "DiagnosticsExporter scrubs quoted paths and secrets")
+    val exportDiag = ep.scrubbedDiagnostics(
+        project = null,
+        config = com.clypra.mobile.prototype.model.ExportConfig(),
+        code = com.clypra.mobile.prototype.engine.ExportErrorCode.UNKNOWN,
+        detail = "fail \"/storage/Alice Smith/video.mp4\" content://media/42 token=tok_98765 ip=192.168.1.25",
+        device = dummyDevice
+    )
+    expect(!exportDiag.contains("Alice Smith") && !exportDiag.contains("content://media/42") && !exportDiag.contains("tok_98765") && !exportDiag.contains("192.168.1.25"), "ExportPreflight.scrubbedDiagnostics reuses full privacy scrubber")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

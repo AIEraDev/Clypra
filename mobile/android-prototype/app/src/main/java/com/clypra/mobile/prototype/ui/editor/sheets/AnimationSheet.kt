@@ -87,7 +87,7 @@ fun AnimationModalSheet(store: PrototypeStore) {
     var animClock by remember { mutableDoubleStateOf(0.0) }
 
     LaunchedEffect(Unit) {
-        ClipAnimationCatalog.refreshAllIfNeeded(store.scenario.isOnline)
+        ClipAnimationCatalog.refreshAllIfNeeded(store.effectiveIsOnline)
     }
     LaunchedEffect(Unit) {
         val start = System.nanoTime()

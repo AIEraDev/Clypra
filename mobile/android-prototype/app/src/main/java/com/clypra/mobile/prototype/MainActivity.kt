@@ -67,11 +67,44 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private var appStore: PrototypeStore? = null
     private val shareImportExecutor = Executors.newSingleThreadExecutor()
+    private val shareImportSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private var connectivityManager: android.net.ConnectivityManager? = null
+
+    private fun registerNetworkMonitor(store: PrototypeStore) {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        connectivityManager = cm
+        val activeCaps = cm.getNetworkCapabilities(cm.activeNetwork)
+        store.isDeviceOnline = activeCaps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            activeCaps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                runOnUiThread { store.isDeviceOnline = true }
+            }
+            override fun onLost(network: android.net.Network) {
+                val stillOnline = cm.getNetworkCapabilities(cm.activeNetwork)
+                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                runOnUiThread { store.isDeviceOnline = stillOnline }
+            }
+            override fun onCapabilitiesChanged(
+                network: android.net.Network,
+                caps: android.net.NetworkCapabilities
+            ) {
+                val online = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                runOnUiThread { store.isDeviceOnline = online }
+            }
+        }
+        networkCallback = callback
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        enableEdgeToEdge()
+        // Start with dark system bar icons matching the dark cold splash background.
+        val splashBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = splashBarStyle, navigationBarStyle = splashBarStyle)
         val coldShareIntent = if (savedInstanceState == null && hasIncomingMediaIntent(intent)) intent else null
         setContent {
             val store = remember {
@@ -81,9 +114,9 @@ class MainActivity : ComponentActivity() {
                         s.skipInitialSplash = true
                     }
                     s.catalogRepo.configureCacheDir(this@MainActivity.filesDir)
+                    com.clypra.mobile.prototype.engine.ClipAnimationCatalog.configureCacheDir(this@MainActivity.filesDir)
                     s.attachAppContext(this@MainActivity)
                     s.attachFavoritePrefs(this@MainActivity)
-                    com.clypra.mobile.prototype.engine.VideoExportEngine.cleanupOrphans(this@MainActivity, olderThanMs = 3_600_000L)
                     com.clypra.mobile.prototype.persistence.UnifiedMobileCache.enforceBudgetsAsync(this@MainActivity)
                     ProjectPersistence.load(this@MainActivity)?.let { saved ->
                         s.darkTheme = saved.darkTheme
@@ -105,8 +138,14 @@ class MainActivity : ComponentActivity() {
                         s.syncSeqWithLoadedProjects(saved.projects)
                     }
                     s.engineSession.initializeAsync()
-                    com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
+                    registerNetworkMonitor(s)
+                    if (s.effectiveIsOnline) {
+                        com.clypra.mobile.prototype.platform.AppUpdateManager.checkOnStartup(this@MainActivity)
+                    }
                 }
+            }
+            LaunchedEffect(store.effectiveIsOnline) {
+                com.clypra.mobile.prototype.engine.StudioTextEffectRenderer.setOffline(!store.effectiveIsOnline)
             }
             LaunchedEffect(store.darkTheme) {
                 val style = if (store.darkTheme) {
@@ -135,6 +174,7 @@ class MainActivity : ComponentActivity() {
                 store.scenario.isOnline,
                 store.themeTransitionStyle
             ) {
+                if (!store.autoSaveEnabled) return@LaunchedEffect
                 delay(450L)
                 ProjectPersistence.save(
                     this@MainActivity,
@@ -272,11 +312,12 @@ class MainActivity : ComponentActivity() {
         store.sharedImportLabel = label
         store.isImportingSharedMedia = true
 
+        val mySeq = shareImportSeq.incrementAndGet()
         val appCtx = applicationContext
         shareImportExecutor.execute {
             val imported = RealMediaImporter.importUris(appCtx, uris)
             runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing || mySeq != shareImportSeq.get()) return@runOnUiThread
                 store.isImportingSharedMedia = false
                 store.openSharedMediaAssets(imported, totalRequested = uris.size)
             }
@@ -284,6 +325,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
         shareImportExecutor.shutdownNow()
         appStore?.engineSession?.destroy()
         super.onDestroy()
@@ -291,7 +336,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         val store = appStore ?: return super.onKeyDown(keyCode, event)
-        if (store.activeProjectId != null) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        val typingInField = currentFocus is android.widget.EditText || imm?.isAcceptingText == true
+        if (store.activeProjectId != null && !typingInField) {
             val isCtrlOrMeta = event?.isCtrlPressed == true || event?.isMetaPressed == true
             when (keyCode) {
                 android.view.KeyEvent.KEYCODE_SPACE -> {
@@ -348,18 +395,19 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
                 return@LaunchedEffect
             }
             val engine = com.clypra.mobile.app.ClypraEngine()
-            val startNs = System.nanoTime()
-            val startPlayhead = store.playheadSec
-            var highestPlayhead = startPlayhead
-            var lastNs = startNs
+            var wallAnchorNs = System.nanoTime()
+            var wallAnchorSec = store.playheadSec
+            var highestPlayhead = wallAnchorSec
+            var lastNs = wallAnchorNs
+            var audioWasDriving = false
             store.activeProject?.let { proj ->
                 com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(
                     proj,
-                    startPlayhead,
+                    wallAnchorSec,
                     currentPlayhead = { store.playheadSec }
                 )
             }
-            engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", startPlayhead))
+            engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", wallAnchorSec))
             try {
                 while (store.isPlaying) {
                     delay(16L)
@@ -369,9 +417,36 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
                     if (dtMs > 50.0) {
                         engine.devLog("playback", "warn", "late_tick", String.format(java.util.Locale.US, "{\"dt_ms\":%.1f}", dtMs))
                     }
+                    // Detect manual seek/scrub while playing (especially backward) and re-anchor clock + audio.
+                    if (store.playheadSec < highestPlayhead - 0.08) {
+                        wallAnchorSec = store.playheadSec
+                        wallAnchorNs = nowNs
+                        highestPlayhead = wallAnchorSec
+                        audioWasDriving = false
+                        store.activeProject?.let { proj ->
+                            com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(
+                                proj,
+                                wallAnchorSec,
+                                currentPlayhead = { store.playheadSec }
+                            )
+                        }
+                        continue
+                    }
                     val maxDur = store.activeProject?.totalDurationSec ?: 0.0
-                    val rawNext = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
-                        ?: (startPlayhead + (nowNs - startNs) / 1_000_000_000.0)
+                    val audioNow = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
+                    val rawNext = if (audioNow != null) {
+                        audioWasDriving = true
+                        wallAnchorSec = audioNow
+                        wallAnchorNs = nowNs
+                        audioNow
+                    } else {
+                        if (audioWasDriving) {
+                            audioWasDriving = false
+                            wallAnchorSec = highestPlayhead
+                            wallAnchorNs = nowNs
+                        }
+                        wallAnchorSec + (nowNs - wallAnchorNs) / 1_000_000_000.0
+                    }
                     val next = maxOf(highestPlayhead, rawNext)
                     highestPlayhead = next
                     if (next >= maxDur) {

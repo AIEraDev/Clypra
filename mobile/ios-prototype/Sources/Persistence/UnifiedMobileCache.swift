@@ -36,7 +36,7 @@ enum UnifiedMobileCache {
         CacheBucket(name: "image_rgba_cache", inCachesDir: true, budgetBytes: 128 * mb),
         CacheBucket(name: "text_fx_cache", inCachesDir: true, budgetBytes: 64 * mb),
         CacheBucket(name: "catalog_cache", inCachesDir: false, budgetBytes: 32 * mb),
-        CacheBucket(name: "stickers_cache", inCachesDir: true, budgetBytes: 32 * mb),
+        CacheBucket(name: "stickers_cache", inCachesDir: false, budgetBytes: 32 * mb),
         CacheBucket(name: "thumb_cache", inCachesDir: true, budgetBytes: 64 * mb)
     ]
 
@@ -55,9 +55,10 @@ enum UnifiedMobileCache {
 
     static func scan() -> RealStorageSnapshot {
         let docs = documentsDir
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         let draftsAndMediaBytes =
             fileSize(docs?.appendingPathComponent("clypra_state.json")) +
-            fileSize(docs?.appendingPathComponent("clypra_text_library.json")) +
+            fileSize(appSupport?.appendingPathComponent("clypra_text_library.json")) +
             dirStats(docs?.appendingPathComponent("media", isDirectory: true)).bytes +
             dirStats(docs?.appendingPathComponent("project_thumbs", isDirectory: true)).bytes
         let exportsBytes = dirStats(docs?.appendingPathComponent("exports", isDirectory: true)).bytes

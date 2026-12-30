@@ -5,8 +5,14 @@ import Foundation
 enum DiagnosticsExporter {
     static func scrub(_ raw: String) -> String {
         var out = raw
+        // Scrub quoted paths (preserving spaces) before unquoted paths.
         out = out.replacingOccurrences(
-            of: #"(/[^\s"'(),;:]+|[A-Za-z]:\\[^\s"'(),;:]+)"#,
+            of: #"(["'])(?:/[^"'\n]+|[A-Za-z]:[\\/][^"'\n]+)\1"#,
+            with: "$1<path>$1",
+            options: .regularExpression
+        )
+        out = out.replacingOccurrences(
+            of: #"((?:content|file)://[^\s"'(),;:]+|/[^\s"'(),;:]+|[A-Za-z]:[\\/][^\s"'(),;:]+)"#,
             with: "<path>",
             options: .regularExpression
         )
@@ -16,8 +22,13 @@ enum DiagnosticsExporter {
             options: .regularExpression
         )
         out = out.replacingOccurrences(
-            of: #"(?i)(bearer\s+|token["']?\s*[:=]\s*["']?)[A-Za-z0-9._-]{12,}"#,
+            of: #"(?i)((?:bearer\s+)|(?:(?:api[_-]?key|token|secret|password|authorization|x-api-key|sig)["']?\s*[:=]\s*["']?))[A-Za-z0-9._~+/=-]{6,}"#,
             with: "$1<redacted>",
+            options: .regularExpression
+        )
+        out = out.replacingOccurrences(
+            of: #"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])"#,
+            with: "<ip>",
             options: .regularExpression
         )
         return out

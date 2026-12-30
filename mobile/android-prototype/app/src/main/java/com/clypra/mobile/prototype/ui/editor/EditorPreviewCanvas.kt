@@ -92,6 +92,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val palette = LocalClypraPalette.current
     val aspectFloat = when (project.aspectRatio) {
         "16:9" -> 16f / 9f
+        "4:5" -> 4f / 5f
         "1:1" -> 1f
         "21:9" -> 21f / 9f
         else -> 9f / 16f
@@ -460,18 +461,19 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         overlays.forEach { ov ->
             if (ov.mediaAssetId?.startsWith("/") == true) return@forEach
             val lt = liveTransforms[ov.id]
+            val kf = TimelineRules.evaluateClipTransform(ov, (store.playheadSec - ov.startTimeSec).coerceAtLeast(0.0))
             val anim = com.clypra.mobile.prototype.engine.ClipAnimationCatalog.evaluate(ov, store.playheadSec)
-            val ox = lt?.offsetX ?: ov.offsetX
-            val oy = lt?.offsetY ?: ov.offsetY
-            val sc = (lt?.scale ?: ov.scale) * anim.scaleMul.toFloat()
-            val rot = (lt?.rotationDeg ?: ov.rotationDeg) + anim.rotationDeltaDeg.toFloat()
+            val ox = lt?.offsetX ?: kf.offsetX
+            val oy = lt?.offsetY ?: kf.offsetY
+            val sc = (lt?.scale ?: kf.scale) * anim.scaleMul.toFloat()
+            val rot = (lt?.rotationDeg ?: kf.rotationDeg) + anim.rotationDeltaDeg.toFloat()
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
                         translationX = with(rootDensity) { ((ox * canvasWidthDp.floatValue) + anim.translateX.toFloat()).dp.toPx() }
                         translationY = with(rootDensity) { ((oy * canvasHeightDp.floatValue) + anim.translateY.toFloat()).dp.toPx() }
-                        alpha = (ov.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f)
+                        alpha = (kf.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f)
                         rotationZ = rot
                         scaleX = sc
                         scaleY = sc
@@ -483,18 +485,19 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
 
         texts.forEach { t ->
             val lt = liveTransforms[t.id]
+            val kf = TimelineRules.evaluateClipTransform(t, (store.playheadSec - t.startTimeSec).coerceAtLeast(0.0))
             val anim = com.clypra.mobile.prototype.engine.ClipAnimationCatalog.evaluate(t, store.playheadSec)
-            val ox = lt?.offsetX ?: t.offsetX
-            val oy = lt?.offsetY ?: t.offsetY
-            val sc = (lt?.scale ?: t.scale) * anim.scaleMul.toFloat()
-            val rot = (lt?.rotationDeg ?: t.rotationDeg) + anim.rotationDeltaDeg.toFloat()
+            val ox = lt?.offsetX ?: kf.offsetX
+            val oy = lt?.offsetY ?: kf.offsetY
+            val sc = (lt?.scale ?: kf.scale) * anim.scaleMul.toFloat()
+            val rot = (lt?.rotationDeg ?: kf.rotationDeg) + anim.rotationDeltaDeg.toFloat()
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
                         translationX = with(rootDensity) { ((ox * canvasWidthDp.floatValue) + anim.translateX.toFloat()).dp.toPx() }
                         translationY = with(rootDensity) { ((oy * canvasHeightDp.floatValue) + anim.translateY.toFloat()).dp.toPx() }
-                        alpha = (t.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f)
+                        alpha = (kf.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f)
                         rotationZ = rot
                         scaleX = sc
                         scaleY = sc
@@ -513,13 +516,14 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
 
         captions.forEach { cap ->
             val lt = liveTransforms[cap.id]
-            val anim = com.clypra.mobile.prototype.engine.ClipAnimationCatalog.evaluate(cap, store.playheadSec)
-            val ox = lt?.offsetX ?: cap.offsetX
-            val oy = lt?.offsetY ?: cap.offsetY
-            val sc = (lt?.scale ?: cap.scale) * anim.scaleMul.toFloat()
-            val rot = (lt?.rotationDeg ?: cap.rotationDeg) + anim.rotationDeltaDeg.toFloat()
-            val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
             val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
+            val kf = TimelineRules.evaluateClipTransform(cap, localSec)
+            val anim = com.clypra.mobile.prototype.engine.ClipAnimationCatalog.evaluate(cap, store.playheadSec)
+            val ox = lt?.offsetX ?: kf.offsetX
+            val oy = lt?.offsetY ?: kf.offsetY
+            val sc = (lt?.scale ?: kf.scale) * anim.scaleMul.toFloat()
+            val rot = (lt?.rotationDeg ?: kf.rotationDeg) + anim.rotationDeltaDeg.toFloat()
+            val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
             val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
             Box(
                 modifier = Modifier
@@ -527,7 +531,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     .graphicsLayer {
                         translationX = with(rootDensity) { ((ox * canvasWidthDp.floatValue) + anim.translateX.toFloat()).dp.toPx() }
                         translationY = with(rootDensity) { ((oy * canvasHeightDp.floatValue) + anim.translateY.toFloat()).dp.toPx() }
-                        alpha = (cap.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f)
+                        alpha = (kf.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f)
                         rotationZ = rot
                         scaleX = sc
                         scaleY = sc

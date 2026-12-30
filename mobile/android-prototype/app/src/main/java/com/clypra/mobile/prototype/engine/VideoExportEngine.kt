@@ -235,7 +235,9 @@ object VideoExportEngine {
         onProgress: (Float, String) -> Unit,
         onComplete: (File, Long) -> Unit,
         onFailure: (String) -> Unit,
-        onFailureWithCode: ((ExportErrorCode, String) -> Unit)? = null
+        onFailureWithCode: ((ExportErrorCode, String) -> Unit)? = null,
+        isOnline: Boolean = true,
+        unavailableEffects: List<String> = emptyList()
     ) {
         val appCtx = context.applicationContext
         cancelFlag.set(false)
@@ -249,8 +251,13 @@ object VideoExportEngine {
             }
         }
 
-        val devSnapshot = inspectDevice(appCtx, isOnline = true)
-        val preflight = ExportPreflight.evaluate(project, config, devSnapshot)
+        val devSnapshot = inspectDevice(appCtx, isOnline = isOnline)
+        val preflight = ExportPreflight.evaluate(
+            project = project,
+            config = config,
+            device = devSnapshot,
+            unavailableEffects = unavailableEffects
+        )
         val firstBlocker = preflight.blockers.firstOrNull()
         if (firstBlocker != null) {
             reportFail(firstBlocker.code, firstBlocker.detail)
@@ -409,12 +416,13 @@ object VideoExportEngine {
         val totalDurSec = max(0.5, project.totalDurationSec)
         val totalUs = (totalDurSec * 1_000_000.0).toLong()
         val mutedTracks = project.tracks.filter { it.muted }.map { it.id }.toSet()
-        val videoTrackIds = project.tracks.filter { it.type == TrackType.VIDEO }.map { it.id }.toSet()
+        val hiddenTracks = project.tracks.filter { it.hidden }.map { it.id }.toSet()
+        val videoTrackIds = project.tracks.filter { it.type == TrackType.VIDEO && it.id !in hiddenTracks }.map { it.id }.toSet()
         val baseVideoClips = project.clips
             .filter { it.kind == ClipKind.VIDEO && it.trackId in videoTrackIds && it.mediaAssetId?.startsWith("/") == true && File(it.mediaAssetId).exists() }
             .sortedBy { it.startTimeSec }
         val overlayClips = project.clips
-            .filter { it.trackId !in mutedTracks && (it.kind == ClipKind.TEXT || it.kind == ClipKind.CAPTION || (it.kind == ClipKind.IMAGE && it.mediaAssetId?.startsWith("/") == true)) }
+            .filter { it.trackId !in hiddenTracks && (it.kind == ClipKind.TEXT || it.kind == ClipKind.CAPTION || (it.kind == ClipKind.IMAGE && it.mediaAssetId?.startsWith("/") == true)) }
             .sortedBy { it.startTimeSec }
         val audibleClips = project.clips
             .filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.AUDIO) && it.trackId !in mutedTracks && it.volume > 0.001f && it.mediaAssetId?.startsWith("/") == true && File(it.mediaAssetId).exists() }
@@ -529,7 +537,7 @@ object VideoExportEngine {
             val preparedOverlays = ExportOverlayComposer.prepareLayers(
                 context = context,
                 clips = project.clips,
-                mutedTracks = mutedTracks,
+                hiddenTracks = hiddenTracks,
                 baseVideoIds = baseVideoIds,
                 outW = outW,
                 outH = outH
@@ -543,6 +551,7 @@ object VideoExportEngine {
             // directly into the H.264 encoder surface with exact presentationTimeNs!
             val overlayBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val overlayCanvas = Canvas(overlayBmp)
+            try {
 
             val frameStepUs = (1_000_000.0 / fps).toLong()
             val videoTex = VideoDecoderSurface()
@@ -553,14 +562,23 @@ object VideoExportEngine {
             // Keep pending video frames queued into muxer until audio track format arrives cleanly.
             val pendingVideoSamples = if (hasAudio) mutableListOf<Pair<ByteBuffer, MediaCodec.BufferInfo>>() else null
             fun drainVideoQueued(eos: Boolean) {
+                var eosIdleTries = 0
                 while (true) {
                     val idx = vEncoder.dequeueOutputBuffer(vInfo, if (eos) 10_000 else 0)
                     when {
-                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos) break
+                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                            if (!eos || ++eosIdleTries > 500) break
+                        }
                         idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             if (vTrackIdx < 0) {
                                 vTrackIdx = muxer.addTrack(vEncoder.outputFormat)
+                                val wasStarted = muxerStarted
                                 maybeStartMuxer()
+                                if (!wasStarted && muxerStarted) {
+                                    // Must flush queued samples before writing newer frames in the same drain loop.
+                                    pendingVideoSamples?.forEach { (b, ci) -> muxer.writeSampleData(vTrackIdx, b, ci) }
+                                    pendingVideoSamples?.clear()
+                                }
                             }
                         }
                         idx >= 0 -> {
@@ -593,20 +611,36 @@ object VideoExportEngine {
             var audioPtsUs = 0L
             var audioFormatReported = false
             var audioEosSent = !hasAudio
+            var audioEosDrained = !hasAudio
             val aChunkOutInfo = MediaCodec.BufferInfo()
             val pendingAudioChunks = mutableListOf<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
 
             fun drainAudioEncoder(eos: Boolean) {
                 val enc = aEncoder ?: return
+                if (audioEosDrained) return
+                var eosIdleTries = 0
                 while (true) {
                     val idx = enc.dequeueOutputBuffer(aChunkOutInfo, if (eos) 10_000 else 0)
                     when {
-                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos) break
+                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                            if (!eos || ++eosIdleTries > 500) break
+                        }
                         idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             if (!audioFormatReported) {
                                 audioFormatReported = true
                                 if (aTrackIdx < 0) aTrackIdx = muxer.addTrack(enc.outputFormat)
+                                val wasStarted = muxerStarted
                                 maybeStartMuxer()
+                                if (!wasStarted && muxerStarted) {
+                                    pendingVideoSamples?.forEach { (vb, vci) ->
+                                        if (vTrackIdx >= 0) muxer.writeSampleData(vTrackIdx, vb, vci)
+                                    }
+                                    pendingVideoSamples?.clear()
+                                    pendingAudioChunks.forEach { (ab, aci) ->
+                                        if (aTrackIdx >= 0) muxer.writeSampleData(aTrackIdx, ab, aci)
+                                    }
+                                    pendingAudioChunks.clear()
+                                }
                             }
                         }
                         idx >= 0 -> {
@@ -627,7 +661,10 @@ object VideoExportEngine {
                                 }
                             }
                             enc.releaseOutputBuffer(idx, false)
-                            if ((aChunkOutInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                            if ((aChunkOutInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                audioEosDrained = true
+                                break
+                            }
                         }
                     }
                 }
@@ -660,10 +697,11 @@ object VideoExportEngine {
                         val ovStart = max(audioCursorSec, cStart)
                         val ovEnd = min(audioCursorSec + dur, cEnd)
                         if (ovEnd <= ovStart) continue
-                        val srcStart = clip.trimStartSec + (ovStart - cStart) * clip.speed.toDouble()
+                        val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
+                        val srcStart = (clip.trimStartSec + (ovStart - cStart) * speed).coerceAtLeast(0.0)
                         val ovDur = ovEnd - ovStart
                         val path = clip.mediaAssetId ?: continue
-                        val pcm = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+                        val pcm = AudioPlaybackEngine.decodeSpeedMatchedF32(engine, path, srcStart, ovDur, speed, SAMPLE_RATE, CHANNELS) ?: continue
                         val dstOff = (((ovStart - audioCursorSec) * SAMPLE_RATE).roundToInt() * CHANNELS).coerceIn(0, mix.size)
                         val baseGain = clip.volume.coerceIn(0f, 1f)
                         val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
@@ -707,8 +745,10 @@ object VideoExportEngine {
                     if (eosIdx >= 0) {
                         enc.queueInputBuffer(eosIdx, 0, 0, audioPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         audioEosSent = true
+                        drainAudioEncoder(eos = true)
+                    } else {
+                        drainAudioEncoder(eos = false)
                     }
-                    drainAudioEncoder(eos = true)
                     flushPendingIntoMuxer()
                 }
             }
@@ -720,15 +760,42 @@ object VideoExportEngine {
             }
 
             var lastPct = -1
+            var lastSubmittedOutUs = -1L
             val lutCache = mutableMapOf<String, Pair<Int, ByteArray>>()
             var activeLutKey = ""
+            val emitSolidFrame: (Long) -> Unit = { tUs ->
+                val tSec = tUs / 1_000_000.0
+                val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
+                overlayCanvas.drawColor(Color.BLACK)
+                ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
+                overlayRenderer.drawSolidOverlay(overlayBmp)
+                eglSurface.setPresentationTime(tUs * 1000L)
+                eglSurface.swapBuffers()
+                lastSubmittedOutUs = tUs
+                drainVideoQueued(eos = false)
+                flushPendingIntoMuxer()
+                if (hasAudio && tSec + 0.5 > audioCursorSec) {
+                    pumpAudioUpTo(tSec + 1.0)
+                }
+                renderedFrames++
+                lastOverlayKey = ""
+                overlayDirty = true
+            }
             for (clip in baseVideoClips) {
                 if (cancelFlag.get()) break
                 val srcPath = clip.mediaAssetId ?: continue
                 val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
                 val clipStartUs = (clip.startTimeSec * 1_000_000.0).toLong()
                 val clipEndUs = ((clip.startTimeSec + clip.durationSec) * 1_000_000.0).toLong()
+                if (clipEndUs <= lastSubmittedOutUs + 1L) continue
                 val srcTrimUs = (clip.trimStartSec * 1_000_000.0).toLong()
+
+                // Fill any leading or inter-clip timeline gap with black/overlay frames so sync holds.
+                var gapUs = if (lastSubmittedOutUs >= 0L) lastSubmittedOutUs + frameStepUs else 0L
+                while (!cancelFlag.get() && gapUs < clipStartUs) {
+                    emitSolidFrame(gapUs)
+                    gapUs += frameStepUs
+                }
 
                 val dec = videoTex.open(srcPath, srcTrimUs) ?: continue
                 activeClipId = clip.id
@@ -738,7 +805,8 @@ object VideoExportEngine {
                     "video_clip_opened",
                     "{\"w\":${videoTex.videoW},\"h\":${videoTex.videoH},\"rot\":${videoTex.rotationDeg},\"dur\":${String.format(Locale.US, "%.2f", clip.durationSec)}}"
                 )
-                var nextEmitOutUs = clipStartUs
+                // Enforce strictly monotonic PTS across overlapping video clips.
+                var nextEmitOutUs = max(clipStartUs, if (lastSubmittedOutUs >= 0L) lastSubmittedOutUs + frameStepUs else clipStartUs)
                 val decInfo = MediaCodec.BufferInfo()
                 var inDone = false
 
@@ -763,71 +831,85 @@ object VideoExportEngine {
                     if (outIdx >= 0) {
                         val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                         val pts = decInfo.presentationTimeUs
-                        val render = decInfo.size > 0 && pts >= targetSrcUs - (frameStepUs / 2)
+                        val halfStepUs = frameStepUs / 2L
+                        val render = decInfo.size > 0 && pts >= targetSrcUs - halfStepUs
                         dec.releaseOutputBuffer(outIdx, render)
                         if (render) {
                             videoTex.awaitFrame()
-                            val tSec = nextEmitOutUs / 1_000_000.0
-                            val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
-                            val hasKf = activeOv.any {
-                                val ac = it.clip
-                                ac.keyframes.isNotEmpty() ||
-                                    !ac.animInId.isNullOrBlank() ||
-                                    !ac.animOutId.isNullOrBlank() ||
-                                    !ac.animLoopId.isNullOrBlank()
-                            }
-                            val key = if (hasKf) "kf:$tSec:" + activeOv.joinToString("|") { it.clip.id }
-                                else activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
-                            if (key != lastOverlayKey) {
-                                lastOverlayKey = key
-                                overlayCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                                ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
-                                overlayDirty = true
-                            }
-                            val (effFilterPreset, effFilterIntensity) = com.clypra.mobile.prototype.ui.editor.TimelineRules.effectiveFilter(
-                                clip, project.tracks, project.clips, tSec
-                            )
-                            if (effFilterPreset != activeLutKey) {
-                                activeLutKey = effFilterPreset
-                                val clipLut = if (effFilterPreset.startsWith("builtin:") || effFilterPreset.lowercase(Locale.US).endsWith(".cube")) {
-                                    lutCache.getOrPut(effFilterPreset) { engine.loadLutRgba8(effFilterPreset) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
-                                } else null
-                                overlayRenderer.setLut(clipLut)
-                            }
-                            overlayRenderer.drawFrame(
-                                videoTexId = videoTex.textureId,
-                                stMatrix = videoTex.stMatrix,
-                                srcW = videoTex.videoW,
-                                srcH = videoTex.videoH,
-                                clip = clip,
-                                overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
-                                uploadOverlay = overlayDirty,
-                                localSec = (tSec - clip.startTimeSec).coerceAtLeast(0.0),
-                                overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal",
-                                lutIntensityOverride = effFilterIntensity
-                            )
-                            overlayDirty = false
-                            eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
-                            eglSurface.swapBuffers()
-                            drainVideoQueued(eos = false)
-                            flushPendingIntoMuxer()
-                            if (hasAudio && (nextEmitOutUs / 1_000_000.0) + 0.5 > audioCursorSec) {
-                                pumpAudioUpTo((nextEmitOutUs / 1_000_000.0) + 1.0)
-                            }
-                            renderedFrames++
+                            do {
+                                val tSec = nextEmitOutUs / 1_000_000.0
+                                val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
+                                val hasKf = activeOv.any {
+                                    val ac = it.clip
+                                    ac.keyframes.isNotEmpty() ||
+                                        !ac.animInId.isNullOrBlank() ||
+                                        !ac.animOutId.isNullOrBlank() ||
+                                        !ac.animLoopId.isNullOrBlank()
+                                }
+                                val key = if (hasKf) "kf:$tSec:" + activeOv.joinToString("|") { it.clip.id }
+                                    else activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
+                                if (key != lastOverlayKey) {
+                                    lastOverlayKey = key
+                                    overlayCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                                    ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
+                                    overlayDirty = true
+                                }
+                                val (effFilterPreset, effFilterIntensity) = com.clypra.mobile.prototype.ui.editor.TimelineRules.effectiveFilter(
+                                    clip, project.tracks, project.clips, tSec
+                                )
+                                if (effFilterPreset != activeLutKey) {
+                                    activeLutKey = effFilterPreset
+                                    val clipLut = if (effFilterPreset.startsWith("builtin:") || effFilterPreset.lowercase(Locale.US).endsWith(".cube")) {
+                                        lutCache.getOrPut(effFilterPreset) { engine.loadLutRgba8(effFilterPreset) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
+                                    } else null
+                                    overlayRenderer.setLut(clipLut)
+                                }
+                                overlayRenderer.drawFrame(
+                                    videoTexId = videoTex.textureId,
+                                    stMatrix = videoTex.stMatrix,
+                                    srcW = videoTex.videoW,
+                                    srcH = videoTex.videoH,
+                                    clip = clip,
+                                    overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
+                                    uploadOverlay = overlayDirty,
+                                    localSec = (tSec - clip.startTimeSec).coerceAtLeast(0.0),
+                                    overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal",
+                                    lutIntensityOverride = effFilterIntensity
+                                )
+                                overlayDirty = false
+                                eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
+                                eglSurface.swapBuffers()
+                                lastSubmittedOutUs = nextEmitOutUs
+                                drainVideoQueued(eos = false)
+                                flushPendingIntoMuxer()
+                                if (hasAudio && (nextEmitOutUs / 1_000_000.0) + 0.5 > audioCursorSec) {
+                                    pumpAudioUpTo((nextEmitOutUs / 1_000_000.0) + 1.0)
+                                }
+                                renderedFrames++
 
-                            nextEmitOutUs += frameStepUs
-                            val pct = (0.10f + 0.85f * (nextEmitOutUs.toFloat() / totalUs.coerceAtLeast(1L))).coerceIn(0.10f, 0.95f)
-                            val pctInt = (pct * 100).toInt()
-                            if (pctInt != lastPct && pctInt % 2 == 0) {
-                                lastPct = pctInt
-                                onProgress(pct, "Rendering ${configLabel(outW, outH)} · $fps fps…")
-                            }
+                                nextEmitOutUs += frameStepUs
+                                val pct = (0.10f + 0.85f * (nextEmitOutUs.toFloat() / totalUs.coerceAtLeast(1L))).coerceIn(0.10f, 0.95f)
+                                val pctInt = (pct * 100).toInt()
+                                if (pctInt != lastPct && pctInt % 2 == 0) {
+                                    lastPct = pctInt
+                                    onProgress(pct, "Rendering ${configLabel(outW, outH)} · $fps fps…")
+                                }
+                                val nextTargetSrcUs = srcTrimUs + ((nextEmitOutUs - clipStartUs) * speed).toLong()
+                            } while (!cancelFlag.get() && nextEmitOutUs < clipEndUs && nextTargetSrcUs <= pts + halfStepUs)
                         }
                         if (isEos) break
                     }
                 }
                 videoTex.close()
+            }
+
+            // Fill trailing timeline gap (e.g. text/audio extending past the last base video clip).
+            if (activeClipId != null && lastSubmittedOutUs >= 0L) {
+                var tailUs = lastSubmittedOutUs + frameStepUs
+                while (!cancelFlag.get() && tailUs < totalUs) {
+                    emitSolidFrame(tailUs)
+                    tailUs += frameStepUs
+                }
             }
 
             // Text/image-only project fallback (no base video clip)
@@ -857,6 +939,8 @@ object VideoExportEngine {
 
             if (hasAudio && !audioEosSent) {
                 pumpAudioUpTo(totalDurSec)
+            } else if (hasAudio && !audioEosDrained) {
+                drainAudioEncoder(eos = true)
             }
             vEncoder.signalEndOfInputStream()
             drainVideoQueued(eos = true)
@@ -874,7 +958,6 @@ object VideoExportEngine {
                 "{\"muxerStarted\":$muxerStarted,\"vTrackIdx\":$vTrackIdx,\"aTrackIdx\":$aTrackIdx,\"renderedFrames\":$renderedFrames,\"hasAudio\":$hasAudio}"
             )
 
-            overlayBmp.recycle()
             if (!muxerStarted) {
                 return "Encoder did not emit track format (v=$vTrackIdx, a=$aTrackIdx, frames=$renderedFrames, hasAudio=$hasAudio)."
             }
@@ -882,6 +965,10 @@ object VideoExportEngine {
                 return "Decoder rendered 0 frames from source video."
             }
             return null
+            } finally {
+                ExportOverlayComposer.recycleAll(preparedOverlays)
+                if (!overlayBmp.isRecycled) overlayBmp.recycle()
+            }
         } finally {
             runCatching { overlayRenderer?.release() }
             runCatching { eglSurface?.release() }
@@ -946,10 +1033,11 @@ object VideoExportEngine {
                 val ovStart = max(cursorSec, cStart)
                 val ovEnd = min(cursorSec + dur, cEnd)
                 if (ovEnd <= ovStart) continue
-                val srcStart = clip.trimStartSec + (ovStart - cStart) * clip.speed.toDouble()
+                val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
+                val srcStart = (clip.trimStartSec + (ovStart - cStart) * speed).coerceAtLeast(0.0)
                 val ovDur = ovEnd - ovStart
                 val path = clip.mediaAssetId ?: continue
-                val pcm = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+                val pcm = AudioPlaybackEngine.decodeSpeedMatchedF32(engine, path, srcStart, ovDur, speed, SAMPLE_RATE, CHANNELS) ?: continue
                 val dstOffsetFloats = (((ovStart - cursorSec) * SAMPLE_RATE).roundToInt() * CHANNELS).coerceIn(0, mix.size)
                 val baseGain = clip.volume.coerceIn(0f, 1f)
                 val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
@@ -1349,7 +1437,8 @@ object VideoExportEngine {
             when (bm) {
                 "multiply" -> GLES20.glBlendFunc(GLES20.GL_DST_COLOR, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 "screen" -> GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_COLOR)
-                else -> GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                // Android Bitmaps are premultiplied ARGB_8888; use GL_ONE to avoid dark alpha halos.
+                else -> GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             }
             GLES20.glUseProgram(ovProg)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)

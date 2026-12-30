@@ -127,6 +127,109 @@ object ClipAnimationCatalog {
 
     private var index: Map<String, ClipMotionPreset> = buildIndex()
 
+    @Volatile
+    private var cacheFile: java.io.File? = null
+
+    fun configureCacheDir(filesDir: java.io.File) {
+        val dir = java.io.File(filesDir, "catalog_cache").apply { if (!exists()) mkdirs() }
+        cacheFile = java.io.File(dir, "clip_animations.json")
+        loadFromDisk()
+    }
+
+    private fun saveToDisk() {
+        val file = cacheFile ?: return
+        runCatching {
+            val root = JSONObject()
+            fun encodeList(list: List<ClipMotionPreset>): org.json.JSONArray = org.json.JSONArray().apply {
+                list.filter { it.isFromApi }.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id)
+                        put("name", p.name)
+                        put("phase", p.phase)
+                        put("defaultDuration", p.defaultDuration)
+                        put("tracks", org.json.JSONArray().apply {
+                            p.tracks.forEach { t ->
+                                put(JSONObject().apply {
+                                    put("property", t.property)
+                                    put("keyframes", org.json.JSONArray().apply {
+                                        t.keyframes.forEach { kf ->
+                                            put(JSONObject().apply {
+                                                put("progress", kf.progress)
+                                                put("value", kf.value)
+                                                kf.easing?.let { put("easing", it) }
+                                            })
+                                        }
+                                    })
+                                })
+                            }
+                        })
+                    })
+                }
+            }
+            root.put("textIn", encodeList(textIn))
+            root.put("textOut", encodeList(textOut))
+            root.put("textLoop", encodeList(textLoop))
+            root.put("mediaIn", encodeList(mediaIn))
+            root.put("mediaOut", encodeList(mediaOut))
+            root.put("mediaLoop", encodeList(mediaLoop))
+            val tmp = java.io.File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(root.toString())
+            if (!tmp.renameTo(file)) {
+                file.writeText(root.toString())
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun loadFromDisk() {
+        val file = cacheFile ?: return
+        if (!file.exists()) return
+        runCatching {
+            val root = JSONObject(file.readText())
+            fun decodeList(key: String): List<ClipMotionPreset> {
+                val arr = root.optJSONArray(key) ?: return emptyList()
+                return buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                        val name = obj.optString("name", id)
+                        val phase = obj.optString("phase", "in")
+                        val defDur = obj.optDouble("defaultDuration", 0.6)
+                        val rawTracks = obj.optJSONArray("tracks") ?: continue
+                        val tracks = buildList {
+                            for (t in 0 until rawTracks.length()) {
+                                val to = rawTracks.optJSONObject(t) ?: continue
+                                val prop = to.optString("property").takeIf { it.isNotEmpty() } ?: continue
+                                val kfsArr = to.optJSONArray("keyframes") ?: continue
+                                val kfs = buildList {
+                                    for (k in 0 until kfsArr.length()) {
+                                        val ko = kfsArr.optJSONObject(k) ?: continue
+                                        add(ClipAnimKeyframe(ko.optDouble("progress", 0.0), ko.optDouble("value", 0.0), ko.optString("easing").ifEmpty { null }))
+                                    }
+                                }
+                                if (kfs.isNotEmpty()) add(ClipAnimTrack(prop, kfs))
+                            }
+                        }
+                        if (tracks.isNotEmpty()) add(ClipMotionPreset(id, name, phase, defDur, tracks, isFromApi = true))
+                    }
+                }
+            }
+            val rIn = decodeList("textIn")
+            val rOut = decodeList("textOut")
+            val rLoop = decodeList("textLoop")
+            val rmIn = decodeList("mediaIn")
+            val rmOut = decodeList("mediaOut")
+            val rmLoop = decodeList("mediaLoop")
+            if (rIn.isNotEmpty()) textIn = merge(rIn, builtinTextIn)
+            if (rOut.isNotEmpty()) textOut = merge(rOut, builtinTextOut)
+            if (rLoop.isNotEmpty()) textLoop = merge(rLoop, builtinTextLoop)
+            if (rmIn.isNotEmpty()) mediaIn = merge(rmIn, builtinMediaIn)
+            if (rmOut.isNotEmpty()) mediaOut = merge(rmOut, builtinMediaOut)
+            if (rmLoop.isNotEmpty()) mediaLoop = merge(rmLoop, builtinMediaLoop)
+            index = buildIndex()
+        }
+    }
+
     private fun buildIndex(): Map<String, ClipMotionPreset> =
         (textIn + textOut + textLoop + mediaIn + mediaOut + mediaLoop).associateBy { it.id }
 
@@ -174,6 +277,9 @@ object ClipAnimationCatalog {
             if (rmCombo.isNotEmpty()) mediaLoop = merge(rmCombo, builtinMediaLoop)
             hasSyncedApi = true
             index = buildIndex()
+            if (rIn.isNotEmpty() || rOut.isNotEmpty() || rLoop.isNotEmpty() || rmIn.isNotEmpty() || rmOut.isNotEmpty() || rmCombo.isNotEmpty()) {
+                saveToDisk()
+            }
         } finally {
             isSyncing = false
         }

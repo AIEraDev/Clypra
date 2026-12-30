@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.*
 import android.opengl.*
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +38,7 @@ object ProxyManager {
     private const val PROXY_BITRATE = 1_200_000 // ~1.2 Mbps crisp 540p editing proxy
     private const val HEAVY_FILE_BYTES = 50L * 1024L * 1024L
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "clypra-proxy-transcoder").apply {
             isDaemon = true
@@ -65,7 +68,7 @@ object ProxyManager {
     private fun hashKey(path: String): String {
         val md = MessageDigest.getInstance("SHA-256")
         val f = File(path)
-        val sig = "$path|${if (f.exists()) f.length() else 0L}"
+        val sig = "$path|${if (f.exists()) f.length() else 0L}|${if (f.exists()) f.lastModified() else 0L}"
         return md.digest(sig.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
     }
 
@@ -140,7 +143,8 @@ object ProxyManager {
             )
             val ok = runCatching {
                 transcodeVideoProxy(originalPath, tmp) { pct ->
-                    activeProgress[originalPath] = pct.coerceIn(0, 99)
+                    val clamped = pct.coerceIn(0, 99)
+                    mainHandler.post { activeProgress[originalPath] = clamped }
                 }
             }.getOrElse { err ->
                 engine.devLog(
@@ -162,14 +166,18 @@ object ProxyManager {
                         srcBytes / 1_048_576.0, dest.length() / 1_048_576.0, ms
                     )
                 )
-                activeProgress.remove(originalPath)
                 inFlight.remove(originalPath)
-                revision++
+                mainHandler.post {
+                    activeProgress.remove(originalPath)
+                    revision++
+                }
             } else {
                 runCatching { tmp.delete() }
                 failed.add(originalPath)
-                activeProgress.remove(originalPath)
                 inFlight.remove(originalPath)
+                mainHandler.post {
+                    activeProgress.remove(originalPath)
+                }
             }
         }
     }

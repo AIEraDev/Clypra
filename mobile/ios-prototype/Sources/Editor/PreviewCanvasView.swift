@@ -714,8 +714,16 @@ struct PreviewCanvasView: View {
         guard SceneJsonBuilder.hasRenderableVisual(project: project, timeSec: timeSec) else { return }
         let frameIdx = max(0, Int(timeSec * Double(project.fps)))
         let layerZMap = TimelineRules.layerZIndexMap(tracks: project.tracks)
+        let hiddenTracks = Set(project.tracks.filter { $0.isHidden }.map { $0.id })
+        let hiddenSig = hiddenTracks.sorted().joined(separator: ",")
         let activeSig = project.clips
-            .filter { ($0.kind == .video || $0.kind == .image) && timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
+            .filter { c in
+                !hiddenTracks.contains(c.trackId) &&
+                (c.kind == .video || c.kind == .image) &&
+                timeSec >= c.startTimeSec &&
+                (timeSec < c.startTimeSec + c.durationSec ||
+                    (project.totalDurationSec > 0 && abs(timeSec - project.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - project.totalDurationSec) < 0.05))
+            }
             .map { c in
                 let lt = liveTransforms[c.id]
                 let kf = TimelineRules.evaluateClipTransform(clip: c, localSec: max(0, timeSec - c.startTimeSec))
@@ -723,12 +731,12 @@ struct PreviewCanvasView: View {
                 let effX = lt?.offsetX ?? kf.offsetX
                 let effY = lt?.offsetY ?? kf.offsetY
                 let effR = lt?.rotationDeg ?? kf.rotationDeg
-                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation, c.temperature ?? 0, c.tint ?? 0, c.brightness ?? 0, c.vignette ?? 0, c.grainIntensity ?? 0))"
+                return "\(c.id):\(c.trackId):\(c.mediaAssetId ?? ""):\(String(format: "%.3f,%.2f", c.trimStartSec, c.speed)):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation, c.temperature ?? 0, c.tint ?? 0, c.brightness ?? 0, c.vignette ?? 0, c.grainIntensity ?? 0))"
             }
             .joined(separator: ",")
         let activeFilterClip = TimelineRules.activeFilterClip(tracks: project.tracks, clips: project.clips, at: timeSec)
         let filterSig = activeFilterClip.map { "\($0.id):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity))" } ?? "none"
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.previewQuality)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(filterSig)|\(activeSig)"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.previewQuality)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(filterSig)|\(hiddenSig)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(

@@ -132,6 +132,8 @@ class PrototypeStore {
     var showClipActions by mutableStateOf(false)
     var pendingImportAsOverlay by mutableStateOf(false)
     var pixelsPerSecond by mutableFloatStateOf(72f)
+    var isDeviceOnline by mutableStateOf(true)
+    val effectiveIsOnline: Boolean get() = scenario.isOnline && isDeviceOnline
     var activeSheet by mutableStateOf(EditorSheet.NONE)
     var activeCatalogKind by mutableStateOf(CatalogKind.STICKER)
     var catalogRevision by mutableIntStateOf(0)
@@ -286,6 +288,7 @@ class PrototypeStore {
     fun createProject(name: String, aspectRatio: String, openPickerAfter: Boolean) {
         val (w, h) = when (aspectRatio) {
             "16:9" -> 1920 to 1080
+            "4:5" -> 1080 to 1350
             "1:1" -> 1080 to 1080
             "21:9" -> 2520 to 1080
             else -> 1080 to 1920
@@ -334,7 +337,7 @@ class PrototypeStore {
 
         val primaryVisual = valid.firstOrNull { it.kind != MediaKind.AUDIO } ?: valid.first()
         val aspect = when (primaryVisual.aspectLabel) {
-            "16:9", "9:16", "1:1", "21:9" -> primaryVisual.aspectLabel
+            "16:9", "9:16", "4:5", "1:1", "21:9" -> primaryVisual.aspectLabel
             else -> defaultAspect
         }
         val projectName = com.clypra.mobile.prototype.platform.RealMediaImporter
@@ -1179,7 +1182,9 @@ class PrototypeStore {
     }
 
     fun cycleSelectedSpeed() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
         val next = when (clip.speed) {
             1.0f -> 1.5f
             1.5f -> 2.0f
@@ -1212,7 +1217,9 @@ class PrototypeStore {
     }
 
     fun toggleSelectedMute() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
         val nextVol = if (clip.volume > 0f) 0f else 1f
         executeCommand(if (nextVol == 0f) "Mute Clip" else "Unmute Clip", flashClipId = clip.id) { tracks, clips ->
             tracks to clips.map { if (it.id == clip.id) it.copy(volume = nextVol) else it }
@@ -1220,7 +1227,9 @@ class PrototypeStore {
     }
 
     fun toggleKeyframeAtPlayhead() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
         val offset = (playheadSec - clip.startTimeSec).coerceIn(0.0, clip.durationSec)
         val existing = clip.keyframes.find { abs(it.timeOffsetSec - offset) < 0.15 }
         executeCommand(if (existing != null) "Remove Keyframe" else "Add Keyframe", flashClipId = clip.id) { tracks, clips ->
@@ -1544,10 +1553,10 @@ class PrototypeStore {
     }
 
     fun fetchCatalog(kind: CatalogKind, includeBuiltIn: Boolean = true): CatalogFetchResult =
-        catalogRepo.fetch(kind, scenario.isOnline, includeBuiltIn = includeBuiltIn)
+        catalogRepo.fetch(kind, effectiveIsOnline, includeBuiltIn = includeBuiltIn)
 
     suspend fun refreshCatalog(kind: CatalogKind, force: Boolean = false) {
-        if (!scenario.isOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
+        if (!effectiveIsOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
         if (!force && catalogRepo.hasAttemptedRemote(kind)) return
         isFetchingCatalog = true
         catalogFetchingKind = kind
@@ -1628,32 +1637,107 @@ class PrototypeStore {
                 val urlStr = item.thumbnailUrl
                 val ctx = appContext
                 if (ctx != null && !urlStr.isNullOrBlank() && urlStr.startsWith("https://")) {
-                    val cacheDir = java.io.File(ctx.filesDir, "stickers_cache").apply { mkdirs() }
+                    // Store applied stickers in filesDir/media/stickers/ (never evictable stickers_cache)
+                    // so Clear Cache and 32 MB LRU eviction cannot delete project-referenced stickers offline.
+                    val mediaStickersDir = java.io.File(ctx.filesDir, "media/stickers").apply { mkdirs() }
+                    val legacyCacheDir = java.io.File(ctx.filesDir, "stickers_cache")
                     val safeId = item.id.replace(Regex("[^a-zA-Z0-9_-]+"), "_")
-                    val dst = java.io.File(cacheDir, "$safeId.png")
+                    val idHash = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(item.id.toByteArray(Charsets.UTF_8))
+                        .take(8)
+                        .joinToString("") { "%02x".format(it) }
+                    val dst = java.io.File(mediaStickersDir, "$idHash.png")
+                    val legacyDst = java.io.File(legacyCacheDir, "$safeId.png")
+                    if (!dst.exists() && legacyDst.exists() && legacyDst.length() > 64L) {
+                        runCatching {
+                            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(legacyDst.absolutePath, opts)
+                            if (opts.outWidth > 0 && opts.outHeight > 0) {
+                                legacyDst.copyTo(dst, overwrite = true)
+                            }
+                        }
+                    }
                     if (dst.exists() && dst.length() > 64L) {
                         importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
                         showToast("Added sticker: ${item.title}")
+                    } else if (!effectiveIsOnline) {
+                        showToast("Connect online to download sticker assets")
                     } else {
                         showToast("Downloading ${item.title}…")
+                        val targetProjectId = activeProjectId
+                        val title = item.title
+                        val seed = item.colorSeedHex
                         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                         Thread {
+                            val tmp = java.io.File(mediaStickersDir, "$idHash.${System.nanoTime()}.tmp")
                             val ok = runCatching {
-                                val conn = java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection
-                                conn.connectTimeout = 8000
-                                conn.readTimeout = 8000
-                                val bytes = conn.inputStream.use { it.readBytes() }
-                                conn.disconnect()
-                                if (bytes.size > 64) {
-                                    dst.writeBytes(bytes)
-                                    true
-                                } else false
-                            }.getOrDefault(false)
-                            mainHandler.post {
-                                if (ok) {
-                                    importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
-                                    showToast("Added sticker: ${item.title}")
+                                val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 8000
+                                    readTimeout = 10000
+                                    setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                                }
+                                val code = conn.responseCode
+                                val contentType = conn.contentType?.lowercase().orEmpty()
+                                val maxBytes = 16 * 1024 * 1024
+                                val bytes = try {
+                                    if (code !in 200..299) return@runCatching false
+                                    conn.inputStream.use { input ->
+                                        val baos = java.io.ByteArrayOutputStream()
+                                        val buf = ByteArray(16 * 1024)
+                                        var total = 0
+                                        while (true) {
+                                            val n = input.read(buf)
+                                            if (n <= 0) break
+                                            total += n
+                                            if (total > maxBytes) return@runCatching false
+                                            baos.write(buf, 0, n)
+                                        }
+                                        baos.toByteArray()
+                                    }
+                                } finally {
+                                    conn.disconnect()
+                                }
+                                if (bytes.size <= 64) return@runCatching false
+                                val head = String(bytes, 0, minOf(bytes.size, 128), Charsets.UTF_8).trimStart()
+                                val isSvg = contentType.contains("svg") || head.startsWith("<svg") || head.startsWith("<?xml")
+                                val outBytes = if (isSvg) {
+                                    val bmp = com.clypra.mobile.prototype.ui.components.MiniSvgRenderer.render(bytes, size = 512)
+                                        ?: return@runCatching false
+                                    try {
+                                        java.io.ByteArrayOutputStream().use { pngOut ->
+                                            if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, pngOut)) {
+                                                return@runCatching false
+                                            }
+                                            pngOut.toByteArray()
+                                        }
+                                    } finally {
+                                        bmp.recycle()
+                                    }
                                 } else {
+                                    val check = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, check)
+                                    if (check.outWidth <= 0 || check.outHeight <= 0) return@runCatching false
+                                    bytes
+                                }
+                                java.io.FileOutputStream(tmp).use { fos ->
+                                    fos.write(outBytes)
+                                    fos.fd.sync()
+                                }
+                                if (!tmp.renameTo(dst)) {
+                                    tmp.copyTo(dst, overwrite = true)
+                                    tmp.delete()
+                                }
+                                true
+                            }.getOrElse {
+                                tmp.delete()
+                                false
+                            }
+                            if (!ok) tmp.delete()
+                            mainHandler.post {
+                                if (ok && activeProjectId == targetProjectId) {
+                                    importMediaAssets(listOf(MediaAsset(dst.absolutePath, title, MediaKind.IMAGE, 3.0, "Sticker", seed)), asOverlay = true)
+                                    showToast("Added sticker: $title")
+                                } else if (!ok) {
                                     showToast("Couldn't download sticker — check connection")
                                 }
                             }
@@ -1748,10 +1832,11 @@ class PrototypeStore {
 
     fun cycleProjectAspectRatio() {
         val current = activeProject ?: return
-        val order = listOf("9:16", "16:9", "1:1", "21:9")
+        val order = listOf("9:16", "4:5", "16:9", "1:1", "21:9")
         val nextRatio = order[(order.indexOf(current.aspectRatio) + 1) % order.size]
         val (newW, newH) = when (nextRatio) {
             "16:9" -> 1920 to 1080
+            "4:5" -> 1080 to 1350
             "1:1" -> 1080 to 1080
             "21:9" -> 2520 to 1080
             else -> 1080 to 1920

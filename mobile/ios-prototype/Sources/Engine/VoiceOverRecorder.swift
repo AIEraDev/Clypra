@@ -140,6 +140,7 @@ final class VoiceOverRecorder: ObservableObject {
         isRecording = false
         level = 0
         elapsedSec = 0
+        restorePlaybackSession()
 
         guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value ?? 0
@@ -172,5 +173,10 @@ final class VoiceOverRecorder: ObservableObject {
         isRecording = false
         level = 0
         elapsedSec = 0
+        restorePlaybackSession()
+    }
+
+    private func restorePlaybackSession() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
     }
 }

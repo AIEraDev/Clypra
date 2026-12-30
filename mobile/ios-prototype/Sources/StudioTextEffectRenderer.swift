@@ -9,7 +9,16 @@ import CryptoKit
 /// neon multi-glow, shadows, bristles, drips, and skew — into trimmed transparent PNGs
 /// cached in both RAM and disk.
 @MainActor
-final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
+private final class WeakScriptMessageProxy: NSObject, WKScriptMessageHandler {
+    private weak var target: WKScriptMessageHandler?
+    init(target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+@MainActor
+final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static let shared = StudioTextEffectRenderer()
 
     private let ramCache = NSCache<NSString, UIImage>()
@@ -21,6 +30,13 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     private var reqSeq: Int = 1
     private var webView: WKWebView? = nil
     private var isReady: Bool = false
+    private var isOffline: Bool = false
+
+    func setOffline(_ offline: Bool) {
+        isOffline = offline
+        guard let wv = webView else { return }
+        wv.evaluateJavaScript("window.__clypraOffline = \(offline ? "true" : "false");", completionHandler: nil)
+    }
 
     private enum PendingKind {
         case effect(rawJson: String, text: String, width: Int, height: Int)
@@ -47,11 +63,32 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
+    private func touchForLru(_ url: URL) {
+        let now = Date()
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let mod = attrs[.modificationDate] as? Date,
+           now.timeIntervalSince(mod) <= 600 {
+            return
+        }
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+    }
+
+    private func decodeAndTouch(_ url: URL) -> UIImage? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if let data = try? Data(contentsOf: url), let img = UIImage(data: data) {
+            touchForLru(url)
+            return img
+        }
+        // Quarantine corrupt cached PNG immediately instead of waiting for startup cleanup.
+        try? FileManager.default.removeItem(at: url)
+        return nil
+    }
+
     func cachedCaptionFrame(text: String, styleJson: String, activeWordIdx: Int, maxW: Int = 760, maxH: Int = 240) -> UIImage? {
         let key = captionFrameKey(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx, maxW: maxW, maxH: maxH)
         if let hit = capRamCache.object(forKey: key as NSString) { return hit }
         let file = cacheDirectory.appendingPathComponent("cap_\(key).png")
-        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+        if let img = decodeAndTouch(file) {
             capRamCache.setObject(img, forKey: key as NSString)
             return img
         }
@@ -114,6 +151,12 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         tplRamCache.removeAllObjects()
     }
 
+    func clearAllRamCaches() {
+        ramCache.removeAllObjects()
+        tplRamCache.removeAllObjects()
+        capRamCache.removeAllObjects()
+    }
+
     func cachedTemplateFrame(
         rawJson: String,
         controlsJson: String,
@@ -126,7 +169,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         let key = templateFrameKey(rawJson: rawJson, controlsJson: controlsJson, qTime: qTime, durationSec: durationSec, maxW: maxW, maxH: maxH)
         if let hit = tplRamCache.object(forKey: key as NSString) { return hit }
         let file = cacheDirectory.appendingPathComponent("tpl_\(key).png")
-        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+        if let img = decodeAndTouch(file) {
             tplRamCache.setObject(img, forKey: key as NSString)
             return img
         }
@@ -224,7 +267,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         let key = shaKey(rawJson: rawJson, text: text)
         if let hit = ramCache.object(forKey: key as NSString) { return hit }
         let file = cacheDirectory.appendingPathComponent("\(key).png")
-        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+        if let img = decodeAndTouch(file) {
             ramCache.setObject(img, forKey: key as NSString)
             return img
         }
@@ -266,15 +309,34 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     private func ensureWebView() {
         if webView != nil { return }
         let cfg = WKWebViewConfiguration()
-        cfg.userContentController.add(self, name: "clypraHost")
+        cfg.userContentController.add(WeakScriptMessageProxy(target: self), name: "clypraHost")
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 720), configuration: cfg)
+        let offlineScript = WKUserScript(
+            source: "window.__clypraOffline = \(isOffline ? "true" : "false");",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        wv.configuration.userContentController.addUserScript(offlineScript)
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
+        wv.navigationDelegate = self
         if let url = Bundle.main.url(forResource: "engine-host", withExtension: "html", subdirectory: "text-effect-engine") {
             wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
         webView = wv
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // Recover cleanly from WebKit content-process termination under iOS memory pressure.
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "clypraHost")
+        isReady = false
+        self.webView = nil
+        pendingQueue.removeAll()
+        pendingMeta.removeAll()
+        let callbacks = inFlight.values.flatMap { $0 }
+        inFlight.removeAll()
+        for cb in callbacks { cb(nil) }
     }
 
     private func jsQuote(_ s: String) -> String {

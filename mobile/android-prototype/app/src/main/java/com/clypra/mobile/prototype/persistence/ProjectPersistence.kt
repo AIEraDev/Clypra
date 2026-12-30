@@ -33,12 +33,25 @@ data class PersistedAppState(
 object ProjectPersistence {
     private const val FILE_NAME = "clypra_state.json"
 
-    /** Pure atomic writer that preserves the previous non-empty file as `<name>.bak`. */
-    fun writeAtomicWithBackup(dest: File, payload: String, backup: File = File(dest.parentFile, "${dest.name}.bak")) {
+    /**
+     * Pure atomic writer that preserves the previous non-empty file as `<name>.bak`.
+     * When `preserveBackup` is false (e.g., saving right after backup recovery), `<name>.bak`
+     * is left untouched so a corrupt primary never overwrites the last known-good backup.
+     */
+    fun writeAtomicWithBackup(
+        dest: File,
+        payload: String,
+        backup: File = File(dest.parentFile, "${dest.name}.bak"),
+        preserveBackup: Boolean = true
+    ) {
         dest.parentFile?.mkdirs()
         val tmp = File(dest.parentFile, "${dest.name}.tmp")
-        tmp.writeText(payload)
-        if (dest.exists() && dest.length() > 0L) {
+        java.io.FileOutputStream(tmp).use { fos ->
+            fos.write(payload.toByteArray(Charsets.UTF_8))
+            fos.flush()
+            runCatching { fos.fd.sync() }
+        }
+        if (preserveBackup && dest.exists() && dest.length() > 0L) {
             runCatching {
                 val bakTmp = File(dest.parentFile, "${backup.name}.tmp")
                 dest.copyTo(bakTmp, overwrite = true)
@@ -49,7 +62,11 @@ object ProjectPersistence {
             }
         }
         if (!tmp.renameTo(dest)) {
-            dest.writeText(payload)
+            java.io.FileOutputStream(dest).use { fos ->
+                fos.write(payload.toByteArray(Charsets.UTF_8))
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
             tmp.delete()
         }
     }
@@ -71,7 +88,7 @@ object ProjectPersistence {
         return null
     }
 
-    fun save(context: Context, state: PersistedAppState) {
+    fun save(context: Context, state: PersistedAppState, preserveBackup: Boolean = true) {
         runCatching {
             val root = JSONObject().apply {
                 put("version", 3)
@@ -91,7 +108,7 @@ object ProjectPersistence {
                 })
             }
             val dest = File(context.filesDir, FILE_NAME)
-            writeAtomicWithBackup(dest, root.toString())
+            writeAtomicWithBackup(dest, root.toString(), preserveBackup = preserveBackup)
         }
     }
 
@@ -102,7 +119,7 @@ object ProjectPersistence {
         val fileModMs = (if (file.exists()) file.lastModified() else backup.lastModified()).takeIf { it > 0L }
         val thumbsDir = File(context.filesDir, "project_thumbs")
         fun thumbnailModMs(projectId: String): Long? {
-            val safe = projectId.replace("/", "_")
+            val safe = projectId.replace(Regex("[^a-zA-Z0-9._-]+"), "_")
             for (name in listOf("$safe.v2.jpg", "$safe.jpg")) {
                 val f = File(thumbsDir, name)
                 if (f.exists()) {
@@ -154,7 +171,7 @@ object ProjectPersistence {
         val (loaded, needsUpgrade) = decoded.first
         val recoveredFromBackup = decoded.second
         if (needsUpgrade || recoveredFromBackup) {
-            save(context, loaded)
+            save(context, loaded, preserveBackup = !recoveredFromBackup)
         }
         return loaded
     }

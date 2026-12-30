@@ -220,7 +220,7 @@ object StudioThumbnailLoader {
  * Compact zero-dependency SVG rasterizer supporting all Studio sticker primitives:
  * `<svg viewBox>`, `<circle>`, `<ellipse>`, `<rect>`, `<line>`, `<polyline>`, `<polygon>`, `<path>`.
  */
-private object MiniSvgRenderer {
+internal object MiniSvgRenderer {
     fun render(bytes: ByteArray, size: Int = 192): Bitmap? {
         var vbX = 0f
         var vbY = 0f

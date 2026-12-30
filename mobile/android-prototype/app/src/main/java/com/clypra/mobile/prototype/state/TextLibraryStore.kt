@@ -53,17 +53,25 @@ object TextLibraryStore {
         private set
 
     private var loaded = false
+    private var recoveredFromBackup = false
 
     fun ensureLoaded(context: Context) {
         if (loaded) return
         loaded = true
+        val f = File(context.filesDir, FILE_NAME)
+        val bak = File(context.filesDir, "$FILE_NAME.bak")
+        val parsed = runCatching {
+            if (f.exists()) JSONObject(f.readText()) else null
+        }.getOrNull() ?: runCatching {
+            if (bak.exists()) {
+                recoveredFromBackup = true
+                JSONObject(bak.readText())
+            } else null
+        }.getOrNull() ?: return
         runCatching {
-            val f = File(context.filesDir, FILE_NAME)
-            if (!f.exists()) return
-            val root = JSONObject(f.readText())
-            saved = decodeList(root.optJSONArray("saved"))
-            recent = decodeList(root.optJSONArray("recent"))
-            val offArr = root.optJSONArray("offlineIds") ?: JSONArray()
+            saved = decodeList(parsed.optJSONArray("saved"))
+            recent = decodeList(parsed.optJSONArray("recent"))
+            val offArr = parsed.optJSONArray("offlineIds") ?: JSONArray()
             offlineIds = buildSet {
                 for (i in 0 until offArr.length()) add(offArr.getString(i))
             }
@@ -200,12 +208,24 @@ object TextLibraryStore {
                 put("offlineIds", JSONArray().apply { offlineIds.forEach { put(it) } })
             }
             val dest = File(context.filesDir, FILE_NAME)
+            val bak = File(context.filesDir, "$FILE_NAME.bak")
             val tmp = File(context.filesDir, "$FILE_NAME.tmp")
-            tmp.writeText(root.toString())
+            val bytes = root.toString().toByteArray(Charsets.UTF_8)
+            java.io.FileOutputStream(tmp).use { fos ->
+                fos.write(bytes)
+                fos.fd.sync()
+            }
+            if (!recoveredFromBackup && dest.exists() && dest.length() > 0L) {
+                runCatching { dest.copyTo(bak, overwrite = true) }
+            }
             if (!tmp.renameTo(dest)) {
-                dest.writeText(root.toString())
+                java.io.FileOutputStream(dest).use { fos ->
+                    fos.write(bytes)
+                    fos.fd.sync()
+                }
                 tmp.delete()
             }
+            recoveredFromBackup = false
         }
     }
 

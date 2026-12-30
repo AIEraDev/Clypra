@@ -177,7 +177,14 @@ final class LocalSendClient: ObservableObject {
         if let sid = activeSessionId, let peer = activePeer {
             activeSessionId = nil
             Task.detached {
-                var req = URLRequest(url: URL(string: "http://\(peer.ip):\(peer.port)/api/localsend/v2/cancel?sessionId=\(sid)")!)
+                var comps = URLComponents()
+                comps.scheme = "http"
+                comps.host = peer.ip
+                comps.port = peer.port
+                comps.path = "/api/localsend/v2/cancel"
+                comps.queryItems = [URLQueryItem(name: "sessionId", value: sid)]
+                guard let url = comps.url else { return }
+                var req = URLRequest(url: url)
                 req.httpMethod = "POST"
                 req.timeoutInterval = 3
                 _ = try? await URLSession.shared.data(for: req)
@@ -381,14 +388,10 @@ final class LocalSendClient: ObservableObject {
     static func collectProjectFiles(project: Project) -> [LocalSendFileSpec] {
         var specs: [LocalSendFileSpec] = []
         var seen: Set<String> = []
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-
         for clip in project.clips {
             guard let raw = clip.mediaAssetId, !raw.isEmpty else { continue }
-            let path = raw.hasPrefix("documents://")
-                ? docs.appendingPathComponent(String(raw.dropFirst("documents://".count))).path
-                : raw
-            guard !seen.contains(path), FileManager.default.fileExists(atPath: path) else { continue }
+            let path = ProjectPersistence.resolvePortablePath(raw)
+            guard !path.isEmpty, !seen.contains(path), FileManager.default.fileExists(atPath: path) else { continue }
             seen.insert(path)
             let url = URL(fileURLWithPath: path)
             let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? 0

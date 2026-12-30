@@ -39,9 +39,17 @@ enum ProjectPersistence {
     }
 
     /// Writes `data` atomically to `primary` after saving any existing non-empty `primary` as `backup`.
-    static func writeAtomicWithBackup(_ data: Data, to primary: URL, backup: URL) throws {
+    /// When `preserveBackup` is false (e.g., immediately after recovering from `.bak`), the existing
+    /// backup is left untouched so a corrupt primary never overwrites the last known-good backup.
+    static func writeAtomicWithBackup(
+        _ data: Data,
+        to primary: URL,
+        backup: URL,
+        preserveBackup: Bool = true
+    ) throws {
         let fm = FileManager.default
-        if fm.fileExists(atPath: primary.path),
+        if preserveBackup,
+           fm.fileExists(atPath: primary.path),
            let existing = try? Data(contentsOf: primary),
            !existing.isEmpty {
             try? existing.write(to: backup, options: .atomic)
@@ -86,24 +94,28 @@ enum ProjectPersistence {
 
     static func resolvePortablePath(_ stored: String) -> String {
         guard let docs = documentsDir else { return stored }
+        let docsRoot = docs.standardizedFileURL.path
+        let docsPrefix = docsRoot.hasSuffix("/") ? docsRoot : docsRoot + "/"
         if stored.hasPrefix(documentsScheme) {
             let rel = String(stored.dropFirst(documentsScheme.count))
-            return docs.appendingPathComponent(rel).path
+            let candidate = docs.appendingPathComponent(rel).standardizedFileURL.path
+            guard candidate.hasPrefix(docsPrefix) else { return "" }
+            return candidate
         }
         // Auto-heal legacy absolute paths from a rotated iOS sandbox UUID
         if stored.hasPrefix("/"),
            !FileManager.default.fileExists(atPath: stored),
            let range = stored.range(of: "/Documents/", options: .backwards) {
             let rel = String(stored[range.upperBound...])
-            let healed = docs.appendingPathComponent(rel).path
-            if FileManager.default.fileExists(atPath: healed) {
+            let healed = docs.appendingPathComponent(rel).standardizedFileURL.path
+            if healed.hasPrefix(docsPrefix), FileManager.default.fileExists(atPath: healed) {
                 return healed
             }
         }
         return stored
     }
 
-    static func save(_ state: PersistedAppState) {
+    static func save(_ state: PersistedAppState, preserveBackup: Bool = true) {
         guard let url = fileURL else { return }
         var portable = state
         portable.projects = portable.projects.map { proj in
@@ -131,7 +143,7 @@ enum ProjectPersistence {
             return p
         }
         if let data = try? JSONEncoder().encode(portable), let backup = backupURL {
-            try? writeAtomicWithBackup(data, to: url, backup: backup)
+            try? writeAtomicWithBackup(data, to: url, backup: backup, preserveBackup: preserveBackup)
         }
     }
 
@@ -154,7 +166,7 @@ enum ProjectPersistence {
         let thumbsDir = documentsDir?.appendingPathComponent("project_thumbs", isDirectory: true)
         func thumbnailModMs(for projectId: String) -> Int64? {
             guard let thumbsDir else { return nil }
-            let safe = projectId.replacingOccurrences(of: "/", with: "_")
+            let safe = projectId.replacingOccurrences(of: "[^a-zA-Z0-9._-]+", with: "_", options: .regularExpression)
             for name in ["\(safe).v2.jpg", "\(safe).jpg"] {
                 let path = thumbsDir.appendingPathComponent(name).path
                 if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
@@ -238,7 +250,7 @@ enum ProjectPersistence {
                     fieldsJson: "{}"
                 )
             }
-            save(decoded)
+            save(decoded, preserveBackup: !recoveredFromBackup)
         }
         return decoded
     }

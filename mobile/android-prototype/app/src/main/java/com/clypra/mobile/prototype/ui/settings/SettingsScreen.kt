@@ -519,6 +519,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
                                     "9:16" to ClypraIcons.RatioVertical,
+                                    "4:5" to ClypraIcons.RatioVertical,
                                     "16:9" to ClypraIcons.RatioWidescreen,
                                     "1:1" to ClypraIcons.RatioSquare,
                                     "21:9" to ClypraIcons.RatioUltrawide
@@ -890,8 +891,15 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                         MobileUpdateStatus.DOWNLOADED -> {
                                             AppUpdateManager.openStoreOrInstall(context)?.let { store.showToast(it) }
                                         }
-                                        MobileUpdateStatus.AVAILABLE, MobileUpdateStatus.ERROR -> {
+                                        MobileUpdateStatus.AVAILABLE -> {
                                             AppUpdateManager.retryDownload(context)
+                                        }
+                                        MobileUpdateStatus.ERROR -> {
+                                            if (updInfo != null) {
+                                                AppUpdateManager.retryDownload(context)
+                                            } else {
+                                                AppUpdateManager.check(context, silent = false, autoDownload = true)
+                                            }
                                         }
                                         MobileUpdateStatus.DOWNLOADING, MobileUpdateStatus.CHECKING -> Unit
                                         else -> {

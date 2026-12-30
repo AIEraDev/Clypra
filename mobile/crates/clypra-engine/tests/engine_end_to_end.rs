@@ -119,6 +119,7 @@ fn end_to_end_decodes_fixture_and_renders_offscreen_from_std_thread() {
                     opacity: 1.0,
                     z_index: 0,
                     blend_mode: "normal".to_string(),
+                    fit_mode: "fit".to_string(),
                     crop: None,
                     color_grade: None,
                     body_effect: None,

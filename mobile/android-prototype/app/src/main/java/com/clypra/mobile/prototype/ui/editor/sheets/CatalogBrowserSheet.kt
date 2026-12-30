@@ -94,7 +94,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
     var selectedCategory by remember(kind) { mutableStateOf("All") }
     var keepOpenForPreview by remember { mutableStateOf(true) }
 
-    val result = remember(kind, store.scenario.isOnline, store.catalogRevision) { store.fetchCatalog(kind) }
+    val result = remember(kind, store.effectiveIsOnline, store.catalogRevision) { store.fetchCatalog(kind) }
     val categories = remember(result.items) { listOf("All") + result.items.map { it.category }.distinct().sorted() }
     val trimmed = searchText.trim().lowercase(Locale.US)
     val filtered = result.items.filter { item ->
@@ -112,7 +112,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
     val isStickerGrid = kind == CatalogKind.STICKER
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
-    LaunchedEffect(kind, store.scenario.isOnline) {
+    LaunchedEffect(kind, store.effectiveIsOnline) {
         selectedCategory = "All"
         store.refreshCatalog(kind)
     }
@@ -166,7 +166,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                     }
                 }
 
-                if (RemoteCatalogClient.supportsLiveApi(kind) && store.scenario.isOnline) {
+                if (RemoteCatalogClient.supportsLiveApi(kind) && store.effectiveIsOnline) {
                     Box(
                         modifier = Modifier
                             .size(34.dp)

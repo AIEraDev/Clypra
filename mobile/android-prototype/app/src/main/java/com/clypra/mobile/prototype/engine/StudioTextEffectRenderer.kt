@@ -36,7 +36,18 @@ object StudioTextEffectRenderer {
 
     @Volatile private var webView: WebView? = null
     @Volatile private var isReady = false
+    @Volatile private var isOffline = false
     @Volatile private var appContext: Context? = null
+
+    fun setOffline(offline: Boolean) {
+        isOffline = offline
+        mainHandler.post {
+            webView?.let { wv ->
+                wv.settings.blockNetworkLoads = offline
+                wv.evaluateJavascript("window.__clypraOffline = ${if (offline) "true" else "false"};", null)
+            }
+        }
+    }
 
     private data class PendingMeta(val key: String, val diskFile: File?, val kindTag: Int) // 0=fx, 1=tpl, 2=caption
 
@@ -70,6 +81,13 @@ object StudioTextEffectRenderer {
         return md.digest(payload.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
     }
 
+    private fun touchForLru(file: File) {
+        val now = System.currentTimeMillis()
+        if (now - file.lastModified() > 600_000L) {
+            runCatching { file.setLastModified(now) }
+        }
+    }
+
     fun getCachedCaptionFrame(
         context: Context,
         text: String,
@@ -84,8 +102,12 @@ object StudioTextEffectRenderer {
         if (file.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(file)
                 capRamCache.put(key, bmp)
                 return bmp
+            } else {
+                // Quarantine corrupt cached PNG immediately instead of waiting for startup cleanup.
+                runCatching { file.delete() }
             }
         }
         return null
@@ -113,9 +135,12 @@ object StudioTextEffectRenderer {
         if (diskFile.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(diskFile)
                 capRamCache.put(key, bmp)
                 mainHandler.post { onComplete(bmp) }
                 return
+            } else {
+                runCatching { diskFile.delete() }
             }
         }
         val list = inFlight.getOrPut(key) { mutableListOf() }
@@ -149,6 +174,12 @@ object StudioTextEffectRenderer {
         tplRamCache.evictAll()
     }
 
+    fun clearAllRamCaches() {
+        ramCache.evictAll()
+        tplRamCache.evictAll()
+        capRamCache.evictAll()
+    }
+
     fun getCachedTemplateFrame(
         context: Context,
         rawJson: String,
@@ -165,8 +196,11 @@ object StudioTextEffectRenderer {
         if (file.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(file)
                 tplRamCache.put(key, bmp)
                 return bmp
+            } else {
+                runCatching { file.delete() }
             }
         }
         return null
@@ -196,9 +230,12 @@ object StudioTextEffectRenderer {
         if (diskFile.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(diskFile)
                 tplRamCache.put(key, bmp)
                 mainHandler.post { onComplete(bmp) }
                 return
+            } else {
+                runCatching { diskFile.delete() }
             }
         }
 
@@ -262,8 +299,11 @@ object StudioTextEffectRenderer {
         if (file.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(file)
                 ramCache.put(key, bmp)
                 return bmp
+            } else {
+                runCatching { file.delete() }
             }
         }
         return null
@@ -316,7 +356,30 @@ object StudioTextEffectRenderer {
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.blockNetworkLoads = isOffline
             addJavascriptInterface(JsBridge(), "ClypraHost")
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    // Recover cleanly from OS renderer kill under video memory pressure.
+                    mainHandler.post {
+                        isReady = false
+                        val stale = webView
+                        webView = null
+                        runCatching { stale?.destroy() }
+                        synchronized(pendingQueue) { pendingQueue.clear() }
+                        pendingCallbacks.clear()
+                        val keys = inFlight.keys.toList()
+                        for (k in keys) {
+                            val cbs = inFlight.remove(k) ?: continue
+                            synchronized(cbs) { cbs.forEach { it(null) } }
+                        }
+                    }
+                    return true
+                }
+            }
             layout(0, 0, 1280, 720)
             loadUrl("file:///android_asset/text-effect-engine/engine-host.html")
         }

@@ -93,6 +93,7 @@ fn sample_request(frame_index: u64, generation: u64) -> FrameRequest {
                 opacity: 1.0,
                 z_index: 0,
                 blend_mode: "normal".to_string(),
+                fit_mode: "fit".to_string(),
                 crop: None,
                 color_grade: None,
                 body_effect: None,

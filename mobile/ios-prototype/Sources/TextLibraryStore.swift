@@ -195,20 +195,38 @@ final class TextLibraryStore: ObservableObject {
         var offlineIds: [String]
     }
 
+    private var backupUrl: URL {
+        fileUrl.appendingPathExtension("bak")
+    }
+    private var recoveredFromBackup = false
+
     private func persist() {
         let payload = DiskPayload(saved: saved, recent: recent, offlineIds: Array(offlineIds))
-        if let data = try? JSONEncoder().encode(payload) {
-            try? data.write(to: fileUrl, options: .atomic)
-        }
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        try? ProjectPersistence.writeAtomicWithBackup(
+            data,
+            to: fileUrl,
+            backup: backupUrl,
+            preserveBackup: !recoveredFromBackup
+        )
+        recoveredFromBackup = false
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileUrl),
-              let payload = try? JSONDecoder().decode(DiskPayload.self, from: data) else {
+        if let data = try? Data(contentsOf: fileUrl),
+           let payload = try? JSONDecoder().decode(DiskPayload.self, from: data) {
+            saved = payload.saved
+            recent = payload.recent
+            offlineIds = Set(payload.offlineIds)
             return
         }
-        saved = payload.saved
-        recent = payload.recent
-        offlineIds = Set(payload.offlineIds)
+        // Fallback to .bak if primary JSON is missing/corrupt so user presets aren't wiped.
+        if let bakData = try? Data(contentsOf: backupUrl),
+           let payload = try? JSONDecoder().decode(DiskPayload.self, from: bakData) {
+            saved = payload.saved
+            recent = payload.recent
+            offlineIds = Set(payload.offlineIds)
+            recoveredFromBackup = true
+        }
     }
 }

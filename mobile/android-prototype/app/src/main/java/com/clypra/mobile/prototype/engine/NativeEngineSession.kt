@@ -1,5 +1,7 @@
 package com.clypra.mobile.prototype.engine
 
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class NativeEngineSession {
     private val bridge = ClypraEngineBridge()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "clypra-native-engine").apply { isDaemon = true }
     }
@@ -60,17 +63,21 @@ class NativeEngineSession {
                     if (it.isLoaded) it.apiVersion() else -1
                 }
                 val telemetry = bridge.telemetryJson()
-                apiMajorVersion = version
-                lastTelemetryJson = telemetry
-                isEngineReady = true
-                lastError = null
-                statusMessage = "Rust v$version Ready"
-                parseTelemetrySummary(telemetry)
+                mainHandler.post {
+                    apiMajorVersion = version
+                    lastTelemetryJson = telemetry
+                    isEngineReady = true
+                    lastError = null
+                    statusMessage = "Rust v$version Ready"
+                    parseTelemetrySummary(telemetry)
+                }
             } else {
                 initialized.set(false)
-                isEngineReady = false
-                lastError = "Failed to create Rust Engine instance"
-                statusMessage = "Engine init failed"
+                mainHandler.post {
+                    isEngineReady = false
+                    lastError = "Failed to create Rust Engine instance"
+                    statusMessage = "Engine init failed"
+                }
             }
         }
     }
@@ -81,14 +88,18 @@ class NativeEngineSession {
             val res = bridge.attachSurface(surface, width, height)
             if (res == "OK") {
                 surfaceAttached.set(true)
-                isSurfaceReady = true
-                lastError = null
-                statusMessage = "Rust v$apiMajorVersion · Surface ${width}×${height}"
+                mainHandler.post {
+                    isSurfaceReady = true
+                    lastError = null
+                    statusMessage = "Rust v$apiMajorVersion · Surface ${width}×${height}"
+                }
             } else {
                 surfaceAttached.set(false)
-                isSurfaceReady = false
-                lastError = res
-                statusMessage = "Surface error"
+                mainHandler.post {
+                    isSurfaceReady = false
+                    lastError = res
+                    statusMessage = "Surface error"
+                }
             }
         }
     }
@@ -98,14 +109,15 @@ class NativeEngineSession {
         executor.execute {
             val res = bridge.resizeSurface(width, height)
             if (res != "OK") {
-                lastError = res
+                mainHandler.post { lastError = res }
             } else {
-                statusMessage = "Rust v$apiMajorVersion · Surface ${width}×${height}"
+                mainHandler.post { statusMessage = "Rust v$apiMajorVersion · Surface ${width}×${height}" }
             }
         }
     }
 
     fun detachSurface() {
+        pendingSceneJson = null
         if (!surfaceAttached.getAndSet(false)) return
         isSurfaceReady = false
         executor.execute {
@@ -125,15 +137,17 @@ class NativeEngineSession {
                     pendingSceneJson = null
                     val res = bridge.loadAndRender(nextJson)
                     if (res == "OK") {
-                        framesSubmitted++
-                        lastError = null
-                        if (pendingSceneJson == null) {
-                            val tel = bridge.telemetryJson()
-                            lastTelemetryJson = tel
-                            parseTelemetrySummary(tel)
+                        val tel = if (pendingSceneJson == null) bridge.telemetryJson() else null
+                        mainHandler.post {
+                            framesSubmitted++
+                            lastError = null
+                            if (tel != null) {
+                                lastTelemetryJson = tel
+                                parseTelemetrySummary(tel)
+                            }
                         }
                     } else if (!res.startsWith("FALLBACK")) {
-                        lastError = res
+                        mainHandler.post { lastError = res }
                     }
                 }
             } finally {
@@ -151,8 +165,10 @@ class NativeEngineSession {
         if (!isEngineReady) return
         executor.execute {
             val tel = bridge.telemetryJson()
-            lastTelemetryJson = tel
-            parseTelemetrySummary(tel)
+            mainHandler.post {
+                lastTelemetryJson = tel
+                parseTelemetrySummary(tel)
+            }
         }
     }
 

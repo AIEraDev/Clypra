@@ -27,7 +27,7 @@ struct TemplatesHubView: View {
             (.transition, "Transitions"),
             (.audio, "Audio")
         ]
-        let res = store.catalogRepo.fetch(selectedKind, isOnline: store.scenario.isOnline, includeBuiltIn: false)
+        let res = store.catalogRepo.fetch(selectedKind, isOnline: store.effectiveIsOnline, includeBuiltIn: false)
         let displayedItems: [CatalogItem] = showSavedOnly
             ? store.catalogRepo.allCachedApiItems().filter { store.isBookmarked($0) }
             : res.items
@@ -130,7 +130,7 @@ struct TemplatesHubView: View {
                         LibraryEmptyStateView(
                             kind: selectedKind,
                             isLoading: isFetchingThisKind,
-                            isOffline: !store.scenario.isOnline,
+                            isOffline: !store.effectiveIsOnline,
                             didFail: didFailThisKind,
                             palette: p,
                             onRetry: {

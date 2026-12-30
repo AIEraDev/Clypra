@@ -17,7 +17,13 @@ struct EditorView: View {
                 VStack(spacing: 0) {
                     // 1. Flagship Studio Top Bar (official ClypraIcons)
                     HStack(spacing: 5) {
-                        Button { store.closeEditor() } label: {
+                        Button {
+                            guard !store.isRecordingVoiceOver && store.exportStage != .running else {
+                                store.showToast(store.isRecordingVoiceOver ? "Stop recording before closing" : "Wait for export to finish")
+                                return
+                            }
+                            store.closeEditor()
+                        } label: {
                             ClypraIcon(name: .close, size: 15)
                                 .foregroundColor(p.textPrimary)
                                 .frame(width: 32, height: 32)
@@ -89,6 +95,7 @@ struct EditorView: View {
                         .accessibilityLabel("Import media")
 
                         Button {
+                            store.isPlaying = false
                             store.exportStage = .idle
                             store.isExportPresented = true
                         } label: {
@@ -239,6 +246,7 @@ struct EditorView: View {
                         guard store.activeSheet == nil,
                               !store.isExportPresented,
                               store.exportStage == .idle,
+                              !store.isRecordingVoiceOver,
                               !store.isFullscreen else {
                             return
                         }

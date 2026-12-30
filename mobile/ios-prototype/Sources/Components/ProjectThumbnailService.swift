@@ -26,7 +26,7 @@ final class ProjectThumbnailService: @unchecked Sendable {
     }
 
     func fileUrl(for projectId: String) -> URL {
-        let safe = projectId.replacingOccurrences(of: "/", with: "_")
+        let safe = projectId.replacingOccurrences(of: "[^a-zA-Z0-9._-]+", with: "_", options: .regularExpression)
         return dirUrl.appendingPathComponent("\(safe).v2.jpg")
     }
 
@@ -47,7 +47,9 @@ final class ProjectThumbnailService: @unchecked Sendable {
 
     func deleteThumbnail(projectId: String) {
         memoryCache.removeObject(forKey: projectId as NSString)
+        let safe = projectId.replacingOccurrences(of: "[^a-zA-Z0-9._-]+", with: "_", options: .regularExpression)
         try? FileManager.default.removeItem(at: fileUrl(for: projectId))
+        try? FileManager.default.removeItem(at: dirUrl.appendingPathComponent("\(safe).jpg"))
     }
 
     func clearMemoryCache() {
@@ -138,7 +140,7 @@ final class ProjectThumbnailService: @unchecked Sendable {
             let rendered = self.renderPoster(project: project, active: active, targetSec: targetSec, fxImages: fxImages)
             if let rendered, let data = rendered.jpegData(compressionQuality: 0.84) {
                 let dest = self.fileUrl(for: pid)
-                let tmp = dest.appendingPathExtension("tmp")
+                let tmp = dest.appendingPathExtension("\(UUID().uuidString).tmp")
                 do {
                     try data.write(to: tmp, options: .atomic)
                     if FileManager.default.fileExists(atPath: dest.path) {

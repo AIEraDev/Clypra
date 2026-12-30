@@ -395,8 +395,7 @@ enum ExportPreflight {
         detail: String,
         device: ExportDeviceSnapshot
     ) -> String {
-        let sanitizedDetail = detail
-            .replacingOccurrences(of: #"/[^\s"'(),;:]+"#, with: "<path>", options: .regularExpression)
+        let sanitizedDetail = DiagnosticsExporter.scrub(detail)
         let dur = String(format: "%.1fs", project?.totalDurationSec ?? 0)
         let clipCount = project?.clips.count ?? 0
         let trackCount = project?.tracks.count ?? 0

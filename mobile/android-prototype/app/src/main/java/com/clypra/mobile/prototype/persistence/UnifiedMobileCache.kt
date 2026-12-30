@@ -49,14 +49,18 @@ object UnifiedMobileCache {
         val filesDir = context.filesDir
         val draftsAndMediaBytes =
             fileSize(File(filesDir, "clypra_state.json")) +
+                fileSize(File(filesDir, "clypra_state.json.bak")) +
                 fileSize(File(filesDir, "clypra_text_library.json")) +
+                fileSize(File(filesDir, "clypra_text_library.json.bak")) +
                 dirBytes(File(filesDir, "media")) +
+                dirBytes(File(filesDir, "luts")) +
+                dirBytes(File(filesDir, "models/whisper")) +
                 dirBytes(File(filesDir, "project_thumbs"))
         val exportsBytes = dirBytes(File(filesDir, "exports"))
         val proxyBytes = dirBytes(File(filesDir, "proxies"))
 
-        var cacheBytes = 0L
-        var cacheFiles = 0
+        var cacheBytes = dirBytes(File(filesDir, "dev_logs"))
+        var cacheFiles = dirStats(File(filesDir, "dev_logs")).second
         for (bucket in regenerableBuckets) {
             val (b, n) = dirStats(dirFor(context, bucket))
             cacheBytes += b
@@ -77,12 +81,27 @@ object UnifiedMobileCache {
         val appCtx = context.applicationContext
         executor.execute {
             val nowMs = System.currentTimeMillis()
+            val staleCutoffMs = nowMs - 3_600_000L
             for (bucket in regenerableBuckets) {
                 evictDirectoryLru(
                     dir = dirFor(appCtx, bucket),
                     budgetBytes = bucket.budgetBytes,
-                    staleTempCutoffMs = nowMs - 3_600_000L
+                    staleTempCutoffMs = staleCutoffMs
                 )
+            }
+            // Cap preview-only proxies (observed growing past 1.9 GB on device) and clean orphan .tmp.mp4 files.
+            evictDirectoryLru(
+                dir = File(appCtx.filesDir, "proxies"),
+                budgetBytes = 512L * MB,
+                staleTempCutoffMs = staleCutoffMs
+            )
+            // Sweep stale LocalSend handoff manifests older than 1 hour from cacheDir.
+            appCtx.cacheDir.listFiles { f ->
+                f.isFile && f.name.endsWith(".clypra.json") && f.lastModified() < staleCutoffMs
+            }?.forEach { stale -> runCatching { stale.delete() } }
+            // Sweep orphan export temp files off the main UI thread (moved from MainActivity.onCreate).
+            runCatching {
+                com.clypra.mobile.prototype.engine.VideoExportEngine.cleanupOrphans(appCtx, olderThanMs = 3_600_000L)
             }
         }
     }
@@ -97,8 +116,10 @@ object UnifiedMobileCache {
         val kept = mutableListOf<File>()
         dir.walkTopDown().filter { it.isFile }.forEach { f ->
             val len = f.length()
-            val isStaleTmp = f.name.endsWith(".tmp") && f.lastModified() < staleTempCutoffMs
-            if (len == 0L || isStaleTmp) {
+            val isStale = f.lastModified() < staleTempCutoffMs
+            val isStaleZeroByte = len == 0L && isStale
+            val isStaleTmp = (f.name.endsWith(".tmp") || f.name.contains(".tmp.")) && isStale
+            if (isStaleZeroByte || isStaleTmp) {
                 if (runCatching { f.delete() }.getOrDefault(false)) removed++
             } else {
                 kept.add(f)
@@ -138,6 +159,11 @@ object UnifiedMobileCache {
             cleared += res.clearedFiles
             freed += res.freedBytes
         }
+        // Clear matching in-memory bitmap caches so stale frames are not served after disk wipe.
+        runCatching { com.clypra.mobile.prototype.engine.StudioTextEffectRenderer.clearAllRamCaches() }
+        runCatching { com.clypra.mobile.prototype.engine.ImageRgbaCache.clearAll(context) }
+        runCatching { com.clypra.mobile.prototype.ui.components.ProjectThumbnailService.clearMemoryCache() }
+        runCatching { com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.clearCache() }
         return CacheClearResult(clearedFiles = cleared, freedBytes = freed)
     }
 

@@ -33,10 +33,54 @@ object ExportOverlayComposer {
         val targetH: Float
     )
 
+    fun recycleAll(layers: List<PreparedLayer>) {
+        val seen = HashSet<Bitmap>()
+        for (layer in layers) {
+            if (seen.add(layer.bitmap) && !layer.bitmap.isRecycled) {
+                layer.bitmap.recycle()
+            }
+        }
+    }
+
+    private fun decodeDownsampledOrientedImage(path: String, maxEdge: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+        var sample = 1
+        while (max(rawW, rawH) / sample > maxEdge * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = runCatching { BitmapFactory.decodeFile(path, opts) }.getOrNull() ?: return null
+        val rotation = runCatching {
+            when (android.media.ExifInterface(path).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL
+            )) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        if (rotation == 0f) return decoded
+        val matrix = Matrix().apply { postRotate(rotation) }
+        val rotated = runCatching {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        }.getOrNull() ?: return decoded
+        if (rotated !== decoded) decoded.recycle()
+        return rotated
+    }
+
     fun prepareLayers(
         context: Context,
         clips: List<Clip>,
-        mutedTracks: Set<String>,
+        hiddenTracks: Set<String>,
         baseVideoIds: Set<String>,
         outW: Int,
         outH: Int
@@ -44,7 +88,7 @@ object ExportOverlayComposer {
         val appCtx = context.applicationContext
         val result = mutableListOf<PreparedLayer>()
         val ordered = clips
-            .filter { it.trackId !in mutedTracks && it.id !in baseVideoIds }
+            .filter { it.trackId !in hiddenTracks && it.id !in baseVideoIds }
             .sortedBy { it.startTimeSec }
 
         for (clip in ordered) {
@@ -53,7 +97,7 @@ object ExportOverlayComposer {
             when (clip.kind) {
                 ClipKind.IMAGE -> {
                     val path = clip.mediaAssetId ?: continue
-                    val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: continue
+                    val bmp = decodeDownsampledOrientedImage(path, maxEdge = max(outW, outH).coerceAtLeast(1080)) ?: continue
                     val (tw, th) = aspectFit(bmp.width.toFloat(), bmp.height.toFloat(), outW * 0.56f, outH * 0.30f)
                     result.add(PreparedLayer(start, end, clip, bmp, tw, th))
                 }
