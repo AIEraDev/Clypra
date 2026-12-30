@@ -1,8 +1,8 @@
-# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 2)
+# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 3)
 
-> **Status:** Revision 2 (Phase 1.5) — Mobile Parity, Real Spatial Choke / Versioned Migrations, True Separable Blur Decision, 51-Template Audit Integrated
-> **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1` @ `cc08b2a`, `clypra-kinetic-v1`)
-> **Renderer Contract:** `TEXT_TEMPLATE_SCHEMA_VERSION = 4`, `TEXT_TEMPLATE_RENDERER_VERSION = "1.7.0"` (new 1.7.0 behaviors **strictly gated** by `isRendererVersionAtLeast(rev, "1.7.0")` in `cc08b2a`; legacy revisions `< 1.7.0` verified **270/270 bit-identical**).
+> **Status:** Revision 3 (Phase 2 — Option 1b Approved) — Shared `evaluatePlanAt` Contract, Step 1 Mobile Placeholder Shipped (`a5176b4c`), Step 2 Parity Spike Measured, Step 3 Engine Slice Committed (`7179629`)
+> **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1` @ `7179629`, `clypra-kinetic-v1`, `clypra-mobile-compat-v1` @ `a5176b4c`)
+> **Renderer Contract:** `TEXT_TEMPLATE_SCHEMA_VERSION = 4`, `TEXT_TEMPLATE_RENDERER_VERSION = "1.7.0"` (legacy `< 1.7.0` revisions verified **270/270 bit-identical** after both F3 and Step 3 renderer wiring).
 > **Reference Validation:** `reference-validated: PENDING` (no private reference frames found in `~/Documents/clypra-private-benchmarks/references/kinetic/`).
 > **Matte Policy:** `subjectMatteModels` stays **OFF**. Behind-subject uses baked `.clymatte` only on desktop; mobile uses capability-gated fallback/placeholder (see §14).
 > **Standing Mobile Parity Rule:** Everything built for desktop must either render identically within stated tolerance on iOS/Android OR be capability-gated (hidden or explicit unsupported placeholder) with lossless data round-trip. Silent degradation is forbidden.
@@ -35,8 +35,8 @@ All new fields introduced by this spec are **strictly optional additive properti
 4. **Full 51/51 public published template audit (D1, 2026-12-30, snapshot outside git):**
    - `rendererVersions`: `1.4.0` (46), `1.5.0` (5).
    - `controlTypes`: `text` (134), `color` (83), `number` (6).
-   - `spans`: **`0/51`**, `textEffectRef`: **`0/51`**, `fitPolicy`: **`51/51`**, `style.overflow`: **`46/51`**, `blurAnim`: **`1/51`** (`quotes/quote-serif-center`), `splitAnimator`: **`5/51`**, `anyOutAnim`: **`25/51`**, `splitOutAnim`: **`5/51`** (`gaming/gaming-level-up`, `kinetic-type/kinetic-word-pop-statement`, `minimal/minimal-center-title`, `social/social-hashtag-cascade`, `title-card/title-card-kinetic-rise`), `randomStagger`: **`0/51`**, `springEasing`: **`0/51`**, `delayOrDurationPerUnit`: **`5/51`**.
-   - **Legacy-safe gating rule (B3):** All F3 behaviors (`cc08b2a`) AND Phase 2 `fitPolicy`, `spans`, and `direction` wiring MUST apply **only** when `revision.rendererVersion >= "1.7.0"` (or explicit template opt-in). Revisions `< 1.7.0` retain legacy output; golden-frame diff across all 51 public + 3 local R2 templates (**270 frames**) verified **`270/270` bit-identical**.
+   - `spans`: **`0/51`**, `textEffectRef`: **`0/51`**, `fitPolicy`: **`51/51`** (value distribution across 140 text nodes: **`shrink`: 138, `wrap`: 2** — largely a normalizer default from `style.overflow` where 122 nodes are `shrink`, 2 `wrap`, 16 `None`), `blurAnim`: **`1/51`** (`quotes/quote-serif-center`, stays legacy `< 1.7.0`), `splitAnimator`: **`5/51`**, `anyOutAnim`: **`25/51`**, `splitOutAnim`: **`5/51`**, `randomStagger`: **`0/51`**, `springEasing`: **`0/51`**, `delayOrDurationPerUnit`: **`5/51`**.
+   - **Legacy-safe gating rule (B3 / Decision 4):** All F3 behaviors (`cc08b2a`) AND Step 3 `fitPolicy`, `spans`, `direction`, and grapheme tracking wiring (`7179629`) apply **only** when `revision.rendererVersion >= "1.7.0"`. Golden-frame diff across all 51 public + 3 local R2 templates (**270 frames**) verified **`270/270` bit-identical** (positive control on `1.7.0` changed `1,424 px`).
 5. **Editor compatibility refusal (desktop & mobile):** When opening a template whose `revision.rendererVersion` is strictly greater than the client's supported renderer (or whose `engineMinVersion` / `requiredCapabilities` exceed the client's capability report), the client **must not silently mis-render or fall back to plain text** — it marks the clip `unsupported-renderer-version`, displays an explicit placeholder bounding box, and preserves all clip data & user overrides intact for lossless round-trip save. **First mobile store release MUST ship this placeholder** (see §14.4).
 
 ---
@@ -505,7 +505,18 @@ Do **NOT** create a second registry. Extend `src/core/capabilities/capabilityReg
 - Client report: `getClientKineticCapabilities(): Record<KineticCapabilityKey, boolean>` exposed identically by desktop, iOS, and Android clients (and optionally sent as a query header to catalog endpoints in a future API revision).
 - **`Intro Pop v1` mobile-safe core (C5):** `word-pop` (spring/bezier), `blur-in` (via GPU blur or separable pass), `line-mask reveal`, `key-word emphasis` (`spans`), and free placement. **`behind-subject` (`text.behindSubject.clymatte`) is declared in `optionalCapabilities`**, never blocking the core look on mobile.
 
-### 14.4 First Mobile Store Release Requirement (C7)
+### 14.3 Option 1b Shared Evaluation Contract & Parity Findings (Rev 3)
+- **Single pure evaluator (`@clypra-studio/engine/src/textTemplates/kineticChoreography.ts`, commit `7179629`):**
+  `evaluatePlanAt(plan, tTicks, fps) → Array<{ beatId, rasterKey, phase, phaseProgress, transform, opacity, blurFractionOfOutputWidth, clipRect, layerPlane }>`
+  - Desktop applies output as `wgpu` layer uniforms; iOS applies it per frame in `CoreImage`; Android applies it per frame in `Canvas` (`RenderEffect` on API 31+, 4-level pre-blurred cross-fade fallback for `minSdk = 24..30`). No platform evaluates kinetic animation independently.
+- **Step 2 Spike Parity & Color-Space Discovery (measured 2026-12-30):**
+  - **Initial mismatch diagnosed:** Blurring straight (unpremultiplied) Canvas2D RGBA bled black RGB into edges, AND default linear `CIContext` working space diverged from Canvas2D sRGB (`PSNR = 27.86 dB`).
+  - **Fix proven:** Blur **premultiplied** RGBA in **sRGB working space** (`CIContext(options: [.workingColorSpace: NSNull()])`) with Gaussian **`σ = radiusPx * 3 / 8`** (matching the 17-tap `σ = 3`-tap kernel).
+  - **Measured parity at 1080p:** iOS CoreImage vs desktop reference: **`PSNR = 56.95 dB`**, `maxCh = 5`, `centroidErr = 0.752 px`, `med = 3.74 ms / p95 = 18.23 ms` (60 frames, M1 Metal). Android 4-level pre-blurred cross-fade (`[0, 8, 16, 24] px`): **`PSNR = 48.37 dB`**. Both far exceed the `PSNR ≥ 30 dB, pos ≤ 1 px` parity bar.
+- **`Intl.Segmenter` availability:** Measured `true` on macOS/iOS WebKit (`["A", "👋🏽", "B"]`). `segmentGraphemes()` falls back cleanly to `Array.from()` (code-point safe) on older Android System WebView builds (`< Chromium 87`).
+- **Two-part parity gate:** (a) exact numeric golden table `evaluate-plan-golden.json`, (b) per-platform pixel parity (`PSNR ≥ 30 dB`, centroid error `≤ 1 px` at 1080p).
+
+### 14.4 First Mobile Store Release Requirement (C7 — Implemented in `a5176b4c`)
 The first iOS/Android store release **MUST** include the explicit `unsupported-renderer-version` placeholder before any `1.7.0` template is published:
 1. Check `revision.rendererVersion` + `document.requiredCapabilities` in `CatalogModels.swift` / `CatalogModels.kt` (currently **zero** checks exist — frozen `1.6.0` throws and silently falls back to `renderStyledTextBitmap()`).
 2. Store unrecognized `choreography`, `resolvedChoreography`, `requiredCapabilities`, and `overrides` verbatim in `Clip` JSON (`Codable` / `kotlinx.serialization` unknown-field preservation) so desktop-to-mobile-to-desktop round-trip never drops data.
