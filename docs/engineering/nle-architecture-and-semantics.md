@@ -39,9 +39,9 @@ Clypra coordinates time across four distinct representations:
 
 | Time Domain | Unit / Representation | Primary Owner | Module Location | Constraints & Invariants |
 |---|---|---|---|---|
-| **Timeline Session Time** | Floating-point seconds ($t \ge 0.0$) | `PlaybackClock` (Singleton) | [`src/core/playback/PlaybackClock.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/core/playback/PlaybackClock.ts) | Monotonic wall-clock or hardware audio clock. Sole authority for session playhead position. |
+| **Timeline Session Time** | Floating-point seconds ($t \ge 0.0$) | `PlaybackClock` (Singleton) | [`src/core/playback/PlaybackClock.ts`](../../src/core/playback/PlaybackClock.ts) | Monotonic wall-clock or hardware audio clock. Sole authority for session playhead position. |
 | **Microsecond IPC Timestamp** | Integer microseconds ($\mu\text{s}$) | Rust IPC Dispatcher | `src-tauri/src/commands/native_playback.rs` | Integer microsecond coordinates passed across Tauri IPC to avoid float precision loss during native decode scheduling. |
-| **SMPTE Display Timecode** | Formatted string (`HH:MM:SS:FF` or `HH:MM:SS;FF`) | Presentation Layer | [`src/lib/timecode/smpteTimecode.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/lib/timecode/smpteTimecode.ts) | UI display only. Never used as internal lookup keys or timestamps. Handles drop-frame calculation for 29.97 / 59.94 fps. |
+| **SMPTE Display Timecode** | Formatted string (`HH:MM:SS:FF` or `HH:MM:SS;FF`) | Presentation Layer | [`src/lib/timecode/smpteTimecode.ts`](../../src/lib/timecode/smpteTimecode.ts) | UI display only. Never used as internal lookup keys or timestamps. Handles drop-frame calculation for 29.97 / 59.94 fps. |
 | **Discrete Audio Samples** | Integer samples ($i_{sample} = \lfloor t \cdot f_s \rfloor$) | CPAL Ring Buffer | `src-tauri/src/audio/` | $48\,000\text{Hz}$ or $44\,100\text{Hz}$ sample indices for frame-accurate audio alignment. |
 
 ### 2.2 Mathematical Invariants
@@ -60,7 +60,7 @@ Clypra coordinates time across four distinct representations:
 
 ### 3.2 Gaps as First-Class Editorial Entities
 - Gaps represent explicit unpopulated intervals on a track.
-- The gap management engine ([`src/lib/timeline/gapEngine.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/lib/timeline/gapEngine.ts)) handles ripple deletions, gap closures, and magnetic snapping.
+- The gap management engine ([`src/lib/timeline/gapEngine.ts`](../../src/lib/timeline/gapEngine.ts)) handles ripple deletions, gap closures, and magnetic snapping.
 
 ### 3.3 Clip Invariants
 - $\text{duration} > 0.0$ (zero or negative clip durations are strictly prohibited).
@@ -69,7 +69,7 @@ Clypra coordinates time across four distinct representations:
 
 ### 3.4 Command-Pattern Mutations
 - Direct array mutations on `timelineStore` are forbidden.
-- All timeline edits must be dispatched through `historyStore.dispatch(command)` using command objects in [`src/core/commands/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/core/commands/).
+- All timeline edits must be dispatched through `historyStore.dispatch(command)` using command objects in [`src/core/commands/`](../../src/core/commands/).
 
 ---
 

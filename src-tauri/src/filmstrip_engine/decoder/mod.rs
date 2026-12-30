@@ -739,6 +739,10 @@ pub struct VideoDecoder {
         bool,
     )>,
     raw_nv12_cache: VecDeque<CachedNv12Frame>,
+    /// Retained latest scaled RGBA frame so repeated calls to
+    /// `decode_video_frame_scaled` / `decode_frame` at the same timestamp
+    /// return identical bytes instead of advancing to the next packet.
+    last_scaled_frame: Option<(i64, i64, u32, u32, DecodedVideoFrame)>,
     /// Retained latest zero-copy VideoToolbox frame so repeated paused demands
     /// (e.g., dragging or resizing overlays at a static frame) duplicate the
     /// retained CVPixelBuffer instead of flushing and re-decoding the GOP.
@@ -1463,6 +1467,7 @@ impl VideoDecoder {
             state: DecoderState::new(),
             last_raw_nv12: None,
             raw_nv12_cache: VecDeque::with_capacity(MAX_RAW_NV12_CACHE_ENTRIES),
+            last_scaled_frame: None,
             #[cfg(target_os = "macos")]
             last_metal_frame: None,
             #[cfg(target_os = "macos")]
@@ -2507,6 +2512,40 @@ impl VideoDecoder {
         // the full source-frame tolerance so repeated output frames reuse the
         // current decoded frame; larger jumps still seek below.
         let pts_tolerance = frame_duration_pts.max(1);
+        if let Some((cached_target_pts, cached_actual_pts, cached_w, cached_h, ref cached_frame)) =
+            self.last_scaled_frame
+        {
+            let cached_ts =
+                cached_actual_pts as f64 * self.time_base.0 as f64 / self.time_base.1 as f64;
+            let exact_same_request = cached_target_pts == target_pts;
+            let covered_by_current = target_pts <= cached_actual_pts
+                && cached_actual_pts.saturating_sub(target_pts) <= pts_tolerance
+                && canonical_frame_accepted(cached_ts, ts);
+            if cached_w == out_width
+                && cached_h == out_height
+                && (exact_same_request || covered_by_current)
+                && self.state.current_pts == cached_actual_pts
+            {
+                let hw_device_type = self.hw_device_type();
+                self.last_demux_us = 0;
+                self.last_scaled_seek_reason = "cache_hit";
+                self.last_decode_activity = DecodeActivity {
+                    served_from: ServedFrom::ReadyCache,
+                    hw_device_type,
+                    ..DecodeActivity::default()
+                };
+                return Ok(cached_frame.clone());
+            }
+        }
+        let same_frame_size_miss = matches!(
+            self.last_scaled_frame,
+            Some((cached_target_pts, cached_actual_pts, cached_w, cached_h, _))
+                if (cached_target_pts == target_pts
+                    || (target_pts <= cached_actual_pts
+                        && cached_actual_pts.saturating_sub(target_pts) <= pts_tolerance))
+                    && (cached_w != out_width || cached_h != out_height)
+                    && self.state.current_pts == cached_actual_pts
+        );
         self.last_scaled_seek_reason = if self.state.current_pts < 0 {
             "cold_start_or_dirty"
         } else if target_pts <= self.state.current_pts
@@ -2529,12 +2568,13 @@ impl VideoDecoder {
                 self.state.current_pts.saturating_sub(target_pts),
             ));
         }
-        let needs_seek = should_seek_scaled_frame(
-            self.state.current_pts,
-            target_pts,
-            pts_tolerance,
-            sequential_window,
-        );
+        let needs_seek = same_frame_size_miss
+            || should_seek_scaled_frame(
+                self.state.current_pts,
+                target_pts,
+                pts_tolerance,
+                sequential_window,
+            );
 
         let mut seek_time_us = 0u32;
         let mut frames_decoded = 0u32;
@@ -2758,7 +2798,7 @@ impl VideoDecoder {
             ));
         }
 
-        Ok(DecodedVideoFrame {
+        let decoded_frame = DecodedVideoFrame {
             width: fit_w,
             height: fit_h,
             pts: actual_pts,
@@ -2768,7 +2808,19 @@ impl VideoDecoder {
             source_pixel_format: source_format_str,
             color_metadata: self.stream_metadata.color.clone(),
             data: rgba,
-        })
+        };
+        if self.state.current_pts == actual_pts {
+            self.last_scaled_frame = Some((
+                target_pts,
+                actual_pts,
+                out_width,
+                out_height,
+                decoded_frame.clone(),
+            ));
+        } else {
+            self.last_scaled_frame = None;
+        }
+        Ok(decoded_frame)
     }
 
     /// Validate the native frame before any safe-wrapper code hands it to

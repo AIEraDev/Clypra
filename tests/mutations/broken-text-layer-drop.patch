@@ -1,8 +1,8 @@
 diff --git a/src/core/evaluation/evaluator.ts b/src/core/evaluation/evaluator.ts
 --- a/src/core/evaluation/evaluator.ts
 +++ b/src/core/evaluation/evaluator.ts
-@@ -696,6 +696,6 @@ export function evaluateTimelineScene(
-         ...(motionOutProgress !== undefined ? { motionOutProgress } : {}),
+@@ -819,6 +819,6 @@ export function evaluateTimelineScene(
+         ...(motionLoopProgress !== undefined ? { motionLoopProgress } : {}),
        };
 
 -      visualLayers.push(textLayer);

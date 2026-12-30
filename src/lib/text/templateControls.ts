@@ -92,10 +92,10 @@ export function resolveTemplateRenderInputs(
     };
   };
 
-  const timing = artifact.timing as TextTemplateArtifact["timing"] & {
-    revealDuration?: number;
-  };
-  const authoredRevealDuration = Number(timing.revealDuration);
+  const timing = artifact.timing as
+    | (TextTemplateArtifact["timing"] & { revealDuration?: number })
+    | undefined;
+  const authoredRevealDuration = Number(timing?.revealDuration);
   const durationControl = artifact.controls?.find(
     (control) =>
       control.type === "number" &&

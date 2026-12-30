@@ -40,7 +40,8 @@ describe("TransformSection Edge Cases & Boundary Handling", () => {
     fireEvent.click(screen.getByText("Transform"));
 
     const select = screen.getAllByRole("combobox")[0];
-    fireEvent.change(select, { target: { value: "fill" } });
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name: "Fill" }));
 
     expect(handleUpdate).toHaveBeenCalledTimes(1);
     expect(handleUpdate).toHaveBeenCalledWith(

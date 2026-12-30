@@ -4,11 +4,14 @@ on:
   push:
     tags:
       - "v*"
+  release:
+    types: [published]
   workflow_dispatch:
 
 jobs:
   publish-tauri:
     name: Build & Release (${{ matrix.platform }} - ${{ matrix.target }})
+    if: github.event_name != 'release'
     permissions:
       contents: write
     strategy:
@@ -343,8 +346,8 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Clypra v__VERSION__"
           releaseBody: "Automated multi-platform release bundle — macOS (arm64, x64), Windows (x64), Linux (x64), with Linux arm64 marked experimental."
-          releaseDraft: ${{ contains(github.ref_name, '-') }}
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          releaseDraft: true
+          prerelease: true
           args: ${{ matrix.args }}
           # Apple timestamp-service failures are transient; retry the complete
           # Tauri build while preserving mandatory timestamped signing.
@@ -356,7 +359,7 @@ jobs:
 
   sync-updater-manifests:
     name: Sync latest.json and updater.json
-    needs: publish-tauri
+    if: github.event_name == 'release' && github.event.action == 'published' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -368,11 +371,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG_NAME="${{ github.ref_name }}"
-          if [ -z "$TAG_NAME" ] || [ "$TAG_NAME" = "main" ] || [ "$TAG_NAME" = "master" ]; then
-            TAG_NAME=$(gh release view --json tagName -q .tagName --repo ${{ github.repository }})
-          fi
-          echo "Syncing manifests for release: $TAG_NAME"
+          TAG_NAME="${{ github.event.release.tag_name }}"
+          echo "Syncing manifests for promoted release: $TAG_NAME"
           gh release download "$TAG_NAME" -p "latest.json" --repo ${{ github.repository }} --dir /tmp
 
           RELEASE_TAG="$TAG_NAME" node scripts/normalize-updater-manifest.mjs /tmp/latest.json /tmp/latest.json /tmp/updater.json
@@ -382,7 +382,8 @@ jobs:
 
   update-homebrew:
     name: Dispatch Homebrew Cask Update
-    needs: [publish-tauri, sync-updater-manifests]
+    needs: [sync-updater-manifests]
+    if: github.event_name == 'release' && github.event.action == 'published' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - name: Trigger homebrew-tap update
@@ -390,12 +391,9 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG_NAME="${{ github.ref_name }}"
-          if [ -z "$TAG_NAME" ] || [ "$TAG_NAME" = "main" ] || [ "$TAG_NAME" = "master" ]; then
-            TAG_NAME=$(gh release view --json tagName -q .tagName --repo ${{ github.repository }} 2>/dev/null || echo "")
-          fi
+          TAG_NAME="${{ github.event.release.tag_name }}"
           VERSION="${TAG_NAME#v}"
-          echo "Release version: $VERSION ($TAG_NAME)"
+          echo "Promoted release version: $VERSION ($TAG_NAME)"
 
           if [ -n "$HOMEBREW_TAP_TOKEN" ]; then
             echo "Dispatching update-cask event to AIEraDev/homebrew-tap..."

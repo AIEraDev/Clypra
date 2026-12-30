@@ -61,7 +61,7 @@ Clypra organizes testing into five distinct, non-overlapping verification layers
   - Editor layout, timeline viewports, panels, and toolbar actions.
   - Dialogs, modal trapping, selection, and keyboard shortcuts (`⌘K` / `Ctrl+K`).
   - Loading states, error banners, and recovery states.
-- **Controlled Native Mock Boundary**: Native Tauri APIs (`invoke`, `plugin-dialog`, `plugin-fs`) are mocked via [`tests/e2e/mocks/tauriMock.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/tests/e2e/mocks/tauriMock.ts).
+- **Controlled Native Mock Boundary**: Native Tauri APIs (`invoke`, `plugin-dialog`, `plugin-fs`) are mocked via [`tests/e2e/mocks/tauriMock.ts`](../../tests/e2e/mocks/tauriMock.ts).
 - **Invariant**: Browser-based Playwright mocks simulate frontend contracts; they **never** represent proof that native Rust decoders, filesystem locking, or OS graphics drivers function.
 
 ### 2.4 Layer 4: Native Desktop UI Tests (WebdriverIO + `@wdio/tauri-service`)
@@ -129,8 +129,8 @@ When completing an engineering task, document scenarios using this schema:
 ## 5. Playwright Test Architecture & Native Mock Boundary
 
 Playwright executes real browser-based UI automation against Clypra's Vite frontend:
-- **Configuration**: [`playwright.config.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/playwright.config.ts) configures automated local web servers (`http://127.0.0.1:5173`), Chromium/WebKit browser engines, retries, and failure traces (`retain-on-failure`).
-- **Mock Boundary**: [`tests/e2e/mocks/tauriMock.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/tests/e2e/mocks/tauriMock.ts) injects controlled mock implementations of `window.__TAURI_INTERNALS__` and Tauri plugins into the browser context.
+- **Configuration**: [`playwright.config.ts`](../../playwright.config.ts) configures automated local web servers (`http://127.0.0.1:5173`), Chromium/WebKit browser engines, retries, and failure traces (`retain-on-failure`).
+- **Mock Boundary**: [`tests/e2e/mocks/tauriMock.ts`](../../tests/e2e/mocks/tauriMock.ts) injects controlled mock implementations of `window.__TAURI_INTERNALS__` and Tauri plugins into the browser context.
 - **Locators**: Prefer accessible roles (`getByRole`, `getByLabel`) and stable test identifiers (`getByTestId`).
 - **Assertions**: Always use auto-retrying web assertions (`await expect(locator).toBeVisible()`). Never use arbitrary `page.waitForTimeout()`.
 

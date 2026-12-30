@@ -152,12 +152,18 @@ describe("Crash Recovery & Project Hydration Clip Deduplication (BUG-CRD-001)", 
   });
 
   it("hydrateFromProject filters out duplicate transitions and markers", () => {
-    const transition = { id: "tr-1", type: "crossfade", duration: 1 } as any;
+    const transition = {
+      id: "tr-1",
+      type: "crossfade",
+      duration: 1,
+      fromItemId: textClip1.id,
+      toItemId: textClip2.id,
+    } as any;
     const marker = { id: "mk-1", time: 5, label: "Point A", color: "#f00" } as any;
 
     useTimelineStore.getState().hydrateFromProject({
       tracks: [textTrack],
-      clips: [textClip1],
+      clips: [textClip1, textClip2],
       transitions: [transition, { ...transition }, { ...transition }],
       markers: [marker, { ...marker }],
     });

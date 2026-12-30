@@ -20,15 +20,11 @@ describe("PreviewZoomControl", () => {
     render(<PreviewZoomControl />);
 
     fireEvent.click(screen.getByRole("button", { name: "Preview zoom" }));
-    fireEvent.change(screen.getByRole("slider", { name: "Preview zoom level" }), {
-      target: { value: "2" },
-    });
-
-    expect(getViewportController().getViewport()).toEqual({
-      zoom: 2,
-      panX: 0,
-      panY: 0,
-    });
+    const zoomIn = screen.getByRole("button", { name: "Zoom in preview" });
+    fireEvent.click(zoomIn);
+    expect(getViewportController().getViewport().zoom).toBeCloseTo(1.1, 5);
+    expect(getViewportController().getViewport().panX).toBe(0);
+    expect(getViewportController().getViewport().panY).toBe(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Fit preview" }));
     expect(getViewportController().getViewport()).toEqual({

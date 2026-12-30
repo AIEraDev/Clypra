@@ -8,7 +8,7 @@
   "displayNameKey": "catalog.bodyEffects.bfxBodyGlow",
   "renderer": {
     "id": "body_glow",
-    "engineMinVersion": "1.9.4"
+    "engineMinVersion": "1.9.5"
   },
   "previewFallback": "baked-only",
   "params": [
