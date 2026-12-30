@@ -8,15 +8,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [1.9.5] - 2026-12-30
 
+### Added
+
+#### Desktop — Color Grading, Audio, Speed & Finishing
+- **Color Wheels, Curves & Skin Retouch**: Unlocked the **Color Wheel** tab (`lift`/`gamma`/`gain` mapped to GPU uniforms), monotone spline **Curves** tab with upgraded pointer drags, and YCbCr bilateral **Retouch** smoothing in WGSL.
+- **3D LUTs, Scopes & Shot Matching (C1–C5)**: Added persistent `.cube` `lutPath` loading into Rust `LutCache`, end-to-end `protectSkinTone` LUT masking in TS/Rust/WGSL, offline color look preset packs, single-in-flight **Scopes** polling (`spawn_blocking`), and one-step **Shot Matching** in `VideoAdjustTab`.
+- **Voice Clean-Up, Voice Changer & Auto Sound Hits**: Wired **Voice Clean-Up** DSP (including `deEsser`) into live native preview and Rust FFmpeg export, unlocked the **Voice Changer** tab with 5 EQ presets wired to export, and added **Auto Sound Hits**.
+- **Velocity & Shared Geometric Masks**: Unlocked the **Velocity** speed-ramp tab (5 presets) and shared geometric **SDF Masks** across Video, Image, and Adjust tabs.
+
+#### Desktop — Motion Graphics, Text, Remove BG & Shorts
+- **Motion Graphics Suite (D1–D6)**: Added `ShapeSpec` contract, sanitized shape builder, `ShapeInspectorSection` with 9-locale i18n, cycle-safe layer **Parenting** (D2), cubic **Bezier Motion Paths** (D3), alpha/luma **Track Mattes** (D4), **Text-on-Path** solver (D5), and frame-by-frame cel helpers (D6).
+- **Text Animations, Bubbles & Placement (A1–A5)**: Implemented 10 shared text animations with live hover previews and telemetry, unlocked the **Bubble** tab (7 engine-backed presets), persisted `cinematicStylePackId`, and unified multi-property text bounds, optical vertical centering, safe margins, and readable backdrop placement.
+- **Remove BG & Subject Matte Pipeline**: Unlocked **Remove BG** (AI Auto Removal + Chroma Key + custom removal brush + GPU silhouette strokes) with auto-bake progress UX and Gate 0/1 `.clymatte` writer/reader integration (`subjectMatteModels` remains `false` by default in this release).
+- **Social Shorts, Tracking, Captions & Relink (B1–B5 / Releases 9–13)**: Added **Auto-Reframe** (MediaPipe + Rust smoothing + pan override/cancel), **Motion/Object Tracking** (MediaPipe + model-free Rust SAD tracker), **Platform Delivery Targets & Safe Zones**, atomic **Remove Filler Words** ripple-cut with undo, **Kinetic Captions** with Reduce Motion, proxy routing with `invalidateReadyProxy` fallback, missing-media relink, rolling autosave backups, **Brand Kit**, project templates, multi-format delivery checks, and opt-in review links.
+- **AI Creation & Desktop Productivity**: Added **AI Create** tab backed by Tauri keychain credential storage, live footage **filter preview thumbnails**, unified **`Cmd/Ctrl+K` Command Palette**, **Smart Export** quality recommendation, local **Copy Diagnostics** card, and an auto-downloading launch sidebar updater button.
+
+#### Desktop — Catalog v2 & Conformance
+- **Catalog v2 Groundwork**: Added vertical-slice entries (`fx-pixelate`, `tr-cross-dissolve`, `bfx-body-glow`) behind experimental dev gating, `minAppVersion` / `engineMinVersion` compatibility helpers (`1.9.5`), **Effect Unavailable** placeholders and non-fatal export warnings for retired v1 IDs, and manifest-driven conformance runner modes (`--filters-local`, `--filters-contact-sheet`, `--colour-ladder`, `--export-fidelity-4k-1px`).
+- **Local Filter Conformance (15/15)**: Replaced hard-coded filter status with `deriveLocalFilterStatus()` backed by real-WGPU conformance evidence (`local-filters-conformance-v1.json`) and emitted a synthetic HTML approval contact sheet (`local-filters-contact-sheet.html`, approval pending).
+
+#### Clypra Mobile (iOS Swift, Android Kotlin & Shared Rust `clypra-engine`)
+- **Shared Native Mobile Engine**: Ported the `wgpu` compositor, static FFmpeg 8.0 (iOS/Android), MetalZeroCopy VideoToolbox decode, PCM audio decoder (`AVAudioEngine`/`AudioTrack` master clock), filmstrip thumbnail extractor, 3D `.cube` LUT shader, and desktop conform/rotation math into `mobile/crates/clypra-engine`.
+- **Flagship Mobile UI & Library Hub**: Built native Studio Home v3 (Floating Glass Island nav, Cinema Storyboard Rail, Bento tools, Spotlight search, 5 GPU theme transitions, GPU launch splash), real MediaStore/PhotoKit gallery, Trim-on-Import with smart long-video warning, multi-track timeline (pinch-zoom, overview MAP minimap, magnetic snap, undo/redo), and a 100% API-backed unified **Library** hub covering all 10 desktop routes plus cross-kind bookmarks.
+- **Mobile Creative Parity**: Added first-class **Filter clips & dedicated `F` track**, **GPU transitions, `pixelate`, and Body FX library** (`#618`), 5 GPU color adjust sliders, `.cube` LUT import and export baking, **Text Studio** (6×2 presets, animations, stroke/shadow/glow, live preview stage), **Voice-Over recording**, and on-device **Whisper auto-captions** with downloadable GGML models.
+- **Mobile Export, LAN Handoff & Reliability**: Shipped full-screen Export flow (WYSIWYG confirm poster, preflight checks, BT.709 tags, non-proxy enforcement, Android foreground service, iOS EXIF normalization, smart quality recommendation), **LocalSend v2 `Send to Desktop`** with auto-open in editor (`#615`), unified LRU disk cache with real storage metrics, atomic `.bak` backup recovery, JSONL `dev_logs`, and GitHub-only auto-updates.
+- **Mobile CI & Store Deployment Pipelines (`#617`, `#618`)**: Automated Google Play & App Store Connect release pipelines (Android keystore signing + `apksigner`, iOS XcodeGen/ExportOptions, automated iOS unit tests & golden fixtures).
+
+### Changed
+
+- **Accessible Custom Controls & Icons**: Replaced native `<select>` and `<input type="range">` elements with accessible `CustomSelect` and `SliderTrack` components, unified track-type / keyboard-modifier / sidebar SVG icons, and refreshed the text template inspector.
+- **Lazy LocalSend Transfer Startup**: Removed unconditional launch-time socket binding on `*:53317`; the LAN transfer server now starts lazily when the Transfer panel opens while keeping receiver consent required.
+- **Draft/Promotion Release Pipeline**: Updated `.github/workflows/release.yml` to always stage releases as `draft: true, prerelease: true` and gate `sync-updater-manifests` + `update-homebrew` strictly on `release: [published]` with `!prerelease`.
+- **Desktop Catalog Sources**: Removed local fallbacks for text animations and templates catalogs in favor of live API catalogs.
+
 ### Fixed
 
-- **Accurate Rec.709 Color on Export**: Added explicit `scale=out_color_matrix=bt709:out_range=tv` for YUV video exports (H.264, HEVC, ProRes, VP9/WebM) while excluding RGB/palette codecs (GIF, PNG, etc.).
-- **Full-Resolution Exports (No Proxy Substitution)**: Exports always decode original source media (including 4K, vertical 1080×1920, and long clips), and portrait 1080×1920 clips are no longer auto-proxied based on height alone.
-- **VideoDecoder Same-Instance Idempotency**: Added `last_scaled_frame` caching in `decode_video_frame_scaled` so repeated queries at the same timestamp return identical bytes instead of advancing to the next packet (`test_decoder_same_instance_idempotency`).
+- **Rec.709 Export Color Accuracy**: Added explicit `scale=out_color_matrix=bt709:out_range=tv` for YUV video exports (H.264, HEVC, ProRes, VP9/WebM) while excluding RGB/palette codecs (GIF, PNG, etc.).
+- **Full-Resolution Exports (No Proxy Substitution)**: Exports always decode original source media (including 4K, vertical 1080×1920, and long clips); portrait 1080×1920 clips are no longer auto-proxied based on height alone.
+- **VideoDecoder Same-Instance Idempotency**: Added `last_scaled_frame` caching (with size-mismatch re-seek and `current_pts` check) in `decode_video_frame_scaled` so repeated queries at the same timestamp return identical bytes instead of advancing to the next packet (`test_decoder_same_instance_idempotency`).
 - **GIF Palette Quantization & OOM Guard**: Added `split+palettegen`/`paletteuse` for GIF exports within a 1 GB uncompressed RGBA budget (preserving neutral grey-128) with streaming fallback above threshold.
-- **Unavailable Legacy Effects Handling**: Projects referencing retired/unpublished v1 effect, transition, or filter IDs open, save, and export cleanly with an "Effect Unavailable" placeholder.
-- **Lazy LocalSend Transfer Startup**: Removed unconditional launch-time socket binding on `*:53317`; the LAN transfer server now starts lazily when the Transfer panel opens while preserving receiver acceptance.
-- **Local Filter Conformance & Release Pipeline Hardening**: Derived local filter validation status from real-WGPU conformance evidence (`local-filters-conformance-v1.json`, 15/15 passing), enforced LF endings for `*.mjs`/`*.cjs` on Windows, staged all GitHub releases as draft prereleases with promotion-only updater manifest sync and Homebrew dispatch, and fixed `dev_log` release gating in `bake.rs`.
+- **Dual-Presenter Preview & Seek Authority (`#613`)**: Unified the paused/seek canvas compositor, prevented paused audio standby from re-showing the native surface, eliminated false `INVALIDATION_STORM` warnings while scrubbing, kept base video visible during pending segmentation masks / auto-bake, and recovered empty preview and matte bake failures.
+- **Text Bounds, Hooks & Transfer Polish**: Fixed `SourcePreview` hook-order crash, rich-text raster placement/scaling, compact resize handles, and auto-opening `TransferPanel` on incoming LocalSend requests.
+- **Cross-Platform CI, Release & Hygiene Fixes (`#615`, `#616`, `#619`, `#620`)**: Fixed `dev_log` release gating in `bake.rs` (`E0433`/`E0521`), `pipeline.rs` doc-list clippy lint, Windows `*.mjs`/`*.cjs` LF checkout in `.gitattributes` (fixing `devlogReport.test.ts`), non-macOS `libx264` export test paths + `test_8` decoder isolation, `body_glow` BT.709 encode test parity, mutation-canary patch anchors, Android light status bar contrast (`#616`), 3-OS `Production Release Check` CI matrix, `verify-no-debug-routes.mjs` binary guard, and relativized `docs/` path leaks (132 files validated).
 
 ## [1.9.4] - 2026-12-22
 
