@@ -1681,7 +1681,23 @@ final class PrototypeStore: ObservableObject {
             }
             showToast("Applied effect: \(item.title)")
         case .bodyEffect:
-            showToast("\(item.title) requires an on-device subject matte (coming soon on mobile)")
+            guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
+                showToast("Add a video or image clip first")
+                return
+            }
+            let clearing = target.bodyEffectKind == item.title
+            executeCommand("Body FX \(item.title)") { tracks, clips in
+                (tracks, clips.map { c in
+                    var copy = c
+                    if c.id == target.id {
+                        copy.bodyEffectKind = clearing ? nil : item.title
+                        copy.catalogRevisionId = item.revisionId
+                        copy.catalogContentHash = item.contentHash
+                    }
+                    return copy
+                })
+            }
+            showToast(clearing ? "Removed body effect: \(item.title)" : "Applied \(item.title) (on-device matte)")
         case .transition:
             guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) else {
                 showToast("Add a video clip first")

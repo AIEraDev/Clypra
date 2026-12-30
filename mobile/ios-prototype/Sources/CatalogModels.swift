@@ -1016,6 +1016,10 @@ final class CatalogRepository {
                 let label = "Effect: \(clip.effectKind)"
                 if seen.insert(label).inserted { out.append(label) }
             }
+            if let bfx = clip.bodyEffectKind, !bfx.isEmpty, isAppliedPresetUnavailable(kind: .bodyEffect, nameOrId: bfx) {
+                let label = "Body FX: \(bfx)"
+                if seen.insert(label).inserted { out.append(label) }
+            }
             if let tr = clip.transitionAfter, isAppliedPresetUnavailable(kind: .transition, nameOrId: tr) {
                 let label = "Transition: \(tr)"
                 if seen.insert(label).inserted { out.append(label) }

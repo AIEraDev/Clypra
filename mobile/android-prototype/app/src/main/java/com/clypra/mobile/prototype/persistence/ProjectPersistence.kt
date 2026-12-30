@@ -334,6 +334,7 @@ object ProjectPersistence {
         put("vignette", c.vignette.toDouble())
         put("grainIntensity", c.grainIntensity.toDouble())
         put("effectKind", c.effectKind)
+        put("bodyEffectKind", c.bodyEffectKind ?: JSONObject.NULL)
         put("transitionAfter", c.transitionAfter ?: JSONObject.NULL)
         put("catalogRevisionId", c.catalogRevisionId ?: JSONObject.NULL)
         put("catalogContentHash", c.catalogContentHash ?: JSONObject.NULL)
@@ -416,6 +417,7 @@ object ProjectPersistence {
             vignette = o.optDouble("vignette", 0.0).toFloat().coerceIn(0f, 1f),
             grainIntensity = o.optDouble("grainIntensity", 0.0).toFloat().coerceIn(0f, 1f),
             effectKind = o.optString("effectKind", "None"),
+            bodyEffectKind = if (o.isNull("bodyEffectKind")) null else o.optString("bodyEffectKind"),
             transitionAfter = if (o.isNull("transitionAfter")) null else o.optString("transitionAfter"),
             catalogRevisionId = if (o.isNull("catalogRevisionId")) null else o.optString("catalogRevisionId"),
             catalogContentHash = if (o.isNull("catalogContentHash")) null else o.optString("catalogContentHash"),

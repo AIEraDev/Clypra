@@ -1402,7 +1402,51 @@ object VideoExportEngine {
             GLES20.glUniform1f(uAlpha, kf.opacity.coerceIn(0f, 1f))
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
-            if (overlayBmp != null) drawOverlayPass(overlayBmp, uploadOverlay, overlayBlendMode)
+            val bfxSpec = BodyEffectSpec.resolve(clip.bodyEffectKind)
+            val bfxApplied = if (bfxSpec != null) {
+                applyBodyEffectPass(bfxSpec, localSec)
+            } else {
+                false
+            }
+
+            if (overlayBmp != null) drawOverlayPass(overlayBmp, uploadOverlay || bfxApplied, overlayBlendMode)
+        }
+
+        private var bodyReadBuf: java.nio.ByteBuffer? = null
+        private var bodyFullBmp: Bitmap? = null
+
+        private fun applyBodyEffectPass(spec: BodyEffectSpec, localSec: Double): Boolean {
+            // Read back the rendered video frame, run offline ML Kit selfie segmentation,
+            // and composite the resulting matte effect back into the EGL surface.
+            val capW = 270
+            val capH = max(1, ((capW.toFloat() / max(1, outW)) * outH).toInt())
+            val fullNeeded = outW * outH * 4
+            val readBuf = bodyReadBuf?.takeIf { it.capacity() == fullNeeded }
+                ?: java.nio.ByteBuffer.allocateDirect(fullNeeded).order(java.nio.ByteOrder.nativeOrder()).also { bodyReadBuf = it }
+            readBuf.position(0)
+            GLES20.glReadPixels(0, 0, outW, outH, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, readBuf)
+            readBuf.position(0)
+            val fullBmp = bodyFullBmp?.takeIf { it.width == outW && it.height == outH }
+                ?: Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also { bodyFullBmp = it }
+            fullBmp.copyPixelsFromBuffer(readBuf)
+            val flipMatrix = android.graphics.Matrix().apply {
+                preScale(capW.toFloat() / outW, -(capH.toFloat() / outH))
+                postTranslate(0f, capH.toFloat())
+            }
+            val smallBmp = Bitmap.createBitmap(fullBmp, 0, 0, outW, outH, flipMatrix, true)
+            val fxBmp = BodyEffectRenderer.renderOverlayBitmap(smallBmp, spec, localSec)
+            var applied = false
+            if (fxBmp != null) {
+                if (spec.kind == BodyEffectSpec.Kind.CUTOUT) {
+                    GLES20.glClearColor(0f, 0f, 0f, 1f)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                }
+                drawOverlayPass(fxBmp, true, "Normal")
+                fxBmp.recycle()
+                applied = true
+            }
+            smallBmp.recycle()
+            return applied
         }
 
         fun drawSolidOverlay(overlayBmp: Bitmap) {
@@ -1453,6 +1497,9 @@ object VideoExportEngine {
         }
 
         fun release() {
+            bodyFullBmp?.recycle()
+            bodyFullBmp = null
+            bodyReadBuf = null
             GLES20.glDeleteProgram(extProg)
             GLES20.glDeleteProgram(ovProg)
             GLES20.glDeleteProgram(ovOverlayProg)

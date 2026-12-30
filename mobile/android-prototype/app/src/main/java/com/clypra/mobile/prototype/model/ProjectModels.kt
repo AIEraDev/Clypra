@@ -112,6 +112,7 @@ data class Clip(
     val vignette: Float = 0f,
     val grainIntensity: Float = 0f,
     val effectKind: String = "None",
+    val bodyEffectKind: String? = null,
     val transitionAfter: String? = null,
     val catalogRevisionId: String? = null,
     val catalogContentHash: String? = null,

@@ -1367,6 +1367,10 @@ class CatalogRepository {
             if (isAppliedPresetUnavailable(CatalogKind.VIDEO_EFFECT, clip.effectKind)) {
                 out.add("Effect: ${clip.effectKind}")
             }
+            val bfx = clip.bodyEffectKind
+            if (!bfx.isNullOrBlank() && isAppliedPresetUnavailable(CatalogKind.BODY_EFFECT, bfx)) {
+                out.add("Body FX: $bfx")
+            }
             val tr = clip.transitionAfter
             if (!tr.isNullOrBlank() && isAppliedPresetUnavailable(CatalogKind.TRANSITION, tr)) {
                 out.add("Transition: $tr")
