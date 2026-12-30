@@ -81,7 +81,7 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends pkg-config libclang-dev
           yes | "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973"
+          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Setup Rust toolchain (aarch64-linux-android)
         run: |
