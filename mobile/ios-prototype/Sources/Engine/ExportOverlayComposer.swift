@@ -170,6 +170,19 @@ enum ExportOverlayComposer {
                 let tplRaw = (clip.textTemplateSpecJson ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
                 if !tplRaw.isEmpty {
+                    // Fail explicitly with a labeled placeholder if the template requires a newer renderer
+                    // than our frozen 1.6.0 bundle — NEVER silently fall back to styled text.
+                    switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: tplRaw) {
+                    case .unsupportedPlaceholder(_, let message):
+                        if let placeholder = renderUnsupportedTemplatePlaceholder(message: message, renderSize: renderSize) {
+                            if let ov = makePrepared(startSec: start, endSec: end, image: placeholder, targetSize: placeholder.size, clip: clip, renderSize: renderSize) {
+                                result.append(ov)
+                            }
+                        }
+                        continue
+                    case .renderTemplate:
+                        break
+                    }
                     // Animated Studio Text Template: sample frame windows across clip duration.
                     let dur = max(0.5, clip.durationSec)
                     let ctrl = clip.textTemplateControlsJson ?? "{}"
@@ -529,6 +542,49 @@ enum ExportOverlayComposer {
         let maxW = renderSize.width * 0.65
         let maxH = renderSize.height * 0.35
         return aspectFit(src: imgSize, maxW: maxW, maxH: maxH)
+    }
+
+    /// Explicit labeled placeholder rendered whenever a template requires a newer
+    /// `rendererVersion` than the bundled engine supports (no silent fallback to styled text).
+    private static func renderUnsupportedTemplatePlaceholder(message: String, renderSize: CGSize) -> UIImage? {
+        let w = max(240.0, renderSize.width * 0.72)
+        let h = max(96.0, renderSize.height * 0.16)
+        let size = CGSize(width: w, height: h)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: max(10, h * 0.14))
+            UIColor(red: 0.09, green: 0.09, blue: 0.12, alpha: 0.90).setFill()
+            path.fill()
+            UIColor(red: 0.96, green: 0.62, blue: 0.04, alpha: 0.95).setStroke()
+            path.lineWidth = max(2.0, h * 0.025)
+            path.stroke()
+
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            let fontSize = max(14.0, min(34.0, h * 0.22))
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+                .foregroundColor: UIColor(red: 0.99, green: 0.89, blue: 0.54, alpha: 1.0),
+                .paragraphStyle: style,
+            ]
+            let ns = message as NSString
+            let textRect = ns.boundingRect(
+                with: CGSize(width: rect.width - 28, height: rect.height - 16),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: attrs,
+                context: nil
+            )
+            let drawRect = CGRect(
+                x: rect.minX + 14,
+                y: rect.midY - textRect.height * 0.5,
+                width: rect.width - 28,
+                height: textRect.height + 2
+            )
+            ns.draw(in: drawRect, withAttributes: attrs)
+        }
     }
 
     private static func aspectFit(src: CGSize, maxW: CGFloat, maxH: CGFloat) -> CGSize {

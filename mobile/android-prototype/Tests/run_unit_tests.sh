@@ -26,6 +26,7 @@ java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$SCRIPT_DIR/JsonObjectStub.kt" \
   "$SCRIPT_DIR/CatalogItemStub.kt" \
   "$APP_JAVA/model/ProjectModels.kt" \
+  "$APP_JAVA/model/TemplateRendererCompatibility.kt" \
   "$APP_JAVA/logic/ProjectQueryLogic.kt" \
   "$APP_JAVA/logic/StorageMetricsLogic.kt" \
   "$APP_JAVA/model/SubtitleTools.kt" \

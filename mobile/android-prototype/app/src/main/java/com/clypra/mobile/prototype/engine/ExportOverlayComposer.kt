@@ -9,6 +9,7 @@ import android.text.TextPaint
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.SubtitleTools
+import com.clypra.mobile.prototype.model.TemplateRendererCompatibility
 import com.clypra.mobile.prototype.model.TextEffectRenderSpec
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -132,6 +133,14 @@ object ExportOverlayComposer {
                     val styleId = clip.textEffectStyle.lowercase(Locale.US)
                     val tplRaw = clip.textTemplateSpecJson?.trim().orEmpty()
                     if (tplRaw.isNotEmpty()) {
+                        // Fail explicitly with a labeled placeholder if the template requires a newer renderer
+                        // than our frozen 1.6.0 bundle — NEVER silently fall back to styled text.
+                        val resolution = TemplateRendererCompatibility.resolveTemplateExportAction(tplRaw)
+                        if (resolution is TemplateRendererCompatibility.ExportResolution.UnsupportedPlaceholder) {
+                            val ph = renderUnsupportedTemplatePlaceholder(resolution.message, outW, outH)
+                            result.add(PreparedLayer(start, end, clip, ph, ph.width.toFloat(), ph.height.toFloat()))
+                            continue
+                        }
                         val dur = clip.durationSec.coerceAtLeast(0.5)
                         val ctrl = clip.textTemplateControlsJson.orEmpty().ifBlank { "{}" }
                         val sampleFps = when {
@@ -424,6 +433,38 @@ object ExportOverlayComposer {
             .setAlignment(align)
             .setIncludePad(false)
             .build()
+
+    /** Explicit labeled placeholder rendered whenever a template requires a newer `rendererVersion` than bundled 1.6.0. */
+    private fun renderUnsupportedTemplatePlaceholder(message: String, outW: Int, outH: Int): Bitmap {
+        val w = (outW * 0.72f).toInt().coerceAtLeast(240)
+        val h = (outH * 0.16f).toInt().coerceAtLeast(96)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val rect = RectF(2f, 2f, w - 2f, h - 2f)
+        val r = max(10f, h * 0.14f)
+        c.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(230, 23, 23, 31)
+            style = Paint.Style.FILL
+        })
+        c.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(242, 245, 158, 11)
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, h * 0.025f)
+        })
+        val fontSize = (h * 0.22f).coerceIn(14f, 34f)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = fontSize
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = Color.rgb(253, 227, 138)
+        }
+        val maxW = (w - 28).coerceAtLeast(40)
+        val layout = buildLayout(message, tp, maxW, Layout.Alignment.ALIGN_CENTER)
+        c.save()
+        c.translate(14f, (h - layout.height) * 0.5f)
+        layout.draw(c)
+        c.restore()
+        return bmp
+    }
 
     private fun aspectFit(srcW: Float, srcH: Float, maxW: Float, maxH: Float): Pair<Float, Float> {
         val aspect = (srcW / max(1f, srcH)).coerceAtLeast(0.15f)

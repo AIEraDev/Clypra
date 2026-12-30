@@ -349,6 +349,15 @@ object ProjectPersistence {
                 })
             }
         })
+        c.extraFieldsJson?.takeIf { it.isNotBlank() }?.let { rawExtras ->
+            runCatching { JSONObject(rawExtras) }.getOrNull()?.let { extras ->
+                val keys = extras.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (!has(k)) put(k, extras.get(k))
+                }
+            }
+        }
     }
 
     /** `org.json.JSONObject.optString` returns literal `"null"` when a key exists with value `JSONObject.NULL`. */
@@ -434,7 +443,36 @@ object ProjectPersistence {
                     value = k.optDouble("value", 1.0).toFloat()
                 )
             },
-            isMissing = o.optBoolean("isMissing", false) || isRealMissing
+            isMissing = o.optBoolean("isMissing", false) || isRealMissing,
+            extraFieldsJson = extractExtraClipFieldsJson(o)
         )
+    }
+
+    private val KNOWN_CLIP_KEYS = setOf(
+        "id", "trackId", "mediaAssetId", "kind", "name", "startTimeSec", "durationSec", "trimStartSec",
+        "mediaDurationSec", "speed", "volume", "opacity", "scale", "offsetX", "offsetY", "rotationDeg",
+        "flipX", "flipY", "blendMode", "fitMode", "colorSeedHex", "aspectLabel", "textContent", "textStyle",
+        "textColorHex", "textBgEnabled", "textFontSize", "textAlign", "textEffectStyle", "textSubtitle",
+        "textTemplateId", "textTemplateSpecJson", "textTemplateControlsJson", "textEffectSpecJson",
+        "captionStyleJson", "textValign", "textLetterSpacing", "textStrokeWidth", "textStrokeColorHex",
+        "textBgOpacity", "textBgRadius", "animInId", "animInDuration", "animOutId", "animOutDuration",
+        "animLoopId", "animLoopSpeed", "fadeInSec", "fadeOutSec", "pan", "filterPreset", "filterIntensity",
+        "exposure", "contrast", "saturation", "temperature", "tint", "brightness", "vignette", "grainIntensity",
+        "effectKind", "bodyEffectKind", "transitionAfter", "catalogRevisionId", "catalogContentHash",
+        "keyframes", "isMissing"
+    )
+
+    private fun extractExtraClipFieldsJson(o: JSONObject): String? {
+        val extras = JSONObject()
+        val keys = o.keys()
+        var count = 0
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k !in KNOWN_CLIP_KEYS) {
+                extras.put(k, o.get(k))
+                count++
+            }
+        }
+        return if (count > 0) extras.toString() else null
     }
 }

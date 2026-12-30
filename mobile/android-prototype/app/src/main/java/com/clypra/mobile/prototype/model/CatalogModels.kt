@@ -206,6 +206,7 @@ data class CatalogItem(
     val durationSec: Double? = null,
     val thumbnailUrl: String? = null,
     val renderer: String? = null,
+    val rendererVersion: String? = null,
     val easing: String? = null,
     val tags: List<String> = emptyList(),
     val animated: Boolean = false,
@@ -320,6 +321,12 @@ object RemoteCatalogClient {
                     obj.optJSONArray("tags")?.let { tArr ->
                         for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
                     }
+                    val reqRendererVersion = obj.optString("rendererVersion").ifBlank {
+                        obj.optJSONObject("revision")?.optString("rendererVersion").orEmpty()
+                    }.takeIf { it.isNotBlank() && it != "null" }
+                    if (isTemplate && !TemplateRendererCompatibility.isCompatible(reqRendererVersion)) {
+                        continue
+                    }
                     add(
                         CatalogItem(
                             id = id,
@@ -334,6 +341,7 @@ object RemoteCatalogClient {
                             isFromApi = true,
                             thumbnailUrl = thumb,
                             renderer = obj.optString("fontFamily").ifEmpty { null },
+                            rendererVersion = reqRendererVersion,
                             tags = tags
                         )
                     )

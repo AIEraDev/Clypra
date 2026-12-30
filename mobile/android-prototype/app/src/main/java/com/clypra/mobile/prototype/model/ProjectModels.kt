@@ -117,7 +117,9 @@ data class Clip(
     val catalogRevisionId: String? = null,
     val catalogContentHash: String? = null,
     val keyframes: List<Keyframe> = emptyList(),
-    val isMissing: Boolean = false
+    val isMissing: Boolean = false,
+    /** Raw JSON object preserving unknown desktop/future keys (`words`, `resolvedChoreography`, etc.) across save/load. */
+    val extraFieldsJson: String? = null
 )
 
 /**

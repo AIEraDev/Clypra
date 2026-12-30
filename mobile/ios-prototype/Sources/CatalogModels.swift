@@ -141,6 +141,7 @@ struct CatalogItem: Identifiable, Equatable, Codable {
     var durationSec: Double? = nil
     var thumbnailUrl: String? = nil
     var renderer: String? = nil
+    var rendererVersion: String? = nil
     var easing: String? = nil
     var tags: [String] = []
     var animated: Bool = false
@@ -172,6 +173,91 @@ struct CatalogFetchResult {
     var isLiveApi: Bool = false
     var hasCachedRemote: Bool = false
     var message: String? = nil
+}
+
+enum TemplateRendererCompatibility {
+    static let bundledRendererVersion = "1.6.0"
+
+    enum ExportResolution: Equatable {
+        case renderTemplate
+        case unsupportedPlaceholder(requiredVersion: String, message: String)
+    }
+
+    private static func parseSemver(_ version: String?) -> (Int, Int, Int)? {
+        guard let raw = version?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let cleaned = raw.hasPrefix("v") || raw.hasPrefix("V") ? String(raw.dropFirst()) : raw
+        let prefix = cleaned.split(separator: "-", maxSplits: 1).first.map(String.init) ?? cleaned
+        let core = prefix.split(separator: "+", maxSplits: 1).first.map(String.init) ?? prefix
+        let parts = core.split(separator: ".")
+        guard parts.count >= 3,
+              let maj = Int(parts[0]), let min = Int(parts[1]), let pat = Int(parts[2]) else {
+            return nil
+        }
+        return (maj, min, pat)
+    }
+
+    static func isCompatible(
+        requiredVersion: String?,
+        supportedVersion: String = bundledRendererVersion
+    ) -> Bool {
+        guard let trimmed = requiredVersion?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return true
+        }
+        guard let req = parseSemver(trimmed), let sup = parseSemver(supportedVersion) else {
+            return false
+        }
+        if req.0 != sup.0 { return req.0 < sup.0 }
+        if req.1 != sup.1 { return req.1 < sup.1 }
+        return req.2 <= sup.2
+    }
+
+    static func extractRequiredRendererVersion(rawJson: String?) -> String? {
+        guard let rawJson, !rawJson.isEmpty,
+              let data = rawJson.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let rev = obj["revision"] as? [String: Any],
+           let rv = (rev["rendererVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rv.isEmpty {
+            return rv
+        }
+        if let doc = obj["document"] as? [String: Any],
+           let em = (doc["engineMinVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !em.isEmpty {
+            return em
+        }
+        if let rv = (obj["rendererVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rv.isEmpty {
+            return rv
+        }
+        return nil
+    }
+
+    static func placeholderLabel(requiredVersion: String) -> String {
+        "Update Clypra — requires renderer v\(requiredVersion) (app supports v\(bundledRendererVersion))"
+    }
+
+    static func resolveTemplateExportAction(
+        rawJson: String?,
+        supportedVersion: String = bundledRendererVersion
+    ) -> ExportResolution {
+        let req = extractRequiredRendererVersion(rawJson: rawJson)
+        if isCompatible(requiredVersion: req, supportedVersion: supportedVersion) {
+            return .renderTemplate
+        }
+        let ver = (req?.isEmpty == false) ? req! : "unknown"
+        return .unsupportedPlaceholder(requiredVersion: ver, message: placeholderLabel(requiredVersion: ver))
+    }
+
+    static func filterCompatibleTemplates(
+        _ items: [CatalogItem],
+        supportedVersion: String = bundledRendererVersion
+    ) -> [CatalogItem] {
+        items.filter { isCompatible(requiredVersion: $0.rendererVersion, supportedVersion: supportedVersion) }
+    }
 }
 
 /// Real Clypra Cloudflare Worker API client (`https://clypra-worker-api.abdulkabirmusa.com/api/v1`)
@@ -532,11 +618,17 @@ enum RemoteCatalogClient {
                 let hash = (obj["contentHash"] as? String) ?? "api:\(id)"
                 let tags = (obj["tags"] as? [String]) ?? []
                 let hex = colorForTextCategory(cat)
+                let reqRendererVersion = (obj["rendererVersion"] as? String)
+                    ?? ((obj["revision"] as? [String: Any])?["rendererVersion"] as? String)
+                if isTemplate && !TemplateRendererCompatibility.isCompatible(requiredVersion: reqRendererVersion) {
+                    return nil
+                }
                 return CatalogItem(
                     id: id, kind: kind, category: cat.replacingOccurrences(of: "-", with: " ").capitalized,
                     title: name, revisionId: rev, contentHash: hash,
                     colorSeedHex: hex, isBuiltIn: false, isFromApi: true,
-                    thumbnailUrl: thumb, renderer: obj["fontFamily"] as? String, tags: tags
+                    thumbnailUrl: thumb, renderer: obj["fontFamily"] as? String,
+                    rendererVersion: reqRendererVersion, tags: tags
                 )
             }
             if !items.isEmpty {

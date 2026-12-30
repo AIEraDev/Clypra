@@ -719,6 +719,55 @@ struct MobileUnitTests {
         )
         expect(!exportDiag.contains("Alice Smith") && !exportDiag.contains("tok_98765") && !exportDiag.contains("192.168.1.25"), "ExportPreflight.scrubbedDiagnostics reuses full privacy scrubber")
 
+        // Step 1: Mobile rendererVersion compatibility gating + lossless unknown-field round-trip.
+        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.4.0"), "1.4.0 compatible with bundled 1.6.0")
+        expect(TemplateRendererCompatibility.isCompatible(requiredVersion: "1.6.0"), "1.6.0 compatible with bundled 1.6.0")
+        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "1.7.0"), "1.7.0 rejected by bundled 1.6.0")
+        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "2.0.0"), "2.0.0 rejected by bundled 1.6.0")
+        expect(!TemplateRendererCompatibility.isCompatible(requiredVersion: "not-semver"), "malformed rendererVersion fails closed")
+        let futureTplJson = "{\"revision\":{\"rendererVersion\":\"1.7.0\"},\"document\":{\"nodes\":[]}}"
+        switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: futureTplJson) {
+        case .unsupportedPlaceholder(let reqVer, let msg):
+            expect(reqVer == "1.7.0" && msg.contains("1.7.0"), "1.7.0 template resolves to explicit placeholder, never fallback bitmap")
+        case .renderTemplate:
+            expect(false, "1.7.0 template must NOT resolve to renderTemplate")
+        }
+        let legacyTplJson = "{\"revision\":{\"rendererVersion\":\"1.5.0\"},\"document\":{\"nodes\":[]}}"
+        expect(TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: legacyTplJson) == .renderTemplate, "1.5.0 template stays renderable")
+        let mixedCatalog = [
+            CatalogItem(id: "ok-140", kind: .textTemplate, category: "Minimal", title: "OK", revisionId: "r1", contentHash: "h1", colorSeedHex: 0xFFFFFF, rendererVersion: "1.4.0"),
+            CatalogItem(id: "future-170", kind: .textTemplate, category: "Kinetic", title: "Future", revisionId: "r2", contentHash: "h2", colorSeedHex: 0xFFFFFF, rendererVersion: "1.7.0"),
+        ]
+        let filteredCatalog = TemplateRendererCompatibility.filterCompatibleTemplates(mixedCatalog)
+        expect(filteredCatalog.count == 1 && filteredCatalog[0].id == "ok-140", "catalog filters out 1.7.0 template items")
+
+        // Round-trip unknown clip fields (words[], resolvedChoreography, nested objects) through Codable after editing another clip.
+        let futureClipJson = """
+        {
+          "id": "c-future",
+          "trackId": "t-tx",
+          "kind": "text",
+          "name": "Intro Pop",
+          "startTimeSec": 1.0,
+          "durationSec": 3.0,
+          "mediaDurationSec": 3.0,
+          "words": [{"text":"Hello","startTicks":500000,"endTicks":900000}],
+          "resolvedChoreography": {"beats":[{"beatId":"b_0","layerPlane":"behind","meta":{"seed":42}}]}
+        }
+        """
+        if let decodedFuture = try? JSONDecoder().decode(Clip.self, from: Data(futureClipJson.utf8)),
+           let reencodedData = try? JSONEncoder().encode(decodedFuture.copying(name: "Intro Pop")),
+           let reencodedObj = try? JSONSerialization.jsonObject(with: reencodedData) as? [String: Any] {
+            let words = reencodedObj["words"] as? [[String: Any]]
+            let choreo = reencodedObj["resolvedChoreography"] as? [String: Any]
+            let beats = choreo?["beats"] as? [[String: Any]]
+            let meta = beats?.first?["meta"] as? [String: Any]
+            expect(words?.count == 1 && (words?.first?["startTicks"] as? Int) == 500000, "iOS Clip round-trips words[] intact")
+            expect((beats?.first?["layerPlane"] as? String) == "behind" && (meta?["seed"] as? Int) == 42, "iOS Clip round-trips nested resolvedChoreography intact")
+        } else {
+            expect(false, "iOS Clip Codable round-trip decoded unknown fields")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

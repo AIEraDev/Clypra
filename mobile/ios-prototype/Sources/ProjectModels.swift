@@ -1,5 +1,66 @@
 import Foundation
 
+/// Preserves arbitrary JSON values (objects, arrays, numbers, bools, strings, null)
+/// for lossless round-tripping of unknown desktop/future `Clip` properties.
+struct AnyCodableValue: Codable {
+    let raw: Any
+
+    init(_ raw: Any) {
+        self.raw = raw
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() {
+            raw = NSNull()
+        } else if let b = try? c.decode(Bool.self) {
+            raw = b
+        } else if let i = try? c.decode(Int64.self) {
+            raw = i
+        } else if let d = try? c.decode(Double.self) {
+            raw = d
+        } else if let s = try? c.decode(String.self) {
+            raw = s
+        } else if let arr = try? c.decode([AnyCodableValue].self) {
+            raw = arr.map(\.raw)
+        } else if let dict = try? c.decode([String: AnyCodableValue].self) {
+            raw = dict.mapValues(\.raw)
+        } else {
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "Unsupported JSON value")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch raw {
+        case is NSNull:
+            try c.encodeNil()
+        case let b as Bool:
+            try c.encode(b)
+        case let i as Int64:
+            try c.encode(i)
+        case let i as Int:
+            try c.encode(i)
+        case let d as Double:
+            try c.encode(d)
+        case let n as NSNumber:
+            if CFGetTypeID(n) == CFBooleanGetTypeID() {
+                try c.encode(n.boolValue)
+            } else {
+                try c.encode(n.doubleValue)
+            }
+        case let s as String:
+            try c.encode(s)
+        case let arr as [Any]:
+            try c.encode(arr.map(AnyCodableValue.init))
+        case let dict as [String: Any]:
+            try c.encode(dict.mapValues(AnyCodableValue.init))
+        default:
+            try c.encodeNil()
+        }
+    }
+}
+
 enum TrackType: String, CaseIterable, Codable { case video, overlay, audio, text, caption, filter }
 enum MediaKind: String, CaseIterable, Codable { case video, image, audio }
 enum ClipKind: String, Codable { case video, image, audio, text, caption, filter }
@@ -115,6 +176,200 @@ struct Clip: Identifiable, Equatable, Codable {
     var catalogContentHash: String? = nil
     var keyframes: [Keyframe] = []
     var isMissing: Bool = false
+    /// Raw JSON object holding any unrecognized desktop/future clip fields
+    /// (e.g. `words`, `resolvedChoreography`, `overrides`) so open→edit→save round-trips losslessly.
+    var extraFieldsJson: String? = nil
+
+    private struct DynamicKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
+    }
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, trackId, mediaAssetId, kind, name, startTimeSec, durationSec, trimStartSec, mediaDurationSec
+        case speed, volume, opacity, scale, offsetX, offsetY, rotationDeg, flipX, flipY, blendMode, fitMode
+        case colorSeedHex, aspectLabel, textContent, textStyle, textColorHex, textBgEnabled, textFontSize
+        case textAlign, textEffectStyle, textSubtitle, textTemplateId, textTemplateSpecJson, textTemplateControlsJson
+        case textEffectSpecJson, captionStyleJson, textValign, textLetterSpacing, textStrokeWidth, textStrokeColorHex
+        case textBgOpacity, textBgRadius, animInId, animInDuration, animOutId, animOutDuration, animLoopId
+        case animLoopSpeed, fadeInSec, fadeOutSec, pan, filterPreset, filterIntensity, exposure, contrast
+        case saturation, temperature, tint, brightness, vignette, grainIntensity, effectKind, bodyEffectKind
+        case transitionAfter, catalogRevisionId, catalogContentHash, keyframes, isMissing
+    }
+
+    init(
+        id: String, trackId: String, mediaAssetId: String? = nil, kind: ClipKind, name: String,
+        startTimeSec: Double, durationSec: Double, trimStartSec: Double = 0.0, mediaDurationSec: Double,
+        speed: Float = 1.0, volume: Float = 1.0, opacity: Float = 1.0, scale: Float = 1.0,
+        offsetX: Float = 0.0, offsetY: Float = 0.0, rotationDeg: Float = 0.0, flipX: Bool = false, flipY: Bool = false,
+        blendMode: String = "Normal", fitMode: String = "Fit", colorSeedHex: UInt32 = 0x28477F, aspectLabel: String = "9:16",
+        textContent: String = "", textStyle: String = "Plain", textColorHex: UInt32? = nil, textBgEnabled: Bool? = nil,
+        textFontSize: Float? = nil, textAlign: String? = nil, textEffectStyle: String? = nil, textSubtitle: String? = nil,
+        textTemplateId: String? = nil, textTemplateSpecJson: String? = nil, textTemplateControlsJson: String? = nil,
+        textEffectSpecJson: String? = nil, captionStyleJson: String? = nil, textValign: String? = nil,
+        textLetterSpacing: Float? = nil, textStrokeWidth: Float? = nil, textStrokeColorHex: UInt32? = nil,
+        textBgOpacity: Float? = nil, textBgRadius: Float? = nil, animInId: String? = nil, animInDuration: Float? = nil,
+        animOutId: String? = nil, animOutDuration: Float? = nil, animLoopId: String? = nil, animLoopSpeed: Float? = nil,
+        fadeInSec: Float? = nil, fadeOutSec: Float? = nil, pan: Float? = nil, filterPreset: String = "None",
+        filterIntensity: Float? = nil, exposure: Float = 0.0, contrast: Float = 1.0, saturation: Float = 1.0,
+        temperature: Float? = nil, tint: Float? = nil, brightness: Float? = nil, vignette: Float? = nil,
+        grainIntensity: Float? = nil, effectKind: String = "None", bodyEffectKind: String? = nil,
+        transitionAfter: String? = nil, catalogRevisionId: String? = nil, catalogContentHash: String? = nil,
+        keyframes: [Keyframe] = [], isMissing: Bool = false, extraFieldsJson: String? = nil
+    ) {
+        self.id = id; self.trackId = trackId; self.mediaAssetId = mediaAssetId; self.kind = kind; self.name = name
+        self.startTimeSec = startTimeSec; self.durationSec = durationSec; self.trimStartSec = trimStartSec; self.mediaDurationSec = mediaDurationSec
+        self.speed = speed; self.volume = volume; self.opacity = opacity; self.scale = scale
+        self.offsetX = offsetX; self.offsetY = offsetY; self.rotationDeg = rotationDeg; self.flipX = flipX; self.flipY = flipY
+        self.blendMode = blendMode; self.fitMode = fitMode; self.colorSeedHex = colorSeedHex; self.aspectLabel = aspectLabel
+        self.textContent = textContent; self.textStyle = textStyle; self.textColorHex = textColorHex; self.textBgEnabled = textBgEnabled
+        self.textFontSize = textFontSize; self.textAlign = textAlign; self.textEffectStyle = textEffectStyle; self.textSubtitle = textSubtitle
+        self.textTemplateId = textTemplateId; self.textTemplateSpecJson = textTemplateSpecJson; self.textTemplateControlsJson = textTemplateControlsJson
+        self.textEffectSpecJson = textEffectSpecJson; self.captionStyleJson = captionStyleJson; self.textValign = textValign
+        self.textLetterSpacing = textLetterSpacing; self.textStrokeWidth = textStrokeWidth; self.textStrokeColorHex = textStrokeColorHex
+        self.textBgOpacity = textBgOpacity; self.textBgRadius = textBgRadius; self.animInId = animInId; self.animInDuration = animInDuration
+        self.animOutId = animOutId; self.animOutDuration = animOutDuration; self.animLoopId = animLoopId; self.animLoopSpeed = animLoopSpeed
+        self.fadeInSec = fadeInSec; self.fadeOutSec = fadeOutSec; self.pan = pan; self.filterPreset = filterPreset
+        self.filterIntensity = filterIntensity; self.exposure = exposure; self.contrast = contrast; self.saturation = saturation
+        self.temperature = temperature; self.tint = tint; self.brightness = brightness; self.vignette = vignette
+        self.grainIntensity = grainIntensity; self.effectKind = effectKind; self.bodyEffectKind = bodyEffectKind
+        self.transitionAfter = transitionAfter; self.catalogRevisionId = catalogRevisionId; self.catalogContentHash = catalogContentHash
+        self.keyframes = keyframes; self.isMissing = isMissing; self.extraFieldsJson = extraFieldsJson
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        trackId = try c.decode(String.self, forKey: .trackId)
+        mediaAssetId = try c.decodeIfPresent(String.self, forKey: .mediaAssetId)
+        kind = try c.decode(ClipKind.self, forKey: .kind)
+        name = try c.decode(String.self, forKey: .name)
+        startTimeSec = try c.decode(Double.self, forKey: .startTimeSec)
+        durationSec = try c.decode(Double.self, forKey: .durationSec)
+        trimStartSec = try c.decodeIfPresent(Double.self, forKey: .trimStartSec) ?? 0.0
+        mediaDurationSec = try c.decode(Double.self, forKey: .mediaDurationSec)
+        speed = try c.decodeIfPresent(Float.self, forKey: .speed) ?? 1.0
+        volume = try c.decodeIfPresent(Float.self, forKey: .volume) ?? 1.0
+        opacity = try c.decodeIfPresent(Float.self, forKey: .opacity) ?? 1.0
+        scale = try c.decodeIfPresent(Float.self, forKey: .scale) ?? 1.0
+        offsetX = try c.decodeIfPresent(Float.self, forKey: .offsetX) ?? 0.0
+        offsetY = try c.decodeIfPresent(Float.self, forKey: .offsetY) ?? 0.0
+        rotationDeg = try c.decodeIfPresent(Float.self, forKey: .rotationDeg) ?? 0.0
+        flipX = try c.decodeIfPresent(Bool.self, forKey: .flipX) ?? false
+        flipY = try c.decodeIfPresent(Bool.self, forKey: .flipY) ?? false
+        blendMode = try c.decodeIfPresent(String.self, forKey: .blendMode) ?? "Normal"
+        fitMode = try c.decodeIfPresent(String.self, forKey: .fitMode) ?? "Fit"
+        colorSeedHex = try c.decodeIfPresent(UInt32.self, forKey: .colorSeedHex) ?? 0x28477F
+        aspectLabel = try c.decodeIfPresent(String.self, forKey: .aspectLabel) ?? "9:16"
+        textContent = try c.decodeIfPresent(String.self, forKey: .textContent) ?? ""
+        textStyle = try c.decodeIfPresent(String.self, forKey: .textStyle) ?? "Plain"
+        textColorHex = try c.decodeIfPresent(UInt32.self, forKey: .textColorHex)
+        textBgEnabled = try c.decodeIfPresent(Bool.self, forKey: .textBgEnabled)
+        textFontSize = try c.decodeIfPresent(Float.self, forKey: .textFontSize)
+        textAlign = try c.decodeIfPresent(String.self, forKey: .textAlign)
+        textEffectStyle = try c.decodeIfPresent(String.self, forKey: .textEffectStyle)
+        textSubtitle = try c.decodeIfPresent(String.self, forKey: .textSubtitle)
+        textTemplateId = try c.decodeIfPresent(String.self, forKey: .textTemplateId)
+        textTemplateSpecJson = try c.decodeIfPresent(String.self, forKey: .textTemplateSpecJson)
+        textTemplateControlsJson = try c.decodeIfPresent(String.self, forKey: .textTemplateControlsJson)
+        textEffectSpecJson = try c.decodeIfPresent(String.self, forKey: .textEffectSpecJson)
+        captionStyleJson = try c.decodeIfPresent(String.self, forKey: .captionStyleJson)
+        textValign = try c.decodeIfPresent(String.self, forKey: .textValign)
+        textLetterSpacing = try c.decodeIfPresent(Float.self, forKey: .textLetterSpacing)
+        textStrokeWidth = try c.decodeIfPresent(Float.self, forKey: .textStrokeWidth)
+        textStrokeColorHex = try c.decodeIfPresent(UInt32.self, forKey: .textStrokeColorHex)
+        textBgOpacity = try c.decodeIfPresent(Float.self, forKey: .textBgOpacity)
+        textBgRadius = try c.decodeIfPresent(Float.self, forKey: .textBgRadius)
+        animInId = try c.decodeIfPresent(String.self, forKey: .animInId)
+        animInDuration = try c.decodeIfPresent(Float.self, forKey: .animInDuration)
+        animOutId = try c.decodeIfPresent(String.self, forKey: .animOutId)
+        animOutDuration = try c.decodeIfPresent(Float.self, forKey: .animOutDuration)
+        animLoopId = try c.decodeIfPresent(String.self, forKey: .animLoopId)
+        animLoopSpeed = try c.decodeIfPresent(Float.self, forKey: .animLoopSpeed)
+        fadeInSec = try c.decodeIfPresent(Float.self, forKey: .fadeInSec)
+        fadeOutSec = try c.decodeIfPresent(Float.self, forKey: .fadeOutSec)
+        pan = try c.decodeIfPresent(Float.self, forKey: .pan)
+        filterPreset = try c.decodeIfPresent(String.self, forKey: .filterPreset) ?? "None"
+        filterIntensity = try c.decodeIfPresent(Float.self, forKey: .filterIntensity)
+        exposure = try c.decodeIfPresent(Float.self, forKey: .exposure) ?? 0.0
+        contrast = try c.decodeIfPresent(Float.self, forKey: .contrast) ?? 1.0
+        saturation = try c.decodeIfPresent(Float.self, forKey: .saturation) ?? 1.0
+        temperature = try c.decodeIfPresent(Float.self, forKey: .temperature)
+        tint = try c.decodeIfPresent(Float.self, forKey: .tint)
+        brightness = try c.decodeIfPresent(Float.self, forKey: .brightness)
+        vignette = try c.decodeIfPresent(Float.self, forKey: .vignette)
+        grainIntensity = try c.decodeIfPresent(Float.self, forKey: .grainIntensity)
+        effectKind = try c.decodeIfPresent(String.self, forKey: .effectKind) ?? "None"
+        bodyEffectKind = try c.decodeIfPresent(String.self, forKey: .bodyEffectKind)
+        transitionAfter = try c.decodeIfPresent(String.self, forKey: .transitionAfter)
+        catalogRevisionId = try c.decodeIfPresent(String.self, forKey: .catalogRevisionId)
+        catalogContentHash = try c.decodeIfPresent(String.self, forKey: .catalogContentHash)
+        keyframes = try c.decodeIfPresent([Keyframe].self, forKey: .keyframes) ?? []
+        isMissing = try c.decodeIfPresent(Bool.self, forKey: .isMissing) ?? false
+
+        let known = Set(CodingKeys.allCases.map(\.rawValue))
+        let dyn = try decoder.container(keyedBy: DynamicKey.self)
+        var extras: [String: Any] = [:]
+        for key in dyn.allKeys where !known.contains(key.stringValue) {
+            if let val = try? dyn.decode(AnyCodableValue.self, forKey: key) {
+                extras[key.stringValue] = val.raw
+            }
+        }
+        if !extras.isEmpty, let data = try? JSONSerialization.data(withJSONObject: extras, options: [.sortedKeys]) {
+            extraFieldsJson = String(data: data, encoding: .utf8)
+        } else {
+            extraFieldsJson = nil
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(trackId, forKey: .trackId)
+        try c.encodeIfPresent(mediaAssetId, forKey: .mediaAssetId)
+        try c.encode(kind, forKey: .kind); try c.encode(name, forKey: .name)
+        try c.encode(startTimeSec, forKey: .startTimeSec); try c.encode(durationSec, forKey: .durationSec)
+        try c.encode(trimStartSec, forKey: .trimStartSec); try c.encode(mediaDurationSec, forKey: .mediaDurationSec)
+        try c.encode(speed, forKey: .speed); try c.encode(volume, forKey: .volume)
+        try c.encode(opacity, forKey: .opacity); try c.encode(scale, forKey: .scale)
+        try c.encode(offsetX, forKey: .offsetX); try c.encode(offsetY, forKey: .offsetY)
+        try c.encode(rotationDeg, forKey: .rotationDeg); try c.encode(flipX, forKey: .flipX); try c.encode(flipY, forKey: .flipY)
+        try c.encode(blendMode, forKey: .blendMode); try c.encode(fitMode, forKey: .fitMode)
+        try c.encode(colorSeedHex, forKey: .colorSeedHex); try c.encode(aspectLabel, forKey: .aspectLabel)
+        try c.encode(textContent, forKey: .textContent); try c.encode(textStyle, forKey: .textStyle)
+        try c.encodeIfPresent(textColorHex, forKey: .textColorHex); try c.encodeIfPresent(textBgEnabled, forKey: .textBgEnabled)
+        try c.encodeIfPresent(textFontSize, forKey: .textFontSize); try c.encodeIfPresent(textAlign, forKey: .textAlign)
+        try c.encodeIfPresent(textEffectStyle, forKey: .textEffectStyle); try c.encodeIfPresent(textSubtitle, forKey: .textSubtitle)
+        try c.encodeIfPresent(textTemplateId, forKey: .textTemplateId); try c.encodeIfPresent(textTemplateSpecJson, forKey: .textTemplateSpecJson)
+        try c.encodeIfPresent(textTemplateControlsJson, forKey: .textTemplateControlsJson); try c.encodeIfPresent(textEffectSpecJson, forKey: .textEffectSpecJson)
+        try c.encodeIfPresent(captionStyleJson, forKey: .captionStyleJson); try c.encodeIfPresent(textValign, forKey: .textValign)
+        try c.encodeIfPresent(textLetterSpacing, forKey: .textLetterSpacing); try c.encodeIfPresent(textStrokeWidth, forKey: .textStrokeWidth)
+        try c.encodeIfPresent(textStrokeColorHex, forKey: .textStrokeColorHex); try c.encodeIfPresent(textBgOpacity, forKey: .textBgOpacity)
+        try c.encodeIfPresent(textBgRadius, forKey: .textBgRadius); try c.encodeIfPresent(animInId, forKey: .animInId)
+        try c.encodeIfPresent(animInDuration, forKey: .animInDuration); try c.encodeIfPresent(animOutId, forKey: .animOutId)
+        try c.encodeIfPresent(animOutDuration, forKey: .animOutDuration); try c.encodeIfPresent(animLoopId, forKey: .animLoopId)
+        try c.encodeIfPresent(animLoopSpeed, forKey: .animLoopSpeed); try c.encodeIfPresent(fadeInSec, forKey: .fadeInSec)
+        try c.encodeIfPresent(fadeOutSec, forKey: .fadeOutSec); try c.encodeIfPresent(pan, forKey: .pan)
+        try c.encode(filterPreset, forKey: .filterPreset); try c.encodeIfPresent(filterIntensity, forKey: .filterIntensity)
+        try c.encode(exposure, forKey: .exposure); try c.encode(contrast, forKey: .contrast); try c.encode(saturation, forKey: .saturation)
+        try c.encodeIfPresent(temperature, forKey: .temperature); try c.encodeIfPresent(tint, forKey: .tint)
+        try c.encodeIfPresent(brightness, forKey: .brightness); try c.encodeIfPresent(vignette, forKey: .vignette)
+        try c.encodeIfPresent(grainIntensity, forKey: .grainIntensity); try c.encode(effectKind, forKey: .effectKind)
+        try c.encodeIfPresent(bodyEffectKind, forKey: .bodyEffectKind); try c.encodeIfPresent(transitionAfter, forKey: .transitionAfter)
+        try c.encodeIfPresent(catalogRevisionId, forKey: .catalogRevisionId); try c.encodeIfPresent(catalogContentHash, forKey: .catalogContentHash)
+        try c.encode(keyframes, forKey: .keyframes); try c.encode(isMissing, forKey: .isMissing)
+
+        if let raw = extraFieldsJson, let data = raw.data(using: .utf8),
+           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var dyn = encoder.container(keyedBy: DynamicKey.self)
+            for (k, v) in dict {
+                if let key = DynamicKey(stringValue: k) {
+                    try dyn.encode(AnyCodableValue(v), forKey: key)
+                }
+            }
+        }
+    }
 
     var effectiveFilterIntensity: Float {
         max(0.0, min(1.0, filterIntensity ?? 1.0))
@@ -198,7 +453,8 @@ struct Clip: Identifiable, Equatable, Codable {
             catalogRevisionId: self.catalogRevisionId,
             catalogContentHash: self.catalogContentHash,
             keyframes: keyframes ?? self.keyframes,
-            isMissing: self.isMissing
+            isMissing: self.isMissing,
+            extraFieldsJson: self.extraFieldsJson
         )
     }
 }
