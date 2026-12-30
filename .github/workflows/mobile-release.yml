@@ -105,9 +105,9 @@ jobs:
           restore-keys: cargo-android-arm64-
 
       - name: Build & stage Android native libs (arm64-v8a)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
         run: |
+          export ANDROID_NDK_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/ndk/27.0.12077973"
+          ls -la "$ANDROID_NDK_HOME"
           bash mobile/scripts/build-android.sh release
           for f in libclypra_engine_ffi.so libclypra_android_jni.so libc++_shared.so; do
             test -f "mobile/android-prototype/app/src/main/jniLibs/arm64-v8a/$f"
