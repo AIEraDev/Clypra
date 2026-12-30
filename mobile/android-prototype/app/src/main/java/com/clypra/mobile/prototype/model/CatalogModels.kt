@@ -1331,8 +1331,10 @@ class CatalogRepository {
     fun fetch(kind: CatalogKind, isOnline: Boolean, includeBuiltIn: Boolean = true): CatalogFetchResult {
         val builtIn = if (includeBuiltIn) allCatalogItems.filter { it.kind == kind } else emptyList()
         val inMemory = remoteItemsByKind[kind]
-        val diskCached = if (inMemory == null) RemoteCatalogClient.loadCache(kind) else emptyList()
-        val remote = inMemory ?: diskCached
+        val remote = inMemory ?: RemoteCatalogClient.loadCache(kind).also {
+            // Memoize once so frame evaluation (e.g. SceneJsonBuilder transitions) never parses JSON per frame.
+            remoteItemsByKind[kind] = it
+        }
         val mergedIds = remote.map { it.id }.toSet()
         val merged = if (includeBuiltIn) remote + builtIn.filter { it.id !in mergedIds } else remote.filter { it.isFromApi }
         val isLive = inMemory != null && isOnline && remote.isNotEmpty()

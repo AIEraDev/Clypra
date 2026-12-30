@@ -182,8 +182,11 @@ enum RemoteCatalogClient {
 
     private static var cacheDir: URL? {
         guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        let dir = docs.appendingPathComponent("catalog_cache", isDirectory: true)
+        var dir = docs.appendingPathComponent("catalog_cache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
         return dir
     }
 

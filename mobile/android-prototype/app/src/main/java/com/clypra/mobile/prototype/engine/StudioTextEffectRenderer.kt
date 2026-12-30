@@ -70,6 +70,13 @@ object StudioTextEffectRenderer {
         return md.digest(payload.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
     }
 
+    private fun touchForLru(file: File) {
+        val now = System.currentTimeMillis()
+        if (now - file.lastModified() > 600_000L) {
+            runCatching { file.setLastModified(now) }
+        }
+    }
+
     fun getCachedCaptionFrame(
         context: Context,
         text: String,
@@ -84,8 +91,12 @@ object StudioTextEffectRenderer {
         if (file.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(file)
                 capRamCache.put(key, bmp)
                 return bmp
+            } else {
+                // Quarantine corrupt cached PNG immediately instead of waiting for startup cleanup.
+                runCatching { file.delete() }
             }
         }
         return null
@@ -113,9 +124,12 @@ object StudioTextEffectRenderer {
         if (diskFile.exists()) {
             val bmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
             if (bmp != null) {
+                touchForLru(diskFile)
                 capRamCache.put(key, bmp)
                 mainHandler.post { onComplete(bmp) }
                 return
+            } else {
+                runCatching { diskFile.delete() }
             }
         }
         val list = inFlight.getOrPut(key) { mutableListOf() }
