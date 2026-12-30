@@ -15,7 +15,7 @@ android {
         } else {
             "0.1.0"
         }
-        applicationId = "com.clypra.mobile.prototype"
+        applicationId = "com.clypra.mobile"
         minSdk = 24
         targetSdk = 34
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 1

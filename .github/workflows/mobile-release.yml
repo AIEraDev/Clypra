@@ -76,6 +76,43 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Install native build dependencies & Android NDK
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends pkg-config libclang-dev
+          yes | "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973"
+
+      - name: Setup Rust toolchain (aarch64-linux-android)
+        run: |
+          rustup target add aarch64-linux-android
+
+      - name: Cache static Android FFmpeg build
+        uses: actions/cache@v4
+        with:
+          path: mobile/.ffmpeg-cache/android-arm64
+          key: ffmpeg-android-arm64-${{ hashFiles('mobile/scripts/build-ffmpeg-android.sh') }}
+
+      - name: Cache Rust Android cargo build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            mobile/target
+          key: cargo-android-arm64-${{ hashFiles('mobile/Cargo.toml', 'mobile/Cargo.lock', 'mobile/crates/**/Cargo.toml') }}
+          restore-keys: cargo-android-arm64-
+
+      - name: Build & stage Android native libs (arm64-v8a)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: |
+          bash mobile/scripts/build-android.sh release
+          for f in libclypra_engine_ffi.so libclypra_android_jni.so libc++_shared.so; do
+            test -f "mobile/android-prototype/app/src/main/jniLibs/arm64-v8a/$f"
+          done
+
       - name: Cache Gradle packages
         uses: actions/cache@v4
         with:
@@ -232,7 +269,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.clypra.mobile.prototype
+          packageName: com.clypra.mobile
           releaseFiles: clypra-android-${{ steps.meta.outputs.version }}.aab
           track: ${{ inputs.android_track || 'internal' }}
           status: ${{ inputs.play_status || 'draft' }}

@@ -59,7 +59,7 @@ cat > "$APP_BUNDLE/Info.plist" <<PLIST
   <key>CFBundleExecutable</key>
   <string>Clypra</string>
   <key>CFBundleIdentifier</key>
-  <string>com.clypra.mobile.prototype</string>
+  <string>com.clypra.mobile</string>
   <key>CFBundleName</key>
   <string>Clypra</string>
   <key>CFBundleDisplayName</key>
