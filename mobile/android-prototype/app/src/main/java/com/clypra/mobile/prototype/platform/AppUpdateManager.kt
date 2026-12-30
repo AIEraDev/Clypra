@@ -167,7 +167,7 @@ object AppUpdateManager {
                     return@execute
                 }
 
-                val cached = existingValidApk(appCtx, parsed)
+                val cached = if (BuildConfig.SELF_UPDATE_ENABLED) existingValidApk(appCtx, parsed) else null
                 if (cached != null) {
                     mainHandler.post {
                         updateInfo = parsed
@@ -186,7 +186,7 @@ object AppUpdateManager {
                     errorMessage = null
                 }
 
-                if (autoDownload && parsed.apkUrl != null) {
+                if (BuildConfig.SELF_UPDATE_ENABLED && autoDownload && parsed.apkUrl != null) {
                     startDownload(appCtx, parsed)
                 }
             } catch (t: Throwable) {
@@ -206,7 +206,7 @@ object AppUpdateManager {
 
     fun retryDownload(context: Context) {
         val info = updateInfo ?: return
-        if (info.apkUrl == null) {
+        if (!BuildConfig.SELF_UPDATE_ENABLED || info.apkUrl == null) {
             openStoreOrInstall(context)
             return
         }
@@ -214,6 +214,7 @@ object AppUpdateManager {
     }
 
     private fun startDownload(appCtx: Context, info: MobileUpdateInfo) {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         val apkUrl = info.apkUrl ?: return
         if (downloadRunning) return
         downloadRunning = true
@@ -336,7 +337,7 @@ object AppUpdateManager {
     fun openStoreOrInstall(context: Context): String? {
         val info = updateInfo ?: return null
         val apk = downloadedApkFile
-        if (status == MobileUpdateStatus.DOWNLOADED && apk != null && apk.exists()) {
+        if (BuildConfig.SELF_UPDATE_ENABLED && status == MobileUpdateStatus.DOWNLOADED && apk != null && apk.exists()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

@@ -168,25 +168,30 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Build signed Android Release APK & AAB
+      - name: Build signed Android Release APK (web) & AAB (play)
         working-directory: mobile/android-prototype
         env:
           ANDROID_VERSION_CODE: ${{ steps.meta.outputs.build_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease bundleRelease lintVitalRelease --console=plain
+        run: ./gradlew assembleWebRelease bundlePlayRelease lintVitalWebRelease lintVitalPlayRelease --console=plain
 
-      - name: Verify APK signature & AAB presence
+      - name: Verify APK signature, AAB presence & Play permission compliance
         run: |
-          APK="mobile/android-prototype/app/build/outputs/apk/release/app-release.apk"
-          AAB="mobile/android-prototype/app/build/outputs/bundle/release/app-release.aab"
+          APK="mobile/android-prototype/app/build/outputs/apk/web/release/app-web-release.apk"
+          AAB="mobile/android-prototype/app/build/outputs/bundle/playRelease/app-play-release.aab"
+          PLAY_MANIFEST="mobile/android-prototype/app/build/intermediates/merged_manifests/playRelease/processPlayReleaseManifest/AndroidManifest.xml"
           if [ ! -f "$APK" ]; then
-            echo "::error::Expected signed APK at $APK"
+            echo "::error::Expected signed web APK at $APK"
             exit 1
           fi
           if [ ! -f "$AAB" ]; then
-            echo "::error::Expected signed AAB at $AAB"
+            echo "::error::Expected signed Play AAB at $AAB"
+            exit 1
+          fi
+          if [ -f "$PLAY_MANIFEST" ] && grep -q "REQUEST_INSTALL_PACKAGES" "$PLAY_MANIFEST"; then
+            echo "::error::Play AAB must NOT declare REQUEST_INSTALL_PACKAGES!"
             exit 1
           fi
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
@@ -209,9 +214,9 @@ jobs:
           IOS_STORE_URL: ${{ inputs.ios_store_url }}
           NOTES: ${{ inputs.notes }}
         run: |
-          cp mobile/android-prototype/app/build/outputs/apk/release/app-release.apk \
+          cp mobile/android-prototype/app/build/outputs/apk/web/release/app-web-release.apk \
              "clypra-android-${VERSION}.apk"
-          cp mobile/android-prototype/app/build/outputs/bundle/release/app-release.aab \
+          cp mobile/android-prototype/app/build/outputs/bundle/playRelease/app-play-release.aab \
              "clypra-android-${VERSION}.aab"
 
           ARGS=(

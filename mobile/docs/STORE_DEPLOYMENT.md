@@ -74,7 +74,16 @@ Go to **Actions → Publish Mobile Release → Run workflow**:
 
 ---
 
-## 4. iOS Static Linking Notes
+## 4. Android Distribution Flavors (`web` vs `play`)
+- **`web` flavor (`assembleWebRelease` → `clypra-android-<ver>.apk`):** Includes `REQUEST_INSTALL_PACKAGES` via `app/src/web/AndroidManifest.xml` and sets `BuildConfig.SELF_UPDATE_ENABLED = true` so direct web APK installs can self-update from `mobile-latest.json`.
+- **`play` flavor (`bundlePlayRelease` → `clypra-android-<ver>.aab`):** Omits `REQUEST_INSTALL_PACKAGES` and sets `BuildConfig.SELF_UPDATE_ENABLED = false` for Google Play policy compliance (updates come from Play Store).
+- To light up the Worker endpoint `GET /api/v1/app-updates/mobile/latest` (reads `mobile-updates/latest.json` from R2), upload the generated `mobile-latest.json` after each release:
+  ```bash
+  wrangler r2 object put clypra-assets/mobile-updates/latest.json --remote \
+    --file mobile-latest.json --content-type application/json
+  ```
+
+## 5. iOS Static Linking Notes
 - App Store Connect rejects bare embedded `.dylib` files inside `Frameworks/`.
 - Release archives link `libclypra_engine_ffi.a` statically (see [`mobile/ios-prototype/project.yml`](../ios-prototype/project.yml)) alongside the static FFmpeg libs built by `mobile/scripts/build-ios.sh release iphoneos`.
 - `ITSAppUsesNonExemptEncryption` is set to `false` in `project.yml` so TestFlight builds clear export compliance automatically.
