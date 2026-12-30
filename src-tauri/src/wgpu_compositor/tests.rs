@@ -1928,7 +1928,7 @@ mod tests {
         let src_view = src_tex.create_view(&Default::default());
         let mask_view = mask_tex.create_view(&Default::default());
 
-        let mut comp = MultiTrackCompositor::new(&device, &queue, width, height);
+        let comp = MultiTrackCompositor::new(&device, &queue, width, height);
         let clear = Some(wgpu::Color::TRANSPARENT);
 
         let count_covered = |rgba: &[u8]| -> usize {
@@ -1988,5 +1988,303 @@ mod tests {
         let c_legacy = count_covered(legacy);
         assert_eq!(c_legacy, c_neutral, "legacy neutral cutout must match v1 neutral box area");
         assert_eq!(legacy, legacy_repeat, "legacy body_cutout must be bit-identical");
+    }
+
+    /// Real-wgpu contact sheet renderer for Intro Pop v1 (no-op unless CLYPRA_WGPU_SHEET_DIR is set).
+    #[tokio::test]
+    async fn kinetic_wgpu_contact_sheet_readback() {
+        use crate::wgpu_compositor::{
+            BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer,
+            MultiTrackCompositor, SeparableBlurPipeline,
+        };
+        let Ok(out_dir) = std::env::var("CLYPRA_WGPU_SHEET_DIR") else {
+            return;
+        };
+        let manifest_path = format!("{out_dir}/wgpu-sheet-inputs.json");
+        let manifest_raw = std::fs::read_to_string(&manifest_path).unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest_raw).unwrap();
+
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions::default())
+            .await
+            .expect("Metal/wgpu adapter required");
+        let adapter_info = adapter.get_info();
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default(), None)
+            .await
+            .unwrap();
+
+        let blur_pipe = SeparableBlurPipeline::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+        let mut telemetry = Vec::new();
+
+        for seq in manifest["sequences"].as_array().unwrap() {
+            let id = seq["id"].as_str().unwrap();
+            let width = seq["width"].as_u64().unwrap() as u32;
+            let height = seq["height"].as_u64().unwrap() as u32;
+            let behind_matte = seq["behindMatte"].as_bool().unwrap_or(false);
+
+            let comp = MultiTrackCompositor::new(&device, &queue, width, height);
+
+            // Gradient studio backdrop + synthetic subject silhouette/matte for behind-subject sequence.
+            let mut bg_rgba = vec![0u8; (width * height * 4) as usize];
+            let mut fg_rgba = vec![0u8; (width * height * 4) as usize];
+            let mut matte_rgba = vec![0u8; (width * height * 4) as usize];
+            for y in 0..height {
+                let fy = y as f32 / height as f32;
+                for x in 0..width {
+                    let fx = x as f32 / width as f32;
+                    let i = ((y * width + x) * 4) as usize;
+                    bg_rgba[i] = (14.0 + fx * 18.0) as u8;
+                    bg_rgba[i + 1] = (20.0 + fy * 22.0) as u8;
+                    bg_rgba[i + 2] = (34.0 + (1.0 - fy) * 28.0) as u8;
+                    bg_rgba[i + 3] = 255;
+
+                    if behind_matte {
+                        // Synthetic torso/head silhouette centered at x=0.5 so "behind" beat clearly passes behind it.
+                        let hx = (fx - 0.5) / 0.085;
+                        let hy = (fy - 0.28) / 0.14;
+                        let bx = (fx - 0.5) / 0.17;
+                        let by = (fy - 0.72) / 0.34;
+                        let inside = (hx * hx + hy * hy <= 1.0) || (bx * bx + by * by <= 1.0);
+                        if inside {
+                            fg_rgba[i] = 48;
+                            fg_rgba[i + 1] = 112;
+                            fg_rgba[i + 2] = 168;
+                            fg_rgba[i + 3] = 255;
+                            matte_rgba[i + 3] = 255;
+                        }
+                    }
+                }
+            }
+
+            let upload = |label: &str, data: &[u8], w: u32, h: u32| {
+                let tex = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+                queue.write_texture(
+                    tex.as_image_copy(),
+                    data,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(w * 4),
+                        rows_per_image: Some(h),
+                    },
+                    wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                );
+                tex
+            };
+
+            let bg_tex = upload("bg", &bg_rgba, width, height);
+            let fg_tex = upload("fg_subj", &fg_rgba, width, height);
+            let matte_tex = upload("matte_subj", &matte_rgba, width, height);
+            let bg_view = bg_tex.create_view(&Default::default());
+            let fg_view = fg_tex.create_view(&Default::default());
+            let matte_view = matte_tex.create_view(&Default::default());
+
+            // Upload each retained beat texture ONCE.
+            let mut beat_tex_map: std::collections::HashMap<String, (wgpu::Texture, u32, u32)> =
+                std::collections::HashMap::new();
+            for (rk, meta) in seq["beats"].as_object().unwrap() {
+                let bytes = std::fs::read(meta["file"].as_str().unwrap()).unwrap();
+                let bw = meta["width"].as_u64().unwrap() as u32;
+                let bh = meta["height"].as_u64().unwrap() as u32;
+                let tex = upload(&format!("beat_{rk}"), &bytes, bw, bh);
+                beat_tex_map.insert(rk.clone(), (tex, bw, bh));
+            }
+
+            for (fi, frame) in seq["frames"].as_array().unwrap().iter().enumerate() {
+                let mut blurred_views: Vec<(wgpu::TextureView, String, f32, f32, f32, f32, f32, f32, u32, u32)> =
+                    Vec::new();
+
+                // Prepare per-beat views (running real 2-pass separable Gaussian blur when blurRadiusPx > 0.25).
+                for st in frame["states"].as_array().unwrap() {
+                    let opacity = st["opacity"].as_f64().unwrap_or(0.0) as f32;
+                    if opacity <= 0.001 {
+                        continue;
+                    }
+                    let rk = st["rasterKey"].as_str().unwrap();
+                    let Some((src_tex, bw, bh)) = beat_tex_map.get(rk) else { continue };
+                    let blur_px = st["blurRadiusPx"].as_f64().unwrap_or(0.0) as f32;
+                    let view = if blur_px > 0.25 {
+                        let tmp = device.create_texture(&wgpu::TextureDescriptor {
+                            label: Some("k_blur_tmp"),
+                            size: wgpu::Extent3d { width: *bw, height: *bh, depth_or_array_layers: 1 },
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8Unorm,
+                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                            view_formats: &[],
+                        });
+                        let dst = device.create_texture(&wgpu::TextureDescriptor {
+                            label: Some("k_blur_dst"),
+                            size: wgpu::Extent3d { width: *bw, height: *bh, depth_or_array_layers: 1 },
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8Unorm,
+                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                            view_formats: &[],
+                        });
+                        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                        blur_pipe.encode_blur_passes(
+                            &device,
+                            &mut enc,
+                            &src_tex.create_view(&Default::default()),
+                            &tmp.create_view(&Default::default()),
+                            &dst.create_view(&Default::default()),
+                            *bw,
+                            *bh,
+                            blur_px,
+                        );
+                        queue.submit(Some(enc.finish()));
+                        dst.create_view(&Default::default())
+                    } else {
+                        src_tex.create_view(&Default::default())
+                    };
+                    blurred_views.push((
+                        view,
+                        st["plane"].as_str().unwrap_or("front").to_string(),
+                        st["tx"].as_f64().unwrap() as f32,
+                        st["ty"].as_f64().unwrap() as f32,
+                        st["sx"].as_f64().unwrap() as f32,
+                        st["sy"].as_f64().unwrap() as f32,
+                        st["rotDeg"].as_f64().unwrap() as f32,
+                        opacity,
+                        *bw,
+                        *bh,
+                    ));
+                }
+
+                fn make_beat_layer<'a>(
+                    entry: &'a (wgpu::TextureView, String, f32, f32, f32, f32, f32, f32, u32, u32),
+                    z: i32,
+                    width: u32,
+                    height: u32,
+                ) -> CompositeLayer<'a> {
+                    let (ref view, _, tx, ty, sx, sy, rot_deg, opacity, bw, bh) = *entry;
+                    CompositeLayer {
+                        texture_view: view,
+                        lut: None,
+                        z_index: z,
+                        opacity,
+                        blend_mode: BlendMode::Normal,
+                        transform: LayerTransform {
+                            translate_x: (tx - 0.5) * 2.0,
+                            translate_y: (0.5 - ty) * 2.0,
+                            scale_x: (bw as f32 / width as f32) * sx,
+                            scale_y: (bh as f32 / height as f32) * sy,
+                            rotation_rad: -rot_deg.to_radians(),
+                            canvas_aspect_ratio: width as f32 / height as f32,
+                        },
+                        crop: CropMargins::default(),
+                        color_grade: ColorGradeUniforms::default(),
+                        mask_view: None,
+                        body_effect: BodyEffectUniforms::default(),
+                        chroma_key: ChromaKeyUniforms::default(),
+                        is_premultiplied: true,
+                    }
+                }
+
+                let mut layers: Vec<CompositeLayer<'_>> = vec![CompositeLayer {
+                    texture_view: &bg_view,
+                    lut: None,
+                    z_index: 0,
+                    opacity: 1.0,
+                    blend_mode: BlendMode::Normal,
+                    transform: LayerTransform {
+                        translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                        rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+                    },
+                    crop: CropMargins::default(),
+                    color_grade: ColorGradeUniforms::default(),
+                    mask_view: None,
+                    body_effect: BodyEffectUniforms::default(),
+                    chroma_key: ChromaKeyUniforms::default(),
+                    is_premultiplied: false,
+                }];
+
+                let mut z = 1;
+                for entry in &blurred_views {
+                    if entry.1 == "behind" {
+                        layers.push(make_beat_layer(entry, z, width, height));
+                        z += 1;
+                    }
+                }
+                if behind_matte {
+                    layers.push(CompositeLayer {
+                        texture_view: &fg_view,
+                        lut: None,
+                        z_index: z,
+                        opacity: 1.0,
+                        blend_mode: BlendMode::Normal,
+                        transform: LayerTransform {
+                            translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                            rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+                        },
+                        crop: CropMargins::default(),
+                        color_grade: ColorGradeUniforms::default(),
+                        mask_view: Some(&matte_view),
+                        body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, 0.002, 0.001, width as f32),
+                        chroma_key: ChromaKeyUniforms::default(),
+                        is_premultiplied: false,
+                    });
+                    z += 1;
+                }
+                for entry in &blurred_views {
+                    if entry.1 != "behind" {
+                        layers.push(make_beat_layer(entry, z, width, height));
+                        z += 1;
+                    }
+                }
+
+                let (rgba, compose_us, readback_us, _map_us) = comp
+                    .render_to_rgba_bytes_with_size_timed(
+                        &device,
+                        &queue,
+                        width,
+                        height,
+                        &layers,
+                        Some(wgpu::Color::BLACK),
+                    )
+                    .await
+                    .unwrap();
+
+                let raw_out = format!("{out_dir}/wgpu_{id}_{fi:02}.rgba");
+                std::fs::write(&raw_out, &rgba).unwrap();
+                telemetry.push(serde_json::json!({
+                    "seqId": id,
+                    "frameSlot": fi,
+                    "sourceFrameIndex": frame["frameIndex"],
+                    "timeSec": frame["timeSec"],
+                    "width": width,
+                    "height": height,
+                    "file": raw_out,
+                    "composeUs": compose_us,
+                    "readbackUs": readback_us,
+                }));
+            }
+        }
+
+        let telem_json = serde_json::json!({
+            "renderPath": "real-wgpu-metal",
+            "adapterName": adapter_info.name,
+            "adapterBackend": format!("{:?}", adapter_info.backend),
+            "frames": telemetry,
+        });
+        std::fs::write(
+            format!("{out_dir}/wgpu-sheet-telemetry.json"),
+            serde_json::to_string_pretty(&telem_json).unwrap(),
+        )
+        .unwrap();
+        println!("WGPU_SHEET_COMPLETE frames={} adapter={}", telemetry.len(), adapter_info.name);
     }
 }
