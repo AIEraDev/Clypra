@@ -15,11 +15,23 @@ android {
         } else {
             "0.1.0"
         }
-        applicationId = "com.clypra.mobile.prototype"
+        applicationId = "com.clypra.mobile"
         minSdk = 24
         targetSdk = 34
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
         versionName = sharedVersion
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("web") {
+            dimension = "distribution"
+            buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "SELF_UPDATE_ENABLED", "false")
+        }
     }
 
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

@@ -54,9 +54,9 @@ jobs:
           key: gradle-mobile-${{ hashFiles('mobile/android-prototype/**/*.gradle*', 'mobile/android-prototype/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-mobile-
 
-      - name: Build Android Debug APK & Lint
+      - name: Build Android Debug APKs (web & play) & Lint
         working-directory: mobile/android-prototype
-        run: ./gradlew assembleDebug lintDebug --console=plain
+        run: ./gradlew assembleWebDebug assemblePlayDebug lintWebDebug lintPlayDebug --console=plain
 
       - name: Run Android pure unit tests & golden fixtures
         run: bash mobile/android-prototype/Tests/run_unit_tests.sh

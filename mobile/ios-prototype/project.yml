@@ -27,7 +27,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Clypra
-        PRODUCT_BUNDLE_IDENTIFIER: com.clypra.mobile.prototype
+        PRODUCT_BUNDLE_IDENTIFIER: com.clypra.mobile
         MARKETING_VERSION: $(CLYPRA_VERSION)
         CURRENT_PROJECT_VERSION: $(CLYPRA_BUILD_NUMBER)
         INFOPLIST_KEY_CFBundleDisplayName: Clypra

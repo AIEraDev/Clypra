@@ -6,8 +6,8 @@ This guide covers one-time store setup, GitHub Actions secrets, and how to ship 
 
 | Field | Value / Source |
 | --- | --- |
-| Android `applicationId` | `com.clypra.mobile.prototype` |
-| iOS `PRODUCT_BUNDLE_IDENTIFIER` | `com.clypra.mobile.prototype` |
+| Android `applicationId` | `com.clypra.mobile` |
+| iOS `PRODUCT_BUNDLE_IDENTIFIER` | `com.clypra.mobile` |
 | Version (`versionName` / `MARKETING_VERSION`) | `mobile/VERSION` (or tag `mobile-vX.Y.Z` / workflow input `version`) |
 | Build number (`versionCode` / `CURRENT_PROJECT_VERSION`) | `GITHUB_RUN_NUMBER` (monotonic, overridable via `build_number`) |
 
@@ -16,15 +16,15 @@ This guide covers one-time store setup, GitHub Actions secrets, and how to ship 
 ## 1. One-Time Store Setup
 
 ### Google Play Console
-1. Create the app in Google Play Console with package name **`com.clypra.mobile.prototype`**.
+1. Create the app in Google Play Console with package name **`com.clypra.mobile`**.
 2. Upload the **first signed `.aab` manually** (Google Play requires the first bundle to be created in the Console before API uploads work). You can grab the signed `.aab` from the GitHub Release created by this workflow.
 3. In Google Cloud Console (linked to Play Console → **Users and permissions**):
    - Create a Service Account and generate a JSON key.
-   - Invite the service account email in Play Console with **Release manager** (or **Release to testing tracks** + **Manage testing tracks**) permission on `com.clypra.mobile.prototype`.
+   - Invite the service account email in Play Console with **Release manager** (or **Release to testing tracks** + **Manage testing tracks**) permission on `com.clypra.mobile`.
 4. Store the full JSON contents in GitHub Secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.
 
 ### Apple App Store Connect
-1. Register App ID **`com.clypra.mobile.prototype`** in Apple Developer Portal.
+1. Register App ID **`com.clypra.mobile`** in Apple Developer Portal.
 2. Create the matching app record in App Store Connect.
 3. Generate an **App Store Connect API Key** (Users and Access → Integrations → App Store Connect API → Team Keys, role: **App Manager**).
 4. Note the **Key ID**, **Issuer ID**, **Team ID** (Apple Developer Membership page), and download the `.p8` file once.
@@ -74,7 +74,16 @@ Go to **Actions → Publish Mobile Release → Run workflow**:
 
 ---
 
-## 4. iOS Static Linking Notes
+## 4. Android Distribution Flavors (`web` vs `play`)
+- **`web` flavor (`assembleWebRelease` → `clypra-android-<ver>.apk`):** Includes `REQUEST_INSTALL_PACKAGES` via `app/src/web/AndroidManifest.xml` and sets `BuildConfig.SELF_UPDATE_ENABLED = true` so direct web APK installs can self-update from `mobile-latest.json`.
+- **`play` flavor (`bundlePlayRelease` → `clypra-android-<ver>.aab`):** Omits `REQUEST_INSTALL_PACKAGES` and sets `BuildConfig.SELF_UPDATE_ENABLED = false` for Google Play policy compliance (updates come from Play Store).
+- To light up the Worker endpoint `GET /api/v1/app-updates/mobile/latest` (reads `mobile-updates/latest.json` from R2), upload the generated `mobile-latest.json` after each release:
+  ```bash
+  wrangler r2 object put clypra-assets/mobile-updates/latest.json --remote \
+    --file mobile-latest.json --content-type application/json
+  ```
+
+## 5. iOS Static Linking Notes
 - App Store Connect rejects bare embedded `.dylib` files inside `Frameworks/`.
 - Release archives link `libclypra_engine_ffi.a` statically (see [`mobile/ios-prototype/project.yml`](../ios-prototype/project.yml)) alongside the static FFmpeg libs built by `mobile/scripts/build-ios.sh release iphoneos`.
 - `ITSAppUsesNonExemptEncryption` is set to `false` in `project.yml` so TestFlight builds clear export compliance automatically.
