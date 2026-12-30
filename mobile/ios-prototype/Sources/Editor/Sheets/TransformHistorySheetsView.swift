@@ -170,8 +170,14 @@ struct TransformBlendSheetView: View {
                     }
                     Slider(value: Binding(
                         get: { Double(target.opacity) },
-                        set: { store.updateSelectedTransform(opacity: Float($0), label: "Opacity") }
-                    ), in: 0...1)
+                        set: { store.updateSelectedTransform(opacity: Float($0), label: "Adjust Opacity") }
+                    ), in: 0...1, onEditingChanged: { editing in
+                        if editing {
+                            store.beginHistoryGesture()
+                        } else {
+                            store.commitHistoryGesture("Adjust Opacity")
+                        }
+                    })
                     .tint(p.accentPrimary)
 
                     Text("BLEND MODE")

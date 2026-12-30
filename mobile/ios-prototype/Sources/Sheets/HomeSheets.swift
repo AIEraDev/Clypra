@@ -326,6 +326,7 @@ struct DebugScenarioSheetView: View {
                     Toggle("Permissions Granted", isOn: $store.scenario.permissionsGranted)
                     Toggle("Limited Photo Access", isOn: $store.scenario.limitedPhotoAccess)
                     Toggle("Online / Wi-Fi", isOn: $store.scenario.isOnline)
+                    Toggle("Slow Loading (Skeleton)", isOn: $store.scenario.slowLoad)
                     Toggle("Low Battery (11%)", isOn: $store.scenario.lowBattery)
                     Toggle("Frame-Time HUD", isOn: $store.scenario.showFrameHud)
                 }

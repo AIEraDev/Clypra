@@ -259,6 +259,7 @@ final class PrototypeStore: ObservableObject {
         let (w, h): (Int, Int) = {
             switch aspectRatio {
             case "16:9": return (1920, 1080)
+            case "4:5": return (1080, 1350)
             case "1:1": return (1080, 1080)
             case "21:9": return (2520, 1080)
             default: return (1080, 1920)
@@ -300,7 +301,7 @@ final class PrototypeStore: ObservableObject {
         showDebugMenu = false
 
         let primaryVisual = valid.first(where: { $0.kind != .audio }) ?? valid[0]
-        let supportedAspects: Set<String> = ["16:9", "9:16", "1:1", "21:9"]
+        let supportedAspects: Set<String> = ["16:9", "9:16", "4:5", "1:1", "21:9"]
         let aspect = supportedAspects.contains(primaryVisual.aspectLabel) ? primaryVisual.aspectLabel : defaultAspect
         let projectName = RealMediaImporter.suggestProjectName(primaryVisual.name, kind: primaryVisual.kind)
 
@@ -1681,7 +1682,23 @@ final class PrototypeStore: ObservableObject {
             }
             showToast("Applied effect: \(item.title)")
         case .bodyEffect:
-            showToast("\(item.title) requires an on-device subject matte (coming soon on mobile)")
+            guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
+                showToast("Add a video or image clip first")
+                return
+            }
+            let clearing = target.bodyEffectKind == item.title
+            executeCommand("Body FX \(item.title)") { tracks, clips in
+                (tracks, clips.map { c in
+                    var copy = c
+                    if c.id == target.id {
+                        copy.bodyEffectKind = clearing ? nil : item.title
+                        copy.catalogRevisionId = item.revisionId
+                        copy.catalogContentHash = item.contentHash
+                    }
+                    return copy
+                })
+            }
+            showToast(clearing ? "Removed body effect: \(item.title)" : "Applied \(item.title) (on-device matte)")
         case .transition:
             guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) else {
                 showToast("Add a video clip first")
@@ -2142,11 +2159,12 @@ final class PrototypeStore: ObservableObject {
     /// using its stored `fitMode`.
     func cycleProjectAspectRatio() {
         guard let current = activeProject else { return }
-        let order = ["9:16", "16:9", "1:1", "21:9"]
+        let order = ["9:16", "4:5", "16:9", "1:1", "21:9"]
         let idx = order.firstIndex(of: current.aspectRatio) ?? 0
         let nextRatio = order[(idx + 1) % order.count]
         let dims: (Int, Int) = switch nextRatio {
         case "16:9": (1920, 1080)
+        case "4:5": (1080, 1350)
         case "1:1": (1080, 1080)
         case "21:9": (2520, 1080)
         default: (1080, 1920)

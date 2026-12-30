@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -87,7 +88,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
     val isDark = palette.isDark
     val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
     val kind = store.activeCatalogKind
-    val supportsLiveAudition = kind == CatalogKind.FILTER || kind == CatalogKind.VIDEO_EFFECT || kind == CatalogKind.TRANSITION
+    val supportsLiveAudition = kind == CatalogKind.FILTER || kind == CatalogKind.VIDEO_EFFECT || kind == CatalogKind.BODY_EFFECT || kind == CatalogKind.TRANSITION
     val scope = rememberCoroutineScope()
 
     var searchText by remember { mutableStateOf("") }
@@ -110,7 +111,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
         it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE
     }
     val isStickerGrid = kind == CatalogKind.STICKER
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(kind, store.effectiveIsOnline) {
         selectedCategory = "All"
@@ -120,14 +121,15 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
+        scrimColor = if (supportsLiveAudition) Color.Black.copy(alpha = 0.08f) else BottomSheetDefaults.ScrimColor,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
-        dragHandle = { SheetDragHandlePill() },
-        modifier = Modifier.statusBarsPadding().fillMaxHeight(if (supportsLiveAudition) 0.62f else 0.94f)
+        dragHandle = { SheetDragHandlePill() }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .fillMaxHeight(if (supportsLiveAudition) 0.56f else 0.92f)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 12.dp),
@@ -401,6 +403,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                         val applied = when (item.kind) {
                             CatalogKind.FILTER -> activeClip?.filterPreset == item.title || activeClip?.filterPreset == item.id
                             CatalogKind.VIDEO_EFFECT -> activeClip?.effectKind == item.title || activeClip?.effectKind == item.id
+                            CatalogKind.BODY_EFFECT -> activeClip?.bodyEffectKind == item.title || activeClip?.bodyEffectKind == item.id
                             CatalogKind.TRANSITION -> activeClip?.transitionAfter == item.title || activeClip?.transitionAfter == item.id
                             else -> false
                         }

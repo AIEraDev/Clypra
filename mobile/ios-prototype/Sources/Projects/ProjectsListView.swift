@@ -204,6 +204,29 @@ struct ProjectsListView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(hairlineStrong, lineWidth: 0.5))
                     .padding(.top, 12)
+                } else if store.scenario.slowLoad {
+                    LazyVStack(spacing: 10) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            HStack(spacing: 12) {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(p.surfaceRaised)
+                                    .frame(width: 84, height: 52)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(p.surfaceRaised)
+                                        .frame(width: 140, height: 14)
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(p.surfaceRaised.opacity(0.65))
+                                        .frame(width: 96, height: 10)
+                                }
+                                Spacer()
+                            }
+                            .padding(10)
+                            .background(isDark ? p.surfaceCard : Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                    .padding(.bottom, 100)
                 } else if isGridView {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) {
                         ForEach(filtered) { proj in
@@ -245,8 +268,6 @@ struct ProjectsListView: View {
                                         Text(proj.name).font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
                                         Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.displayUpdatedAt(nowEpochMs: store.nowEpochMs))").font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
                                     }
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { store.openProject(proj.id) }
                                     Spacer(minLength: 0)
                                     Button {
                                         store.projectMenuTarget = proj
@@ -255,6 +276,12 @@ struct ProjectsListView: View {
                                     }
                                     .buttonStyle(.plain)
                                 }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 10))
+                            .onTapGesture { store.openProject(proj.id) }
+                            .onLongPressGesture {
+                                store.haptic(1)
+                                store.projectMenuTarget = proj
                             }
                         }
                     }
@@ -279,16 +306,19 @@ struct ProjectsListView: View {
                                     Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.displayUpdatedAt(nowEpochMs: store.nowEpochMs))")
                                         .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted).lineLimit(1)
                                     if proj.missingAssetCount > 0 {
-                                        Text("\(proj.missingAssetCount) missing clip")
-                                            .font(ClypraFont.sans(10.5, weight: .medium)).foregroundColor(p.warning)
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(p.warning.opacity(0.12))
-                                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "exclamationmark.triangle")
+                                                .font(.system(size: 10, weight: .semibold))
+                                            Text(proj.missingAssetCount == 1 ? "1 missing clip" : "\(proj.missingAssetCount) missing clips")
+                                                .font(ClypraFont.sans(10.5, weight: .medium))
+                                        }
+                                        .foregroundColor(p.warning)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(p.warning.opacity(0.12))
+                                        .clipShape(RoundedRectangle(cornerRadius: 5))
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                                .onTapGesture { store.openProject(proj.id) }
                                 Button {
                                     store.projectMenuTarget = proj
                                 } label: {
@@ -300,6 +330,12 @@ struct ProjectsListView: View {
                             .background(isDark ? p.surfaceCard : Color.white)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                             .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+                            .contentShape(RoundedRectangle(cornerRadius: 12))
+                            .onTapGesture { store.openProject(proj.id) }
+                            .onLongPressGesture {
+                                store.haptic(1)
+                                store.projectMenuTarget = proj
+                            }
                         }
                     }
                     .padding(.bottom, 100)

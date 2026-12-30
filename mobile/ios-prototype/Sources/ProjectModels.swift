@@ -109,6 +109,7 @@ struct Clip: Identifiable, Equatable, Codable {
     var vignette: Float? = nil
     var grainIntensity: Float? = nil
     var effectKind: String = "None"
+    var bodyEffectKind: String? = nil
     var transitionAfter: String? = nil
     var catalogRevisionId: String? = nil
     var catalogContentHash: String? = nil
@@ -192,6 +193,7 @@ struct Clip: Identifiable, Equatable, Codable {
             vignette: self.vignette,
             grainIntensity: self.grainIntensity,
             effectKind: self.effectKind,
+            bodyEffectKind: self.bodyEffectKind,
             transitionAfter: self.transitionAfter,
             catalogRevisionId: self.catalogRevisionId,
             catalogContentHash: self.catalogContentHash,

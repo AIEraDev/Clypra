@@ -219,6 +219,7 @@ struct SettingsView: View {
                                 HStack(spacing: 6) {
                                     ForEach([
                                         ("9:16", ClypraIconName.ratioVertical),
+                                        ("4:5", ClypraIconName.ratioVertical),
                                         ("16:9", ClypraIconName.ratioWidescreen),
                                         ("1:1", ClypraIconName.ratioSquare),
                                         ("21:9", ClypraIconName.ratioUltrawide)
@@ -321,7 +322,9 @@ struct SettingsView: View {
                                         .foregroundColor(p.textMuted)
                                 }
                                 GeometryReader { geo in
-                                    let w = max(geo.size.width - 6, 1)
+                                    let activeSegs = [draftFraction, cacheFraction, proxyFraction, exportsFraction].filter { $0 > 0 }.count
+                                    let gapTotal = CGFloat(max(0, activeSegs - 1) * 2)
+                                    let w = max(geo.size.width - gapTotal, 1)
                                     HStack(spacing: 2) {
                                         if draftFraction > 0 {
                                             Rectangle()
@@ -607,6 +610,12 @@ struct SettingsView: View {
         }
         .background(p.bgCanvas.ignoresSafeArea())
         .onAppear {
+            Task.detached(priority: .utility) {
+                let snap = UnifiedMobileCache.scan()
+                await MainActor.run { storageSnapshot = snap }
+            }
+        }
+        .onChange(of: "\(store.projects.count)-\(store.proxyEditingEnabled)") { _, _ in
             Task.detached(priority: .utility) {
                 let snap = UnifiedMobileCache.scan()
                 await MainActor.run { storageSnapshot = snap }

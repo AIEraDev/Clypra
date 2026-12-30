@@ -175,6 +175,12 @@ fun CaptureScreen(store: PrototypeStore) {
                 }
             )
         } else {
+            val hasPhysicalCamera = remember(context) {
+                runCatching {
+                    val mgr = context.getSystemService(android.hardware.camera2.CameraManager::class.java)
+                    mgr?.cameraIdList?.isNotEmpty() == true
+                }.getOrDefault(true)
+            }
             Column(
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -189,7 +195,30 @@ fun CaptureScreen(store: PrototypeStore) {
                 ) {
                     Icon(painterResource(ClypraIcons.LaunchCameraBooth), contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(28.dp))
                 }
-                Text("Camera access needed", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (!hasPhysicalCamera) {
+                    Text("Camera unavailable", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "No camera was detected on this device. Import existing videos or photos to start editing.",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary),
+                        onClick = {
+                            holder.release()
+                            store.returnFromCapture()
+                            if (store.projects.isEmpty()) {
+                                store.createProject("Imported Edit", store.defaultAspect, openPickerAfter = true)
+                            } else {
+                                store.openProject(store.projects.first().id)
+                                store.activeSheet = com.clypra.mobile.prototype.state.EditorSheet.MEDIA_PICKER
+                            }
+                        }
+                    ) { Text("Import Media", fontWeight = FontWeight.Bold) }
+                } else {
+                    Text("Camera access needed", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Enable Camera access to record real video clips straight into Clypra.",
                     color = Color.White.copy(alpha = 0.7f),
@@ -210,6 +239,7 @@ fun CaptureScreen(store: PrototypeStore) {
                         }
                     }
                 ) { Text(if (permissionRequested) "Open Settings" else "Allow Camera", fontWeight = FontWeight.Bold) }
+                }
             }
         }
 

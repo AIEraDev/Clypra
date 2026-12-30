@@ -46,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -1851,13 +1852,20 @@ private fun TimelineOverviewMinimap(
             .height(TimelineMetrics.MinimapHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .width(headerW)
                 .fillMaxHeight()
                 .background(palette.timelineRulerBg),
-            contentAlignment = Alignment.Center
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
         ) {
+            Icon(
+                imageVector = Icons.Outlined.Map,
+                contentDescription = null,
+                tint = palette.textMuted.copy(alpha = 0.65f),
+                modifier = Modifier.size(8.5.dp)
+            )
             Text(
                 text = "MAP",
                 color = palette.textMuted.copy(alpha = 0.65f),

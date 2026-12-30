@@ -16,15 +16,20 @@ struct ProjectQueryStats {
 func filterAndSortProjects(
     _ projects: [Project],
     filter: ProjectFilterOption,
-    sortByName: Bool
+    sortByName: Bool,
+    searchQuery: String = ""
 ) -> [Project] {
+    let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     let filtered = projects.filter { pr in
-        switch filter {
-        case .all: return true
-        case .vertical: return pr.aspectRatio == "9:16"
-        case .wide: return pr.aspectRatio == "16:9"
-        case .missing: return pr.missingAssetCount > 0
+        let matchesFilter: Bool = switch filter {
+        case .all: true
+        case .vertical: pr.aspectRatio == "9:16"
+        case .wide: pr.aspectRatio == "16:9"
+        case .missing: pr.missingAssetCount > 0
         }
+        if !matchesFilter { return false }
+        if q.isEmpty { return true }
+        return pr.name.lowercased().contains(q) || pr.aspectRatio.lowercased().contains(q)
     }
     if sortByName {
         return filtered.sorted { $0.name.lowercased() < $1.name.lowercased() }

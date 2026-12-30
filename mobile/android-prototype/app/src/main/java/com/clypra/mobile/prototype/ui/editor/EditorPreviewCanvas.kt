@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -411,6 +412,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     if (baseVisual.speed != 1f) add("${baseVisual.speed}x")
                     if (baseVisual.filterPreset != "None") add(baseVisual.filterPreset)
                     if (baseVisual.effectKind != "None") add(baseVisual.effectKind)
+                    baseVisual.bodyEffectKind?.takeIf { it.isNotBlank() }?.let { add(it) }
                 }
                 if (badges.isNotEmpty()) {
                     Box(
@@ -453,6 +455,100 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 },
                 modifier = Modifier.fillMaxSize()
             )
+        }
+
+        // Throttled on-device Body FX preview overlay + one-tap remove pill (Android ML Kit)
+        val activeBodyClip = baseVisual?.takeIf {
+            !it.bodyEffectKind.isNullOrBlank() && it.mediaAssetId?.startsWith("/") == true
+        }
+        if (activeBodyClip != null) {
+            val bfxName = activeBodyClip.bodyEffectKind!!
+            val bfxSpec = remember(bfxName) {
+                com.clypra.mobile.prototype.engine.BodyEffectSpec.resolve(bfxName)
+            }
+            if (bfxSpec != null) {
+                val srcSec = ((store.playheadSec - activeBodyClip.startTimeSec).coerceAtLeast(0.0) *
+                    activeBodyClip.speed.toDouble().coerceIn(0.25, 4.0) + activeBodyClip.trimStartSec)
+                val qBucket = (srcSec * 5.0).toInt() // 200 ms buckets for smooth, non-blocking preview
+                var fxBitmap by remember(activeBodyClip.id, bfxName) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                LaunchedEffect(activeBodyClip.id, activeBodyClip.mediaAssetId, bfxName, qBucket) {
+                    val path = activeBodyClip.mediaAssetId ?: return@LaunchedEffect
+                    val rendered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val rawBmp = if (activeBodyClip.kind == ClipKind.IMAGE) {
+                                android.graphics.BitmapFactory.decodeFile(path)
+                            } else {
+                                val mmr = android.media.MediaMetadataRetriever()
+                                try {
+                                    mmr.setDataSource(path)
+                                    mmr.getFrameAtTime(
+                                        (qBucket * 200_000L).coerceAtLeast(0L),
+                                        android.media.MediaMetadataRetriever.OPTION_CLOSEST
+                                    )
+                                } finally {
+                                    runCatching { mmr.release() }
+                                }
+                            } ?: return@runCatching null
+                            val tw = 270
+                            val th = ((tw.toFloat() / rawBmp.width.coerceAtLeast(1)) * rawBmp.height).toInt().coerceAtLeast(1)
+                            val scaled = android.graphics.Bitmap.createScaledBitmap(rawBmp, tw, th, true)
+                            if (scaled !== rawBmp) rawBmp.recycle()
+                            val res = com.clypra.mobile.prototype.engine.BodyEffectRenderer.renderOverlayBitmap(
+                                scaled, bfxSpec, qBucket * 0.2
+                            )
+                            scaled.recycle()
+                            res
+                        }.getOrNull()
+                    }
+                    if (rendered != null) {
+                        val old = fxBitmap
+                        fxBitmap = rendered
+                        if (old != null && old !== rendered && !old.isRecycled) old.recycle()
+                    }
+                }
+                DisposableEffect(activeBodyClip.id, bfxName) {
+                    onDispose {
+                        fxBitmap?.takeIf { !it.isRecycled }?.recycle()
+                        fxBitmap = null
+                    }
+                }
+                fxBitmap?.takeIf { !it.isRecycled }?.let { bmp ->
+                    val isCutout = bfxSpec.kind == com.clypra.mobile.prototype.engine.BodyEffectSpec.Kind.CUTOUT
+                    androidx.compose.foundation.Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = bfxName,
+                        contentScale = if (activeBodyClip.fitMode == "Fill") androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (isCutout) Modifier.background(Color.Black) else Modifier)
+                    )
+                }
+            }
+            // One-tap active Body FX badge + clear control
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xCC0A1922))
+                    .border(0.75.dp, Color(0x9900FFFF), RoundedCornerShape(6.dp))
+                    .clickable {
+                        val targetId = activeBodyClip.id
+                        store.executeCommand("Remove $bfxName") { tracks, clips ->
+                            tracks to clips.map { if (it.id == targetId) it.copy(bodyEffectKind = null) else it }
+                        }
+                        store.showToast("Removed $bfxName")
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    "✦ $bfxName  ×",
+                    color = Color(0xFF7CF7FF),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
         }
 
         // Clipped painted overlays, texts & word-timed captions inside the canvas frame (matches desktop Program Monitor!)

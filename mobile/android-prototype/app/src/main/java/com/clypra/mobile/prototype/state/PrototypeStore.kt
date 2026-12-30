@@ -1603,7 +1603,22 @@ class PrototypeStore {
                 showToast("Applied effect: ${item.title}")
             }
             CatalogKind.BODY_EFFECT -> {
-                showToast("${item.title} requires an on-device subject matte (coming soon on mobile)")
+                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
+                if (target == null) {
+                    showToast("Add a video or image clip first")
+                    return
+                }
+                executeCommand("Body FX ${item.title}", flashClipId = target.id) { tracks, clips ->
+                    tracks to clips.map {
+                        if (it.id == target.id) it.copy(
+                            bodyEffectKind = if (it.bodyEffectKind == item.title) null else item.title,
+                            catalogRevisionId = item.revisionId,
+                            catalogContentHash = item.contentHash
+                        ) else it
+                    }
+                }
+                val cleared = target.bodyEffectKind == item.title
+                showToast(if (cleared) "Removed body effect: ${item.title}" else "Applied ${item.title} (on-device matte)")
             }
             CatalogKind.TRANSITION -> {
                 val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO }

@@ -128,7 +128,7 @@ struct SourceRangeSheetView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 290)
+            .frame(height: 280)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 0.75))
 

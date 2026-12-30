@@ -170,7 +170,7 @@ private fun flowSummaryBadges(project: Project?): List<String> {
         ?: project.clips.firstOrNull { it.filterPreset != "None" && it.filterPreset.isNotEmpty() })?.let {
         out.add("LUT: ${friendlyFlowLut(it.filterPreset)}")
     }
-    val fxCount = project.clips.count { it.effectKind != "None" && it.effectKind.isNotEmpty() }
+    val fxCount = project.clips.count { (it.effectKind != "None" && it.effectKind.isNotEmpty()) || !it.bodyEffectKind.isNullOrBlank() }
     if (fxCount > 0) out.add("FX ($fxCount)")
     val textCount = project.clips.count { it.kind == ClipKind.TEXT }
     if (textCount > 0) out.add("Text ($textCount)")
@@ -657,7 +657,7 @@ private fun ExportConfigureStage(
                             shape = CircleShape,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp)
+                                .padding(10.dp)
                         ) {
                             Text(
                                 store.formatTimecode(proj.totalDurationSec),

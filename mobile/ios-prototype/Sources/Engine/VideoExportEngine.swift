@@ -419,7 +419,8 @@ final class VideoExportEngine: ObservableObject {
                     grainIntensity: Double(c.grainIntensity ?? 0),
                     lutSize: lutSize,
                     lutFloatData: lutFloatData,
-                    lutIntensity: max(0, min(1, effFilter.intensity))
+                    lutIntensity: max(0, min(1, effFilter.intensity)),
+                    bodyEffectSpec: BodyEffectSpec.resolve(nameOrId: c.bodyEffectKind)
                 )
             }
             onProgress(0.04, "Preparing text & effects…")
@@ -508,6 +509,14 @@ final class VideoExportEngine: ObservableObject {
                                     }
                                 }
                             }
+                        }
+                        if let bfx = w.bodyEffectSpec {
+                            fitted = BodyEffectRenderer.shared.apply(
+                                to: fitted,
+                                spec: bfx,
+                                timeSec: max(0, tSec - w.startSec),
+                                fast: false
+                            )
                         }
                         let effOpacity = CGFloat(kf?.opacity ?? 1.0)
                         if effOpacity < 0.999 {
@@ -905,6 +914,7 @@ final class VideoExportEngine: ObservableObject {
         let lutSize: Int
         let lutFloatData: Data?
         let lutIntensity: Float
+        let bodyEffectSpec: BodyEffectSpec?
     }
 
     nonisolated private static func compositeCI(foreground: CIImage, over background: CIImage, blendMode: String) -> CIImage {

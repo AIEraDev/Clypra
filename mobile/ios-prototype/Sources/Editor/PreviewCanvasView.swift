@@ -1,4 +1,6 @@
 import SwiftUI
+import AVFoundation
+import CoreImage
 
 struct PreviewCanvasView: View {
     @ObservedObject var store: PrototypeStore
@@ -33,7 +35,7 @@ struct PreviewCanvasView: View {
 
     var body: some View {
         let p = store.palette
-        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "21:9" ? 21.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : 9.0/16.0))
+        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "21:9" ? 21.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : (project.aspectRatio == "4:5" ? 4.0/5.0 : 9.0/16.0)))
         let active = store.activeClipsAt(store.playheadSec)
         let base = active.first { $0.kind == .video || $0.kind == .image }
         let overlays = active.filter { ($0.kind == .video || $0.kind == .image) && $0.id != base?.id }
@@ -117,7 +119,8 @@ struct PreviewCanvasView: View {
                 let badges = [
                     b.speed != 1.0 ? String(format: "%.1fx", b.speed) : nil,
                     b.filterPreset != "None" ? Self.displayFilterLabel(b.filterPreset) : nil,
-                    b.effectKind != "None" ? b.effectKind : nil
+                    b.effectKind != "None" ? b.effectKind : nil,
+                    (b.bodyEffectKind?.isEmpty == false) ? b.bodyEffectKind : nil
                 ].compactMap { $0 }
                 if !badges.isEmpty {
                     VStack {
@@ -200,7 +203,7 @@ struct PreviewCanvasView: View {
                             .background(Color.black.opacity(0.62))
                             .clipShape(Capsule())
                         Spacer()
-                        Text("Compare")
+                        Text("Hold to compare")
                             .font(ClypraFont.sans(10, weight: .medium))
                             .foregroundColor(.white.opacity(0.85))
                             .lineLimit(1)
@@ -210,7 +213,7 @@ struct PreviewCanvasView: View {
                             .clipShape(Capsule())
                     }
                     .padding(.horizontal, 8)
-                    .padding(.top, 32)
+                    .padding(.top, 10)
                     Spacer()
                 }
                 .allowsHitTesting(false)
@@ -235,6 +238,52 @@ struct PreviewCanvasView: View {
                         .offset(x: CGFloat(ox) * canvasSize.width + CGFloat(anim.translateX), y: CGFloat(oy) * canvasSize.height + CGFloat(anim.translateY))
                         .allowsHitTesting(false)
                 }
+            }
+
+            // Throttled on-device Body FX preview overlay + one-tap remove pill (Apple Vision)
+            if let b = base,
+               let bfxName = b.bodyEffectKind, !bfxName.isEmpty,
+               let path = b.mediaAssetId, path.hasPrefix("/"),
+               let spec = BodyEffectSpec.resolve(nameOrId: bfxName) {
+                let srcSec = max(0, store.playheadSec - b.startTimeSec) * max(0.25, min(4.0, Double(b.speed))) + b.trimStartSec
+                let qBucket = Int(srcSec * 5.0) // 200 ms buckets for smooth, non-blocking preview
+                BodyEffectPreviewOverlayView(
+                    clipId: b.id,
+                    mediaPath: path,
+                    isImage: b.kind == .image,
+                    fitFill: b.fitMode == "Fill",
+                    spec: spec,
+                    timeBucket: qBucket
+                )
+                .allowsHitTesting(false)
+
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button {
+                            let targetId = b.id
+                            store.executeCommand("Remove \(bfxName)") { tracks, clips in
+                                (tracks, clips.map { c in
+                                    var copy = c
+                                    if c.id == targetId { copy.bodyEffectKind = nil }
+                                    return copy
+                                })
+                            }
+                            store.showToast("Removed \(bfxName)")
+                        } label: {
+                            Text("✦ \(bfxName)  ×")
+                                .font(ClypraFont.sans(10, weight: .semibold))
+                                .foregroundColor(Color(hex: 0x7CF7FF))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Color(hex: 0x0A1922).opacity(0.82))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0x00FFFF).opacity(0.6), lineWidth: 0.75))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                .padding(8)
             }
 
             ForEach(texts) { t in
@@ -958,6 +1007,66 @@ private struct StudioCaptionFrameView: View {
                 guard let rendered else { return }
                 self.lastIdentity = identity
                 self.lastImg = rendered
+            }
+        }
+    }
+}
+
+private struct BodyEffectPreviewOverlayView: View {
+    let clipId: String
+    let mediaPath: String
+    let isImage: Bool
+    let fitFill: Bool
+    let spec: BodyEffectSpec
+    let timeBucket: Int
+
+    @State private var renderedImage: UIImage? = nil
+    nonisolated private static let ciContext = CIContext()
+
+    var body: some View {
+        let taskKey = "\(clipId):\(mediaPath):\(spec.kind.rawValue):\(timeBucket)"
+        Group {
+            if let img = renderedImage {
+                ZStack {
+                    if spec.kind == .cutout { Color.black }
+                    Image(uiImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: fitFill ? .fill : .fit)
+                }
+            }
+        }
+        .task(id: taskKey) {
+            let path = mediaPath
+            let isImg = isImage
+            let s = spec
+            let tSec = Double(timeBucket) * 0.2
+            let outImg = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                let sourceCI: CIImage?
+                if isImg {
+                    if let ui = UIImage(contentsOfFile: path), let ci = CIImage(image: ui) {
+                        sourceCI = ci
+                    } else {
+                        sourceCI = nil
+                    }
+                } else {
+                    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+                    let gen = AVAssetImageGenerator(asset: asset)
+                    gen.appliesPreferredTrackTransform = true
+                    gen.maximumSize = CGSize(width: 320, height: 568)
+                    let cm = CMTime(seconds: max(0, tSec), preferredTimescale: 600)
+                    if let cg = try? gen.copyCGImage(at: cm, actualTime: nil) {
+                        sourceCI = CIImage(cgImage: cg)
+                    } else {
+                        sourceCI = nil
+                    }
+                }
+                guard let ci = sourceCI else { return nil }
+                let fx = BodyEffectRenderer.shared.apply(to: ci, spec: s, timeSec: tSec, fast: true)
+                guard let cgOut = Self.ciContext.createCGImage(fx, from: fx.extent) else { return nil }
+                return UIImage(cgImage: cgOut)
+            }.value
+            if !Task.isCancelled, let outImg {
+                renderedImage = outImg
             }
         }
     }

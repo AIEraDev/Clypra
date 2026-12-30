@@ -766,6 +766,7 @@ private struct ClipActionSheetView: View {
                         .frame(height: 40)
                         .background(p.surfaceRaised)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.borderDefault, lineWidth: 1))
                     Button("Save") {
                         store.renameClip(clipId: clip.id, newName: renameDraft)
                         dismiss()

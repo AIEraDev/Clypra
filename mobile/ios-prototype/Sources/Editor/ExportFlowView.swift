@@ -1382,7 +1382,7 @@ struct ExportFlowView: View {
             ?? proj.clips.first(where: { $0.filterPreset != "None" && !$0.filterPreset.isEmpty }) {
             out.append("LUT: \(friendlyLutLabel(lutClip.filterPreset))")
         }
-        let fxCount = proj.clips.filter { $0.effectKind != "None" && !$0.effectKind.isEmpty }.count
+        let fxCount = proj.clips.filter { ($0.effectKind != "None" && !$0.effectKind.isEmpty) || !($0.bodyEffectKind?.isEmpty ?? true) }.count
         if fxCount > 0 { out.append("FX (\(fxCount))") }
         let textCount = proj.clips.filter { $0.kind == .text }.count
         if textCount > 0 { out.append("Text (\(textCount))") }

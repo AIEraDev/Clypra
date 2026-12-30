@@ -67,6 +67,16 @@ final class ProxyManager: ObservableObject {
         }
     }
 
+    func isProxyActiveForProject(_ project: Project) -> Bool {
+        for clip in project.clips where clip.kind == .video {
+            guard let path = clip.mediaAssetId, path.hasPrefix("/") else { continue }
+            let pf = proxyFile(for: path)
+            let size = ((try? FileManager.default.attributesOfItem(atPath: pf.path)[.size]) as? NSNumber)?.int64Value ?? 0
+            if size > 8192 { return true }
+        }
+        return false
+    }
+
     func clearAll() {
         failed.removeAll()
         let urls = (try? FileManager.default.contentsOfDirectory(at: proxyDirectory, includingPropertiesForKeys: nil)) ?? []
