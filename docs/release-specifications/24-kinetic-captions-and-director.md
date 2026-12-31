@@ -1,9 +1,17 @@
 # 24 — Kinetic Captions + Kinetic Director
 
-> **Revision:** 1  
+> **Revision:** 2
 > **Status:** DRAFT  
 > **Scope:** Product and architecture specification only. No implementation or benchmark is included.  
 > **Related engine contract:** [23 — Kinetic Typography Choreography Model](23-kinetic-typography-model.md)
+
+### Revision 2 changelog
+
+- Replaced the cue-owned plan with caption-track-owned kinetic groups and made caption cues canonical.
+- Defined group edits, beat identity/remapping, and added remap acceptance cases.
+- Reworked Director scoring to deterministic rank-under-budget selection, added a computed example, and clarified intensity versus motion amount.
+- Traced existing kinetic, matte, timeline, waveform, render invalidation, serialization and mobile flows with source evidence. Ran a scratch frontend adapter round-trip.
+- Updated mobile capabilities, export fallback, and accepted UI decisions. A7 remains blocked on the exact reproduction log.
 
 ## A. Evidence-based audit
 
@@ -19,32 +27,35 @@ Audit sources are the checked-out source at the paths and lines below. User-visi
 
 ### A2. Existing kinetic paths and overlap
 
-- The retained engine contract lives in the Text Template v4 choreography extension; the existing design doc describes `resolvedChoreography` as stored plan data and render-time `evaluatePlanAt` evaluation (doc 23, §§2–5, especially lines 47–83 and 511).
+- Click path: `CaptionStylePicker` calls `handleApplyKinetic(style)` for each pack button (`src/components/editor/sidebar/tabs/captions/CaptionStylePicker.tsx:174-182`). It reads every timeline text clip with `textRole === "caption"`, then writes the chosen style’s `fontFamily` and `wordTiming` config via an `UpdateClipCommand` (`:35-60`). The ID (`style.id`) is only held in picker-local state (`:33,38`); the clip receives `effective.wordTiming`, whose `presetId` is e.g. `kinetic-spring-pop` (`src/features/subtitles/kineticCaptions.ts:59-76`), not a kinetic choreography template ID.
+- The evaluator builds `captionCue`, computes `activeWordIndex`, and resolves a canonical caption preset from `textClip.captionPreset ?? textClip.presetId` (`src/core/evaluation/evaluator.ts:610-632`); it also passes `wordTiming` and conditionally passes `resolvedChoreography` on that same evaluated text layer (`:735-737,801-803`). The legacy kinetic pack is consumed by word-timed caption rasterization (`src/core/render/templateRasterizerWorkerClient.ts:504-538`; fallback calls `renderCaptionToCanvas`, `src/components/editor/preview/nativeTextPreview.ts:2074-2093`).
+- Retained rendering is a separate route on the same evaluated text layer: when the dev flag is on and it has a `resolvedChoreography`, `NativeRasterBridge.rasterizeText` routes it through retained beat rasterization (`src/core/render/nativeRasterBridge.ts:1380-1404,1410-1422`) and excludes it from the regular flattened layer list. The native webview preview separately identifies plan-bearing layers and invokes `resolveKineticBeatLayersAt` (`src/components/editor/preview/nativeTextPreview.ts:359-408`). The overlap is shared `TextClip`/`EvaluatedTextLayer` identity and caption fields plus optional retained plan; legacy active-word rasterization and retained beat rasterization are alternative consumers of one layer in the native bridge, not evidence of two source clips. The picker currently applies to all caption-role text clips, not selected cues.
 - `kineticBeatLayers.ts` calls the shared `evaluatePlanAt` and caches per-beat raster output; only transform/opacity/blur/clip state changes over time (`src/core/render/kineticBeatLayers.ts:6-16,108-137`). Missing matte changes requested behind-plane beats to front (`:184-189`).
 - `instantiateTemplate.ts` solves at template instantiation and stores `resolvedChoreography` and `kineticOverrides` on a `kind: "text-template"` clip (`src/features/text-templates/instantiateTemplate.ts:215-241,269-333`). `reSolveKineticClip` re-solves and merges beat-ID keyed overrides (`src/features/text-templates/kineticV1DevFlag.ts:93-171`).
-- Current kinetic caption styles are a separately presented pack in the caption picker, while retained choreography is instantiated as a text-template clip. Their exact runtime intersection is **UNKNOWN** from source audit: the latest accessible session does not contain kinetic dispatches, and no run matching the reported failure was provided. The architecture decision in this spec therefore recommends one caption renderer mode that reuses the engine, subject to a slice-1 proof that there is no hidden second renderer dependency.
+- Current kinetic caption styles and retained choreography overlap at the same `TextClip`/`EvaluatedTextLayer`: the kinetic picker writes legacy `wordTiming`; evaluator also attaches optional `resolvedChoreography`; native raster bridge routes plan-bearing layers to retained beat rasterization and otherwise uses legacy caption rendering (`CaptionStylePicker.tsx:35-60`; `evaluator.ts:610-632,735-737,801-803`; `nativeRasterBridge.ts:1380-1404,1410-1422`; `templateRasterizerWorkerClient.ts:504-538`). This is a source-traced alternative renderer path on one evaluated layer. The exact dispatch and layer count in the reported reproduction remain **UNKNOWN** because the latest accessible session has no kinetic dispatches and no matching repro was provided.
 - The root cause of two simultaneous text layers, the no-animation symptom, and any duplicate legacy flat/caption output is **UNKNOWN**. Do not infer it from the existence of both paths.
 - Source does establish one duration helper: `computeDefaultKineticDurationSec` uses 1.6 s per beat, clamped to 2–12 s (`src/features/text-templates/kineticV1DevFlag.ts:13-30`). The template instantiator invokes it for a preliminary kinetic plan (`src/features/text-templates/instantiateTemplate.ts:215-241`), but this does not establish which UI creation route was used for the reported 79 s clip.
 
 ### A3. Caption generation
 
 - The Captions tab selects a media clip and calls the Tauri `generate_auto_captions` command (`src/components/editor/sidebar/tabs/captions/useCaptionsTab.ts:140-148,922`). The native command decodes audio in-process and runs local speech recognition; its source documents model lookup, decoded samples, optional DTW, and result generation (`src-tauri/src/commands/captions.rs:582-720,857`). The UI prompts for a local model download when needed (`src/components/editor/sidebar/tabs/captions/CaptionGeneratePanel.tsx:98-109`).
-- This is local generation after model availability; network may be used to obtain a model or remote caption catalog styles. Offline generation therefore depends on the model already being downloaded. Exact user-facing failure coverage is not exhaustively inspected here. No per-generation monetary cost is indicated by the local command path; model download and compute costs are local storage/time costs. Remote service billing is **UNKNOWN** and is not required by this design.
-- Existing word timing is available in desktop transcript and generated segment structures (`src/types/captions.ts:6-24,122-138`). The existence, timing precision and usability of mobile caption/transcript generation are **UNKNOWN** in this checkout. The mobile gating direction is a requirement, not a verified claim about deployed mobile capabilities.
+- This is local generation after model availability; network may be used to obtain a model or remote caption catalog styles. Offline generation therefore depends on the model already being downloaded. Exact user-facing failure coverage is not exhaustively inspected here. No per-generation monetary cost is indicated by the local command path; model download and compute costs are local storage/time costs. Remote catalog billing is outside this local Director design.
+- Existing word timing is available in desktop transcript and generated segment structures (`src/types/captions.ts:6-24,122-138`). Mobile has SRT/VTT/script cue tools and an on-device Whisper code path. The inspected Rust transcription output is segment-level (`start_sec`, `end_sec`, `text`), not word-level, and mobile `SubtitleCue` has no word array (`mobile/crates/clypra-engine/src/transcribe.rs:225-245`; `mobile/ios-prototype/Sources/SubtitleTools.swift:3-11`). Submitted 1.0 binary identity remains **UNKNOWN** (mobile audit in B7).
 
 ### A4. Audio energy
 
-- This audit did not establish a reusable per-clip RMS/loudness envelope cache or measure its cost. Availability of a suitable existing cache is **UNKNOWN**; 10-minute clip cost is **UNMEASURED**. Director v0 must not make loudness a required signal until a cache contract and measurement exist.
+- Waveform peak/RMS exists for display: `useWaveformData` builds source cache keys as `waveform-v1:${resolvedPath}:${mediaDuration}:source:2048`, plus viewport keys with trim and sample count (`src/components/editor/timeline/useWaveformData.ts:30-32,81-83`). It obtains native waveform data with path/bucket/time range (`:101-112,143-151`) and browser fallback (`:169-179`). The service stores completed buckets and in-flight requests in module maps, registers `waveform-lod` with `CacheCoordinator`, and bounds completed entries to 50 (`src/core/audio/waveformService.ts:6-45,63-83,156-177`). The worker model has peak and RMS arrays at multiple LOD levels (`src/workers/mediaAnalysis.worker.ts:36-51`). This proves waveform RMS exists; it does not establish that this waveform cache exposes a suitable, stable, per-speaker Director analysis API. Cost remains unmeasured.
 
 ### A5. Subject matte
 
-- The retained layer adapter takes `hasBakedMatte` as input and visibly falls back to front-plane rendering when false (`src/core/render/kineticBeatLayers.ts:61-70,184-189`). The exact authoritative per-media `.clymatte` discovery API and freshness/ownership rules are **UNKNOWN** in this audit. Director may propose behind-subject only after a verified capability query says an applicable baked matte exists; it must never invoke a model. `subjectMatteModels` remains OFF.
+- Frontend `checkClymatteStatus(clipId, clipHash?, modelSignature?)` invokes `clymatte_check_status` (`src/features/body-effects/bake/clymatteClient.ts:593-613`). Rust resolves the cache path from the sanitized clip ID or supplied clip hash (`src-tauri/src/commands/native_clymatte/paths.rs:25-65`), checks existence/open validity, and compares model signature only when an expected signature was supplied (`src-tauri/src/commands/native_clymatte/session.rs:11-79`; `paths.rs:145-152`). Registering an active matte repeats model-signature validation (`session.rs:82-106`). `clymatte_check_status` does **not** compare the requested clip hash with the file header in this path; a model-signature check can be omitted and then matches true. Bake-side resume and completion reject changed clip hashes (`src-tauri/src/commands/native_clymatte/bake.rs:574-578`; `src/features/body-effects/bake/clymatteStore.ts:610-629`). So current status discovery is per clip ID/hash path with file validity and optional model freshness, but the viewed status API does not prove source-hash freshness unless caller supplies/other path enforces it. A Director capability query must include a verified artifact clip hash and model signature and cannot rely only on UI `bakedClips` state. `subjectMatteModels` remains OFF.
 
 ### A6. Timeline semantics
 
-- Caption cues live in caption tracks, while rendered caption text may be represented as text clips (`src/types/captions.ts:62-81`; `src/components/editor/sidebar/tabs/captions/useCaptionsTab.ts:130-138`). The source shows batched add/update history commands for caption operations (`useCaptionsTab.ts:25-37,653,1136`) and clip history commands for generated text (`:32-36`).
-- The exact timeline display, selection semantics for multi-select cue restyle, caption clip split/move propagation, and beat-tick representation are not established by this scoped source evidence. These are specified below as product behavior; current behavior is **UNKNOWN** where stated.
-- Existing retained choreography uses stable `beatId` and sparse overrides in the engine contract (doc 23, §2). No separate per-beat timeline objects are proposed for v1; beat ticks are a visual sublane over one caption segment item.
+- `CaptionCue` is track data, but caption workflow also creates one caption-role `TextClip` per cue (`src/components/editor/sidebar/tabs/captions/useCaptionsTab.ts:584-632,1007-1059`). The timeline renders `TextClip` with caption-specific style and normal clip pointer selection, drag, keyboard nudge and trim handles (`src/components/editor/timeline/Clip.tsx:989-1015,1022-1048,298-359,1071-1080`). Multi-select toggles clip IDs with shift/meta/control (`Clip.tsx:347-356`); the style picker ignores those selected IDs and iterates all caption text clips (`CaptionStylePicker.tsx:39-60`).
+- Split and trim commands operate on timeline clips. `SplitClipCommand.apply` validates/snaps split time, creates two new clip IDs and replaces the source clip, without a caption-track cue/group update (`src/core/history/commands/SplitClipCommand.ts:49-70,99-106`); trim updates clip timeline duration/trim fields (`src/store/timelineStore.ts:1662-1691`). Cue text synchronization is a separate fuzzy start-time match with a 100 ms threshold and transaction (`useCaptionsTab.ts:1196-1223`). Thus present-day cue/clip split and trim synchronization is **not established as coherent**; source evidence shows separate copies. Move commands act on selected timeline clips (`Clip.tsx:298-315`); no corresponding caption cue time update appears in that path. Multi-select toggles clip IDs (`Clip.tsx:347-356`), while the kinetic picker iterates all caption clips rather than selected IDs (`CaptionStylePicker.tsx:39-60`).
+- Caption text edit path is `handleCueTextChange` → start-time fuzzy lookup → `UpdateCaptionCueCommand` plus `UpdateClipCommand` in one history transaction when a projection matches (`useCaptionsTab.ts:1196-1223`). `updateCaptionTrack` increments the timeline epoch (`timelineStore.ts:640-652`); evaluator cache invalidation is epoch-based and clears the interval tree (`src/core/evaluation/evaluator.ts:1783-1788`). The exact text-raster/worker cache invalidation triggered by this edit is **UNKNOWN** from this path alone; the two updates target different stores and the matching clip can be absent.
+- Existing retained choreography uses stable `beatId` and sparse overrides in the engine contract (doc 23, §2). Current timeline beat ticks do not exist; v2 specifies non-selectable ticks inside one group bar.
 
 ### A7. Reported live defects and latest dev log
 
@@ -62,8 +73,9 @@ An older, non-latest session `session-1798705512693` has `build.identity` for gi
 ### A8. Persistence and compatibility
 
 - Timeline state includes `captionTracks` (`src/store/timelineStore.ts:104`) and project save/load plumbs caption tracks through project payloads (`src/store/projectStore.ts:321-345,1144-1145`). Existing tests cover caption-track serialization and migration (`src/store/__tests__/captionModelPersistence.test.ts:133-182`).
-- `TextClip`/template clip data includes snapshots and resolved choreography at creation (`src/features/text-templates/instantiateTemplate.ts:296-333`). The current project adapter’s behavior for arbitrary unknown nested fields in older app versions is **UNKNOWN**. Existing test evidence does not establish unknown-field lossless round-trip.
-- Lossless unknown-field retention across old desktop/mobile clients is a required new compatibility contract and a release blocker; it must be verified by serialization fixtures before rollout. Renderer `1.7.0` gates all new kinetic caption behavior; older renderer behavior stays on its legacy path as specified in doc 23.
+- `TextClip`/template clip data includes snapshots and resolved choreography at creation (`src/features/text-templates/instantiateTemplate.ts:296-333`). A scratch Vitest round-trip outside `src` passed: a caption track/cue carrying unknown nested fields plus `groupId`, `timingSource`, and synthetic word ticks passed through `validateAndMigrateProjectPayload` and `toRustProject(...captionTracks)` with equality preserved (`src/types/serialization.ts:373-402,700-745`). Scratch files/config were removed. This exercised the frontend adapter only.
+- Ordinary desktop `save_project` parses for validation but writes the input JSON string unchanged; `load_project` returns the file text (`src-tauri/src/commands/project.rs:208-254,272-276`), so unknown fields survive that direct save/load path. The rename path parses to Rust `Project` and reserializes it (`project.rs:433-442`), while Rust `Project` has no `caption_tracks` field (`src-tauri/src/models/mod.rs:42-79`); this code path can drop caption-track fields. That behavior was established by source trace, not by the scratch run.
+- Lossless unknown-field retention across mobile clients remains a separate blocker; see B7 and B11. Renderer `1.7.0` gates all new kinetic caption behavior; older renderer behavior stays on its legacy path as specified in doc 23.
 
 ## B. Design specification
 
@@ -73,86 +85,108 @@ An older, non-latest session `session-1798705512693` has `build.identity` for gi
 
 **Non-goals.** Runtime AI; auto-publishing; changing `.clymatte`; replacing Text Template v4; making every caption kinetic; requiring audio energy; supporting mobile generation or Director before mobile capability evidence; a separate beat clip per word; matching CapCut’s workflow.
 
-**60-second talking head walkthrough.** Select the 60 s video. Generate local word-timed captions (or use the existing transcript), choose **Kinetic** in Caption Styles, and apply a continuous-safe pack. Caption segments remain individual timeline items with their speech start/end times. Select the first 4 s hook segments and set their style to Hero; the rest remain plain. Each styled segment’s clip span is its first beat start through final beat end, bounded by cue timing; it never inherits the 60 s project duration. Preview and export sample the same stored beat plan.
+**60-second talking head walkthrough.** Select the 60 s video. Generate local word-timed captions (or use the existing transcript), choose **Kinetic** in Caption Styles, and apply a continuous-safe pack. A kinetic group contains one contiguous run of cues and is solved once into one plan; selecting one cue to restyle creates a singleton group. Plain captions remain outside groups. Each projected timeline bar spans the first cue start through last cue end in its group, never the 60 s project duration. Preview and export sample the same stored plan.
 
-**3-minute Director Balanced walkthrough.** Choose a pack (hero preset, continuous preset, plain style) and Balanced. Director makes a deterministic proposal list with explicit reasons. Example shape only (scores and placements below are illustrative and NOT measured):
+**3-minute Director Balanced walkthrough.** Choose a pack (hero preset, continuous preset, plain style) and Balanced. Director makes a deterministic proposal list with explicit reasons, where every proposal is exactly one group. The computed scoring example is specified in B5; values are arithmetic examples from the stated guessed weights, not measured quality.
 
 | Time | Reason code | Score | Preset |
 |---|---|---:|---|
-| 00:04–00:08 | `HOOK_ZONE`, `IMPERATIVE` | 0.82* | hero |
-| 00:41–00:44 | `QUESTION`, `PAUSE_BEFORE` | 0.71* | continuous |
-| 01:36–01:40 | `NUMBER`, `CONTRAST_WORD` | 0.76* | hero |
-| 02:31–02:34 | `SHORT_PUNCHY` | 0.64* | continuous |
+| 00:00.5–00:04.5 | `HOOK_DECAY`, `PAUSE_BEFORE`, `PACE_SLOWER_THAN_BASELINE`, `IMPERATIVE`, `SHORT_PUNCHY`, `CONTRAST_WORD` | 0.695 | hero |
+| 00:40–00:44 | `PAUSE_BEFORE`, `PACE_SLOWER_THAN_BASELINE`, `NUMBER`, `QUESTION`, `CONTRAST_WORD` | 0.630 | continuous |
 
-`*` illustrative values only; all Director thresholds and weights remain guesses pending labeled user references. Suggestions appear as markers. Accept all or accept/reject individually. Each accepted decision is one transaction; user can switch kinetic/plain, resize, retime, change preset or lock it. Re-run changes only untouched and unlocked decisions.
+These are generated from B5’s table, selected range 0–60 s, and Balanced’s guessed 9.6 s budget. They are not recommendations observed from real footage. Suggestions appear in the dedicated Director lane. Accept all or accept/reject individually. Accepting a range is one undo transaction; user can switch kinetic/plain, resize, retime, change preset or lock it. Re-run changes only untouched and unlocked decisions.
 
-**Typed hook.** In Text, enter a hook and choose the same Kinetic style. `timingSource:"typed"` spaces beats at the selected default pace, initially 1.6 s per beat (GUESS), and the object remains the same data/render type as a speech caption segment.
+**Typed hook.** In Captions, choose **Add typed cue**, enter a hook and set `timingSource:"typed"`. The cue remains canonical on the caption track; the track stores explicit synthetic word ticks keyed by cue ID, and the cue’s kinetic group consumes them when present. It appears as a caption bar with a `Typed` badge and generated beat ticks, while the Captions panel shows its source as Typed and lets the creator edit the synthetic pacing. The selected default starts at 1.6 s per beat (GUESS).
 
-**Edit and lifecycle walkthroughs.** Correcting caption text re-solves that segment while preserving matching beat overrides and remapping timing to the corrected transcript. Split creates two stable segment IDs and partitions word timings; merge creates one segment and deterministically combines timings, with undo restoring both original IDs and plans. Move/trim retimes segment-relative beat ticks without changing speech-relative word alignment beyond the new bounds. Preset swap re-solves the selected segment only. Save/reload preserves decisions, overrides, locks and renderer metadata. Undo/redo treats accept-all as one undoable transaction and individual accepts as one step each. Mobile opens supported continuous styles for playback and light edits; unavailable hero/matte behavior is an explicit placeholder with all data retained. Export uses the same stored plan at output frame times.
+**Edit and lifecycle walkthroughs.** Correcting cue text updates the canonical cue, remaps beat identities and re-solves its group once. Split/merge/retime/trim semantics are in B3. Group-boundary edits split or join cue runs, creating/removing a group-level decision as specified. Preset swap re-solves exactly one group. Save/reload preserves decisions, overrides, locks and renderer metadata. Undo/redo treats accept-all as one undoable transaction and individual accepts as one step each. Mobile v2 opens supported continuous styles for playback and light edits; unsupported behavior uses a visible placeholder and preserves data after opaque-field support is implemented. Export uses the same stored plan at output frame times.
 
 ### B2. Information architecture
 
-- **Captions panel:** caption generation/transcript list, then style picker categories `Plain`, `Kinetic`, and existing style groups. Kinetic picker selects pack and applies to selected cues/segments only; “apply to all” remains explicit.
-- **Text tab:** typed text entry and timing source toggle (`Speech` when linked to transcript, `Typed` for authored text). Typed text uses the same style pack controls.
-- **Timeline:** one caption segment rectangle per cue; beat ticks are a non-selectable sublane; Director proposals are dashed, colored markers until accepted; accepted decisions become ordinary segment styling with a small provenance badge. Plain and kinetic segments can coexist on the same caption track.
-- **Details panel:** Simple (style pack, intensity, size, position, motion amount); Layout (anchor, safe-area, max width, line wrapping, front/behind when matte capability is present); Advanced (per-beat overrides, timing source, renderer/preset versions, reduced motion).
-- **Canvas:** one block-level gizmo transforms the whole segment. Per-beat override is entered by double-clicking a visible beat; it shows a beat outline and scoped gizmo. Reset layout restores solved segment placement and clears only placement deltas after confirmation if those deltas exist.
+- **Captions panel:** transcript/cue list, then style picker categories `Plain` and `Kinetic`. Kinetic picker applies to selected cue IDs only; selection spanning a run forms one group. A single cue restyle creates a singleton group. “Apply to all” is explicit.
+- **Typed path:** lives in the Captions panel as **Add typed cue**, not Text. The canonical cue stores its text/bounds; the caption track stores explicit synthetic word ticks keyed by cue ID, and a kinetic group references that cue. It displays in the same timeline track and list with a `Typed` badge.
+- **Timeline:** one caption bar for a plain cue or kinetic group; its member cues are visible as separators and beat ticks as a non-selectable sublane. Director proposals occupy the dedicated Director lane as dashed markers. Accepting a proposal creates one group bar and one group-level decision badge. Plain and kinetic items coexist on one caption track.
+- **Details panel:** Simple (style pack, **Director budget intensity** Subtle/Balanced/Heavy, size, position); Layout (anchor, safe-area, max width, line wrapping, front/behind when matte capability is present); Advanced (**Preset motion amount**, per-beat overrides, timing source, renderer/preset versions, reduced motion). Director budget intensity controls selected-range runtime allocation; preset motion amount controls movement amplitude/speed. They are separate controls and never share the label “intensity.”
+- **Canvas and access:** one block-level gizmo transforms the whole group. Per-beat override is entered by double-clicking a visible beat or choosing it from a keyboard-operable beat list; focus and selection expose the beat ID/label and current override scope to assistive technology. Reset layout restores solved group placement and clears only placement deltas after confirmation if those deltas exist. New labels, tooltips, dialogs and accessibility names use canonical i18n keys with locale parity; panels and lists remain usable at narrow/resized desktop widths.
 
 ASCII sketch:
 
 ```text
 CAPTIONS                         DETAILS · Simple
 [Transcript / Generate]          Style pack   [Creator Pack v1 ▾]
-[Plain] [Kinetic] [All]          Intensity    [Subtle | Balanced | Heavy]
+[Plain] [Kinetic] [All]          Director budget [Subtle | Balanced | Heavy]
 Kinetic styles                   Size         [------●----]
 [Hero Pop] [Word Punch]          Position     [Lower third ▾]
 Director [Balanced ▾] [Suggest]
 
 TIMELINE
-Caption  ──[plain cue]──[KINETIC cue | • • • beat ticks]──[plain cue]──
-Director          ···◇ hook···       ···◇ question···
+Captions ──[plain cue]──[Group G1 · cue A | cue B · • • beat ticks]──
+Director          ···◇ proposed group: hook···
 
 PREVIEW
             [segment-wide transform box]
             double-click a beat → [beat override box]
 ```
 
-**Open UI decisions:** (1) director proposals in a dedicated lane vs overlay markers on captions — recommend a dedicated lane for clear accept/reject and density visibility; cost is vertical space. (2) per-beat editing by double-click vs an explicit beat list in Details — recommend double-click plus an accessible keyboard-operable beat list; cost is added inspector complexity. (3) intensity budget denominator: whole sequence runtime vs runtime with speech — recommend whole sequence runtime so gaps and quiet sections do not inflate allocation; cost is lower kinetic density in sparse edits.
+**Resolved UI decisions:** dedicated Director lane: **yes**. Per-beat editing: **double-click plus keyboard-operable beat list: yes**. Accepting a proposal covering a cue range: **one undo transaction: yes**. Budget denominator: selected clip-range runtime, including gaps; proposal windows remain constrained to caption coverage.
 
 ### B3. Data model and compatibility
 
-Spec sketches only; not source code.
+Spec sketches only; not source code. `CaptionCue` remains the only source for caption text, bounds and speech word association. Existing cue fields remain unchanged; the only additive cue fields are optional `groupId` and `timingSource`. Synthetic word timing for typed content is stored on the caption track keyed by cue ID, not duplicated in a projected `TextClip`.
 
 ```ts
-type KineticTimingSource = "speech" | "typed";
-type CaptionVisualStyle =
-  | { kind: "plain"; presetId: string }
-  | { kind: "kinetic"; presetId: string; packId: string; rendererVersion: "1.7.0" };
-
-interface KineticCaptionSegment {
-  id: string; cueId?: string; text: string;
-  startTicks: number; endTicks: number; // segment interval, never project interval
-  words?: Array<{ id: string; text: string; startTicks: number; endTicks: number }>;
-  timingSource: KineticTimingSource;
-  style: CaptionVisualStyle;
-  resolvedChoreography?: ResolvedChoreographyPlan; // stored explicit render plan
-  kineticOverrides?: Record<string, BeatOverrideDelta>; // stable beatId keys
-  directorDecision?: DirectorDecision;
-  unknownFields?: Record<string, unknown>; // compatibility envelope; preserve raw values
+type TimingSource = "speech" | "typed";
+interface CaptionCue { // existing fields plus these optional fields only
+  id: string; startTicks: number; endTicks: number; text: string;
+  groupId?: string; timingSource?: TimingSource;
+  // Existing optional speaker/style fields remain as-is.
+}
+interface KineticGroup {
+  id: string;
+  cueIds: string[]; // contiguous order in owning CaptionTrack.cues
+  packId: string; presetId: string; rendererVersion: "1.7.0";
+  resolvedChoreography: ResolvedChoreographyPlan; // one solve, one stored plan
+  kineticOverrides: Record<string, BeatOverrideDelta>; // one group namespace
 }
 interface DirectorDecision {
   id: string; source: "user" | "director"; locked: boolean;
-  score?: number; reasonCodes: string[]; directorVersion: string;
-  presetId: string; packId: string;
+  score: number; reasonCodes: string[]; directorVersion: string;
+  presetId: string; packId: string; groupId: string; cueIds: string[];
+}
+interface CaptionTrack {
+  // existing track fields
+  cues: CaptionCue[];
+  kineticGroups?: KineticGroup[];
+  directorDecisions?: DirectorDecision[];
+  // Typed cue word timings are canonical track data even before a kinetic group exists.
+  syntheticWordTicksByCueId?: Record<string, Array<{
+    id: string; cueId: string; text: string; startTicks: number; endTicks: number;
+  }>>;
 }
 ```
 
-- Style attaches to a segment. Selection and restyle operations update only selected segments. `resolvedChoreography` stores the solve result; renderers never re-run the solver. Overrides are keyed by stable `beatId` and retained as orphaned data when a beat is removed if undo needs them.
-- Speech timing maps canonical transcript word ticks to segment ticks. Typed timing uses an explicit pace setting; segment duration is derived from beat boundaries and min/max beat constraints, never project duration. Both timing sources share the object, plan shape, evaluator and render mode.
-- Director record stores source/provenance, lock, score, reasons, version and selected style identifiers. User changes convert provenance to `user` and protect that record from reruns.
-- Renderer `<1.7.0` must take the existing legacy renderer path bit-identically. Renderer `>=1.7.0` reads stored plans. Unknown fields and unsupported kinetic payloads must survive load/save byte-for-byte where serialization permits; older clients show an explicit placeholder and do not flatten/drop fields.
-- Migration is additive: old cue/track styles remain plain/legacy; no retroactive kinetic plan generation. When migrated by a capable app, a cue’s existing word timings may be used to generate a plan only after the user applies Kinetic. New fields are optional.
-- Mobile read/write must preserve the complete segment payload and opaque nested plan. Mobile may edit text, segment bounds and supported continuous style controls; if it cannot maintain a plan after an edit, it must retain old data and offer an explicit unsupported placeholder rather than silently rewrite it.
+- A group is a contiguous ordered run of cues on one track, references those cue IDs in track order, and owns exactly one solve, plan and override map. A group cannot contain an unreferenced cue, duplicate cue ID, gap, or cue from another track. Every member cue’s `groupId` equals its group ID. One user restyle of one cue creates a one-cue group. Groups and Director decisions are separate track-owned collections. Each decision references exactly one group and exactly that group’s ordered `cueIds`; a proposal is one decision and one group. Decisions are not stored on cues or projected text clips.
+- Speech groups source their word ticks from canonical transcript words, sliced/normalized to the member cue boundaries. Typed cue creation stores explicit word ticks on the caption track immediately, whether its rendering is plain or kinetic. IDs are stable `tw_<cueId>_<ordinal>`. Applying kinetic styling to an ungrouped typed cue creates a singleton group that consumes those existing ticks; no tick data is copied into the projected `TextClip`.
+- The caption-role `TextClip` is a derived projection only: `cueId`/group ID references, projected text/bounds/style, and render plan reference may be materialized for rendering, but projection writes never mutate the canonical cue/group and project serialization never treats a text clip as caption truth. The projection may not own an independent text, word timing, or cue-boundary payload. Projection refresh is deterministic from the track. If projection and track disagree, discard/rebuild projection from track.
+- **Cue edits inside a group:** (a) split within one cue creates two cue IDs at the split tick, partitions the source words or synthetic ticks without overlap, keeps both adjacent cues in the same group, and solves once; split at an existing cue boundary leaves one group unless the user explicitly chooses “Break group here.” (b) merge adjacent cues in one group creates one cue with concatenated text and unioned word ticks, removes old cue IDs and solves once. (c) retime shifts cue and its speech/synthetic ticks by the same delta, then clamps/interpolates at group bounds; duration remains positive and solve runs once. (d) trim a cue’s left/right edge clips its word ticks to the new interval; word timing outside the retained cue is removed from this group, not stretched. In each case IDs for unaffected cues remain stable.
+- **Group boundary edits:** splitting a group between cues preserves each side’s group ID only for the side containing the original first cue; the other side receives a new group ID and a fresh solve. Director provenance does not copy: the retained side keeps the original decision, the new side receives a user decision only if the split was user-requested; otherwise it has no Director decision pending re-plan. Joining adjacent groups is explicit. It creates a new group ID, re-solves once, and combines neither decision automatically; if both are Director-originated, the join is one user action with a new `source:"user"` decision and the old decisions remain in undo history.
+- Restyling one cue that belonged to a larger group extracts that cue into a singleton user group. The remaining before/after contiguous runs become independent groups with new IDs and one solve each. Their decision provenance is cleared to user if the creator initiated the split; no Director decision is copied to multiple groups. This makes “one Director decision = one group” invariant structural.
+
+**Beat ID rule and remapping.** Normalize beat text with Unicode NFKC, lowercase, collapse whitespace, and retain punctuation tokens. `beatId = "b_" + base32(sha256(groupId + "|" + normalizedTokenSequence + "|" + stableWordIdSequence)).slice(0,16)`. For typed timing, stable word IDs are the synthetic `tw_...` IDs. When the same beat text occurs more than once with identical contributor IDs (should only occur after an explicit duplicate), append the 0-based duplicate rank in group timeline order. Existing plans without IDs follow the v1 `b_<ordinal>_<fnv>` importer and are mapped once on first v2 edit.
+
+On resolve after text/timing edits: keep exact beat ID matches; otherwise map old to new beats by (1) greatest overlap of stable contributor word IDs, requiring overlap ratio ≥ 0.5; (2) if no stable IDs, greatest normalized token Jaccard overlap ≥ 0.6 and same/adjacent ordinal; ties choose lower new ordinal then lexicographic beat ID. Copy sparse override deltas only for matched beats; unmatched old overrides move to bounded `orphanedOverrides` for undo and never render; unmatched new beats get defaults. Insert/delete affects only beats whose contributor sets/segmentation changed. Text edit preserving word IDs keeps IDs when beat tokenization remains unchanged; changing token text can still map overrides by contributor IDs. Split/merge of cues preserves contributor IDs on surviving words and uses the same remap rules. No renderer performs this remap.
+
+| Remap case | Input operation | Expected assertion |
+|---|---|---|
+| RM-01 | Change punctuation in a beat, same word IDs | Same `beatId`; override preserved |
+| RM-02 | Insert a word before an unaffected later beat | Later beat IDs/overrides unchanged; changed phrase remaps only by word IDs |
+| RM-03 | Delete a word that was the only contributor to one beat | Removed beat override becomes orphaned; no rendered beat |
+| RM-04 | Split one cue into adjacent cues inside group | Surviving word IDs and matching overrides preserved; one new plan, no duplicate words |
+| RM-05 | Split group at cue boundary | Two groups, disjoint cue IDs, no cloned Director decision |
+| RM-06 | Merge adjacent cues | One cue, one plan; contributor timing sorted and non-overlapping |
+| RM-07 | Duplicate identical typed word text | Distinct synthetic IDs by cue/ordinal, stable beat IDs |
+| RM-08 | Ambiguous token-only migration without word IDs | Jaccard/ordinal tie-break is deterministic; unmatched override is orphaned |
+
+- Renderer `<1.7.0` stays bit-identical. New renderer reads stored group plans only. Unknown fields on cues, tracks and groups must survive desktop project load/save; the current mobile models do not yet provide opaque track/project preservation (B7).
 
 ### B4. Rendering architecture
 
@@ -164,25 +198,45 @@ Retire the separate kinetic caption pack’s independent timing/layer creation p
 
 **Inputs:** selected video’s transcript/cues, word timing confidence if present, clip-relative speech timing, punctuation/text, sequence duration, user-selected style pack/intensity, existing matte capability. No raw audio required for v0. Never upload or call AI. Run once on explicit user request and persist its proposal/accepted decisions.
 
-**Signals and initial scorer:** normalized segment-level additive score with deterministic integer-milli arithmetic and stable tie-break by timeline start then stable segment ID. Candidate features: first 12 seconds (`HOOK_ZONE`), pause before/after, words slower/faster than that speaker’s own median, relative loudness only when a measured cached envelope is available, number, question, imperative, short punchy phrase, and contrast marker. Use sentence punctuation and text patterns for English-only signal flags. No inference from missing signals.
+**Signals and initial scorer:** candidate-local features are deterministic values in `[0,1]`; absent optional non-hook signals are excluded and the remaining weights renormalized. For this initial rule scorer, flags are 0/1. `hook(t)=max(0, 1-t/4)` where `t` is candidate start relative to selected-range start; the 4-second strong zone is a **GUESS**. Candidates are eligible only with usable cue/word timing and duration in the configured bounds. Score is `round(1000 * weightedMean(observed features)) / 1000`.
+
+| Feature | Weight | Value rule |
+|---|---:|---|
+| Hook decay | .20 | `max(0, 1 - relativeStartSeconds / 4)` |
+| Pause | .14 | 1 if a pause ≥ 400 ms directly precedes or follows candidate; else 0 |
+| Pace | .14 | 1 if median word duration is ≥ 1.25× speaker median; else 0 |
+| Relative loudness | .10 | 1 if cached envelope exceeds speaker median by ≥ 3 dB; omitted if unavailable |
+| Number | .09 | 1 when cue has a numeric token; else 0 |
+| Question | .09 | 1 when cue ends with question punctuation; else 0 |
+| Imperative | .09 | 1 when English imperative rule matches; else 0 |
+| Short punchy | .08 | 1 when 1–5 words and duration ≤ 2.5 s; else 0 |
+| Contrast | .07 | 1 when an approved English contrast marker matches; else 0 |
 
 | Parameter | Initial value | Status | Replace with |
 |---|---:|---|---|
-| Hook zone | first 12 s | GUESS | labeled user-picked moments by video genre/length |
-| Subtle budget | 8% of sequence runtime | GUESS | precision/recall and creator preference study |
-| Balanced budget | 16% | GUESS | same |
-| Heavy budget | 28% | GUESS | same |
-| Candidate min duration | 1.2 s | GUESS | labeled boundary review |
-| Candidate max duration | 5.0 s | GUESS | readability review |
+| Hook strong zone | 4 s from selected range start | GUESS | labeled user-picked moments |
+| Score floor | 0.50 | GUESS | labeled precision/recall calibration |
+| Subtle budget intensity | 8% of selected clip range runtime | GUESS | creator preference study |
+| Balanced budget intensity | 16% | GUESS | same |
+| Heavy budget intensity | 28% | GUESS | same |
+| Candidate min/max duration | 1.2 s / 5.0 s | GUESS | boundary/readability review |
 | Minimum gap | 4.0 s | GUESS | adjacent-moment preference study |
-| Hero threshold | score ≥ 0.75 | GUESS | precision target on reference set |
-| Continuous threshold | score ≥ 0.55 | GUESS | recall target on reference set |
-| Typed beat pace | 1.6 s | GUESS | usability sessions and clip acceptance data |
-| Signal weights | hook .20; pause .15; pace .15; number .10; question .10; imperative .10; punchy .10; contrast .10 | GUESS | labeled feature ablation and calibration |
+| Hero top-k | 1 per selected range minute (minimum 1) | GUESS | reference labels |
+| Typed synthetic word pace | 1.6 s per word | GUESS | usability sessions |
+| Feature weights | table above | GUESS | feature ablation and calibration |
 
-A Director proposal is a window over caption segments, not a new clip. Hero (full-frame/behind-subject) may be proposed only above the hero threshold and only if its needed capability exists; continuous-safe presets can fill lower-scoring eligible moments. Respect budget, minimum length and gap. If required timing or capability is absent, omit the suggestion and show a reason, not a degraded plan.
+**Worked example.** Selected clip range is 0–60 s, so Balanced budget is `60 × .16 = 9.6 s`. Candidate A starts at 0.5 s, lasts 4 s, has pause/slow pace/imperative/punchy/contrast flags, no loudness/number/question: `.20×.875 + .14 + .14 + .09 + .08 + .07 = .695`. Candidate B starts at 20 s and has only pause and question: `.14 + .09 = .230`, below floor. Candidate C starts at 40 s, lasts 4 s, and has pause/slow pace/loudness/number/question/contrast: `.14 + .14 + .10 + .09 + .09 + .07 = .630`. A and C rank above floor, have a 35.5 s gap, and use 8 s total, within 9.6 s. With one hero slot, A is hero and C continuous. These values are calculated examples, not measured recommendations.
 
-**Reason codes:** `HOOK_ZONE`, `PAUSE_BEFORE`, `PAUSE_AFTER`, `PACE_SLOWER_THAN_BASELINE`, `PACE_FASTER_THAN_BASELINE`, `LOUDER_THAN_BASELINE`, `NUMBER`, `QUESTION`, `IMPERATIVE`, `SHORT_PUNCHY`, `CONTRAST_WORD`, `MATTE_AVAILABLE`, `BUDGET_LIMIT`, `GAP_LIMIT`, `TIMING_UNAVAILABLE`, `MATTE_UNAVAILABLE`, `LOW_SCORE`. Explanation copy names the cue (e.g. “Question after a pause”) and never claims an emotional/semantic certainty.
+```text
+# Minimal arithmetic proof (all observed feature weights sum to 1 here)
+A = .20*.875 + .14 + .14 + .09 + .08 + .07 = .695
+B = .14 + .09 = .230
+C = .14 + .14 + .10 + .09 + .09 + .07 = .630
+budget = (60 - 0) * .16 = 9.6 seconds; selected = 4 + 4 = 8 seconds
+rank = A > C > B; floor=.50; heroTopK=1 => A hero, C continuous
+```
+
+**Reason codes:** `HOOK_DECAY`, `PAUSE_BEFORE`, `PAUSE_AFTER`, `PACE_SLOWER_THAN_BASELINE`, `PACE_FASTER_THAN_BASELINE`, `LOUDER_THAN_BASELINE`, `NUMBER`, `QUESTION`, `IMPERATIVE`, `SHORT_PUNCHY`, `CONTRAST_WORD`, `MATTE_AVAILABLE`, `BUDGET_LIMIT`, `GAP_LIMIT`, `TIMING_UNAVAILABLE`, `MATTE_UNAVAILABLE`, `SCORE_FLOOR`. Explanation copy names the cue (e.g. “Question after a pause”) and never claims an emotional/semantic certainty.
 
 **Determinism/versioning:** pin `directorVersion` and scorer constants; sort all inputs and ties by stable IDs; use no randomness, current time or network. Re-running computes proposals from current source cues, preserves any user-touched or locked record by stable decision/segment ID, and replaces only untouched director-owned records. Accept all executes one undo transaction. Editing any decision field changes source to `user`; lock is independent and survives rerun. User can explicitly unlock and reset to director ownership.
 
@@ -206,13 +260,19 @@ Add manifest kind `kinetic-director` to the existing `scripts/perf/run-catalog-c
 | Play stored continuous kinetic plan | Supported only after parity test | Otherwise explicit renderer placeholder; retain raw data |
 | Play hero full-frame plan | Gated until parity proven | Placeholder; no silent downgrade |
 | Behind-subject / `.clymatte` | Gated unless baked matte read/render path verified | Explicit placeholder; never regenerate matte |
-| Generate speech transcript | Gated | Desktop only until word timing and offline model capability verified |
+| Generate speech transcript | Existing mobile on-device Whisper path; kinetic Director use gated | Mobile has shared Rust transcription code (`mobile/crates/clypra-engine/src/transcribe.rs:1-3,190,253`) and caption UI; availability/model timing parity for submitted 1.0 binaries is not established |
 | Run Director | Gated | Desktop only in v1 |
 | Edit text, move/trim, plain/continuous choice | Supported only for renderable segments | Lossless plan/override preservation; invalidate/re-solve only when capability exists |
 | Edit per-beat overrides | Placeholder/gated until parity verified | Keep opaque fields unchanged |
-| Save project with unknown renderer/preset | Supported | Lossless round-trip required |
+| Save project with unknown renderer/preset | Unsupported for lossless kinetic track fields today | iOS synthesized `Project: Codable` has no `captionTracks` (`mobile/ios-prototype/Sources/ProjectModels.swift:517-532`); Android encoder/decoder writes only known fields (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/persistence/ProjectPersistence.kt:179-235`). Both preserve selected unknown clip fields only, not unknown project/track data. |
 
-Parity tolerance is **TBD**; set it from desktop/mobile same-frame image comparisons for agreed dimensions and devices. Until a feature passes that test, it is capability-gated. The source evidence in this checkout does not verify mobile transcript or `.clymatte` support.
+Mobile audit worktree is `clypra-mobile-kinetic-m1`, branch `feat/mobile-kinetic-m1`; no `mobile-1.0` branch/tag was present in this checkout. Both apps model timed caption clips (`mobile/ios-prototype/Sources/ProjectModels.swift:111-181`; Android `mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/model/ProjectModels.kt:65-110`) and provide SRT/VTT import/export and script splitting (`mobile/ios-prototype/Sources/SubtitleTools.swift:3-11,244-275,282-343`). iOS Captions Studio enumerates and edits caption clips (`mobile/ios-prototype/Sources/Editor/Sheets/CaptionsStudioSheetView.swift:52-57,869-879`); preview rendering accepts an active word index (`mobile/ios-prototype/Sources/Editor/PreviewCanvasView.swift:958-965`). On-device Whisper exists in shared Rust and returns timed segments (`mobile/crates/clypra-engine/src/transcribe.rs:225-245`), surfaced by iOS and Android model managers (`mobile/ios-prototype/Sources/Engine/WhisperModelManager.swift:151-185`; Android `mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/WhisperModelManager.kt:171-194`). The current models do not establish canonical word-level timings: mobile `SubtitleCue` stores only ID/start/end/text, and Android reports `text.wordTimingsCanonical=false`. Submitted 1.0 binary parity remains UNKNOWN because no submitted build/tag was identified.
+
+The mobile project models do not have desktop `CaptionTrack`, kinetic group, or Director decision collections. iOS project Codable ignores unknown top-level keys, and Android explicitly decodes/encodes known project fields; arbitrary clip extras are separately preserved, but track/project unknown fields are not (`ProjectModels.swift:517-532`; Android `ProjectPersistence.kt:179-235,451-476`). Therefore the unknown-field round-trip blocker does bite the submitted 1.0 apps if they receive a desktop project containing these track-level fields: a mobile open/save loses them. Exact submitted 1.0 binary confirmation remains blocked by the missing release ref.
+
+Project movement today is a one-way, user-triggered LocalSend v2 LAN handoff from mobile to desktop, not live sync: iOS collects media plus a lightweight `clypra-mobile-handoff` manifest (`mobile/ios-prototype/Sources/Engine/LocalSendClient.swift:388-449`); Android does so at `mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/LocalSendClient.kt:355-406`; desktop exposes an inbound receiver (`src/components/ui/TransferPanel.tsx:14`, `src-tauri/src/transfer/device.rs:15`). The handoff manifest serializes clip basics, not caption track/group/decision fields. The LocalSend handoff path is source-verified; no desktop-to-mobile project sync path was found. This is a source search result, not a claim about external file-sharing workflows.
+
+Mobile kinetic evaluation uses the existing shared `evaluatePlanAt` / `solveAndEvaluateBatch` implementation in `mobile/shared/text-effect-engine/studio-text-engine-1.7.0.js` (bundle export at line 2); iOS consumes the shared batch envelope (`mobile/ios-prototype/Sources/Engine/KineticChoreographyRuntime.swift:231-260`), and Android builds batch requests for that same runtime (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/KineticChoreographyRuntime.kt:104-133`). Android explicitly reports `text.behindSubject.clymatte=false` and `text.wordTimingsCanonical=false` (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/KineticChoreographyRuntime.kt:27-37`). Mobile Whisper supplies segment boundaries, not canonical word timings. Parity tolerance remains **TBD** pending same-frame comparisons on declared devices. `.clymatte` decode/render support is not established in this audit.
 
 ### B8. Performance and telemetry
 
@@ -227,22 +287,37 @@ Use bundled open-license fonts only (OFL-1.1/Apache-2.0 with recorded licenses).
 ### B10. Phased build plan
 
 1. **Kinetic caption item, manual per-segment style, beat-derived duration, double-layer fix.** Touch caption types/commands, Captions panel and picker, clip creation, evaluator/layer routing, retained raster bridge, project serialization and undo. Prove one visible text layer; segment duration equals beat span; `0.2 s`, `0.5 s`, `31 s`, `35 s` timelines pass after A7 baseline becomes reproducible. Add user-flow acceptance tests before proceeding.
-2. **Typed path on same object.** Touch Text-tab entry and shared timing/solve adapter. Speech and typed segments share style, plan and renderer; typed 1.6 s/beat remains a GUESS until user testing.
+2. **Typed path on same object.** Add a canonical caption-track cue with `timingSource:"typed"` and explicit stored synthetic word ticks. It appears as a normal caption item in the dedicated caption timeline lane, with a typed badge; it appears in the Captions panel cue list and text editor with timing-source label and editable word tick controls. The derived caption-role text projection is not an extra user-visible text item. Touch Captions-panel entry and shared timing/solve adapter. Speech and typed segments share style, plan and renderer; typed 1.6 s/word remains a GUESS until user testing.
 3. **Director v0.** Add deterministic rule scorer, proposal markers/reasons, accept/reject/lock/rerun semantics, undo transaction and `kinetic-director` manifest kind. No runtime AI/audio analysis dependency.
 4. **Tune on real references.** Blocked until user supplies private videos and labeled moments; tune score, thresholds, budgets, gaps and duration bounds using preregistered metrics.
 5. **Mobile parity pass.** Audit actual iOS/Android capabilities, implement explicit placeholders and lossless round-trip, compare supported render paths and certify device-specific parity tolerance.
 
 ### B11. Risks, unknowns and open decisions
 
+**Remaining UNKNOWN register (source audit, no product builds):**
+
+| Unknown | What blocks closure | Who can unblock |
+|---|---|---|
+| A7 double-layer/no-animation/full-span reproduction and exact render-layer source | Latest diagnostic session has no `build.identity`, clip-creation source, or per-time layer-source snapshot; old session is not the reported repro | User supplies exact repro project/binary log with `build.identity`, clip-creation source, and layer-source snapshot at requested times |
+| Submitted mobile 1.0 behavior | No submitted iOS/Android commit/tag/build identity in inspected mobile worktree; source is `feat/mobile-kinetic-m1` | Release owner supplies submitted commit/tag/build identities |
+| Mobile rendering parity for kinetic plans; iOS/Android device coverage | Shared evaluator/runtime code exists; same-frame/device measurements were not run | Mobile engineering supplies supported device/build matrix and runs parity suite |
+| Mobile `.clymatte` behavior | Android declares capability false; iOS/source bake discovery and freshness integration were not proven for this feature | Mobile/native owner traces iOS matte loading and verifies signed/hash-bound baked artifacts on device |
+| Desktop `.clymatte` source freshness in the status query | `clymatte_check_status` checks artifact path/file and optional model signature but this path does not compare the requested clip hash to file header | Matte owner validates status callers always provide verified clip hash/model signature or tightens the status contract |
+| Whether desktop waveform peak/RMS cache can support per-speaker Director signal and its cost | Display cache API is present; no per-speaker analysis contract or measurement was requested/performed | Audio/performance owner defines stable API and later measures it |
+| Full caption edit → raster cache invalidation path | Store epoch invalidation is traced, but text raster/worker cache behavior across unmatched projection edits was not executed | Preview/render owner traces cache keys and adds behavior tests during implementation |
+| Actual timeline interactions for caption split/move/trim/select on current app | Source shows independent cue and clip state and no matched updates for some actions; this doc-only pass did not run UI | Timeline owner runs targeted UI cases against supplied repro/project |
+| Desktop rename round-trip of caption tracks | Rust rename path reserializes typed `Project` without `caption_tracks`; inferred loss not scratch-tested | Serialization owner adds a fixture test or preserves opaque project fields |
+
+
 - **A7 reproduction is missing:** current latest log lacks kinetic/build identity data. Recommendation: capture a fresh diagnostic session from the exact failing binary with build identity, clip creation source, frame-time layer-source snapshot and runtime presenter. Until then the double-layer root cause remains unverified.
-- **Cue vs text-clip canonical ownership:** two data paths exist today. Recommendation: keep caption cue as speech source and make the renderable segment a canonical caption item with stable `cueId`; avoid parallel copies that can drift. Prove undo/save semantics in slice 1.
-- **Unknown-field round trip:** old-client behavior is unverified. Recommendation: ship a fixture-driven compatibility envelope and fail release if any unknown field is dropped.
-- **Mobile capabilities:** unverified in this checkout. Recommendation: gate transcript generation, Director and matte-dependent hero rendering until code and device tests establish support.
+- **Caption projection implementation:** current bridge creates text clips from cues. Recommendation: retain only a derived render projection with cue/group references; caption track remains canonical for text, timing and decisions. No slice 1 work starts as part of this revision.
+- **Unknown-field round trip:** desktop frontend adapter scratch round-trip passed, but the checked mobile models drop unknown track/project fields and desktop rename reserialization omits Rust-unmodeled `caption_tracks`. Recommendation: do not enable mobile save for unsupported track fields until opaque preservation is implemented and tested. Mobile submitted 1.0 artifact identity remains missing.
+- **Mobile release identity and lossless support:** source audit is from `feat/mobile-kinetic-m1`; no named mobile 1.0 ref was available. Recommendation: identify submitted builds, then add opaque top-level/track preservation before enabling mobile project save for kinetic fields. Shared evaluator presence is source-verified; rendered parity and matte remain gated.
 - **Director scorer:** all initial numeric constants are guesses. Recommendation: no public presets or claim of useful recommendations before user references and labels.
-- **Energy envelope:** unmeasured. Recommendation: exclude loudness from mandatory v0 scoring and enable it only behind cache availability.
-- **One proposal interval to one segment(s):** recommendation is one decision ID per proposal, linked to a stable ordered set of segment IDs; UI displays it as a range but segment style stays per segment. **OPEN DECISION:** user must choose whether accepting a range is one undo step or one step per segment; recommend one transaction.
-- **Proposal presentation and budget denominator:** see B2 open decisions; recommendations there are default spec direction, pending user confirmation.
-- **Export behavior for unsupported renderer:** recommendation: fail with an explicit unsupported-feature message before export; never silently export a different caption result.
+- **Energy envelope:** waveform peak/RMS cache exists, but per-speaker Director suitability and cost are unmeasured. Recommendation: keep relative loudness optional and renormalize observed feature weights only when a stable cached envelope is available.
+- **One proposal to group:** CLOSED by user — exactly one Director decision per kinetic group, referencing that group’s ordered cue IDs. Accept-range is one undo transaction.
+- **Scorer calibration and language coverage:** all numerical values and English-only cue rules remain open pending private labeled references. Recommendation: keep v0 deterministic and local, hold public usefulness claims and tuning until B6 gates are evaluated.
+- **Unsupported renderer/preset on export:** explain which caption groups/presets cannot render and why. Offer a user-confirmed “Export these segments as plain” option listing affected segments. Confirmation creates an export-only plain projection; it does not alter project groups, plans, or preset choices. Cancel returns to edit. Never silently flatten or fail without this choice.
 
 ## C. Acceptance flows
 
