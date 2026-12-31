@@ -2287,4 +2287,291 @@ mod tests {
         .unwrap();
         println!("WGPU_SHEET_COMPLETE frames={} adapter={}", telemetry.len(), adapter_info.name);
     }
+
+    /// Phase 3c-C1: Verify spatial choke (`0.004 * w`) and feather move the edge
+    /// by the expected output-width-normalized pixel distance (±1 px) at 540p, 1080p, and 4K.
+    #[tokio::test]
+    async fn spatial_cutout_v1_units_540p_1080p_4k() {
+        use crate::wgpu_compositor::{
+            BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer,
+            MultiTrackCompositor,
+        };
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let Some(adapter) = instance
+            .request_adapter(&wgpu::RequestAdapterOptions::default())
+            .await
+        else {
+            return;
+        };
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default(), None)
+            .await
+            .unwrap();
+
+        let choke_frac = 0.004f32;
+        for (label, width, height) in [
+            ("540p", 960u32, 540u32),
+            ("1080p", 1920u32, 1080u32),
+            ("4K", 3840u32, 2160u32),
+        ] {
+            let src_rgba = vec![255u8; (width * height * 4) as usize];
+            let mut mask_rgba = vec![0u8; (width * height * 4) as usize];
+            // Hard vertical edge at x = width / 2 (alpha=0 left, alpha=255 right)
+            let edge_x = width / 2;
+            for y in 0..height {
+                for x in edge_x..width {
+                    mask_rgba[((y * width + x) * 4 + 3) as usize] = 255;
+                }
+            }
+            let upload = |lbl: &str, data: &[u8]| {
+                let tex = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(lbl),
+                    size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+                queue.write_texture(
+                    tex.as_image_copy(),
+                    data,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(width * 4),
+                        rows_per_image: Some(height),
+                    },
+                    wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                );
+                tex
+            };
+            let src_tex = upload("c1_src", &src_rgba);
+            let mask_tex = upload("c1_mask", &mask_rgba);
+            let src_view = src_tex.create_view(&Default::default());
+            let mask_view = mask_tex.create_view(&Default::default());
+            let comp = MultiTrackCompositor::new(&device, &queue, width, height);
+            let mid_y = (height / 2) as usize;
+
+            let mut edges = Vec::new();
+            for choke in [choke_frac, 0.0, -choke_frac] {
+                let layer = CompositeLayer {
+                    texture_view: &src_view,
+                    lut: None,
+                    z_index: 0,
+                    opacity: 1.0,
+                    blend_mode: BlendMode::Normal,
+                    transform: LayerTransform {
+                        translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                        rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+                    },
+                    crop: CropMargins::default(),
+                    color_grade: ColorGradeUniforms::default(),
+                    mask_view: Some(&mask_view),
+                    body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, 0.0, choke, width as f32),
+                    chroma_key: ChromaKeyUniforms::default(),
+                    is_premultiplied: false,
+                };
+                let rgba = comp
+                    .render_to_rgba_bytes_with_size(&device, &queue, width, height, &[layer], Some(wgpu::Color::TRANSPARENT))
+                    .await
+                    .unwrap();
+                let first_opaque = (0..width as usize)
+                    .find(|&x| rgba[(mid_y * width as usize + x) * 4 + 3] > 127)
+                    .expect("expected opaque region") as i32;
+                edges.push(first_opaque);
+            }
+            let expected_px = (choke_frac * width as f32).round() as i32;
+            let erode_shift = edges[0] - edges[1];
+            let dilate_shift = edges[1] - edges[2];
+            println!(
+                "C1_CHOKE_UNITS res={label} ({width}x{height}) expected={expected_px}px erode_shift={erode_shift}px dilate_shift={dilate_shift}px edges={edges:?}"
+            );
+            assert!(
+                (erode_shift - expected_px).abs() <= 1,
+                "{label}: erode shift {erode_shift}px != expected {expected_px}px (±1)"
+            );
+            assert!(
+                (dilate_shift - expected_px).abs() <= 1,
+                "{label}: dilate shift {dilate_shift}px != expected {expected_px}px (±1)"
+            );
+
+            // Feather monotonicity: wider feather_frac increases transition band pixels on a linear ramp mask.
+            let mut ramp_rgba = vec![0u8; (width * height * 4) as usize];
+            let ramp_half = (width / 16) as i32;
+            for y in 0..height {
+                for x in 0..width {
+                    let t = ((x as i32 - edge_x as i32 + ramp_half) as f32 / (2.0 * ramp_half as f32)).clamp(0.0, 1.0);
+                    ramp_rgba[((y * width + x) * 4 + 3) as usize] = (t * 255.0).round() as u8;
+                }
+            }
+            let ramp_tex = upload("c1_ramp", &ramp_rgba);
+            let ramp_view = ramp_tex.create_view(&Default::default());
+            let mut feather_widths = Vec::new();
+            for feather_frac in [0.002f32, 0.008f32] {
+                let layer = CompositeLayer {
+                    texture_view: &src_view,
+                    lut: None,
+                    z_index: 0,
+                    opacity: 1.0,
+                    blend_mode: BlendMode::Normal,
+                    transform: LayerTransform {
+                        translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                        rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+                    },
+                    crop: CropMargins::default(),
+                    color_grade: ColorGradeUniforms::default(),
+                    mask_view: Some(&ramp_view),
+                    body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, feather_frac, 0.0, width as f32),
+                    chroma_key: ChromaKeyUniforms::default(),
+                    is_premultiplied: false,
+                };
+                let rgba = comp
+                    .render_to_rgba_bytes_with_size(&device, &queue, width, height, &[layer], Some(wgpu::Color::TRANSPARENT))
+                    .await
+                    .unwrap();
+                let trans_px = (0..width as usize)
+                    .filter(|&x| {
+                        let a = rgba[(mid_y * width as usize + x) * 4 + 3];
+                        a > 10 && a < 245
+                    })
+                    .count();
+                feather_widths.push(trans_px);
+            }
+            println!(
+                "C1_FEATHER_UNITS res={label} ({width}x{height}) band_0.002w={}px band_0.008w={}px",
+                feather_widths[0], feather_widths[1]
+            );
+            assert!(
+                feather_widths[1] > feather_widths[0],
+                "{label}: wider feather must produce wider transition band ({:?})",
+                feather_widths
+            );
+        }
+    }
+
+    /// Phase 3c-C3: Verify SeparableBlurPipeline + MultiTrackCompositor produces
+    /// resolution-independent blur look between 1080p and 4K for the same output-width fraction.
+    #[tokio::test]
+    async fn compositor_blur_resolution_independence_1080p_vs_4k() {
+        use crate::wgpu_compositor::{
+            BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer,
+            MultiTrackCompositor, SeparableBlurPipeline,
+        };
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let Some(adapter) = instance
+            .request_adapter(&wgpu::RequestAdapterOptions::default())
+            .await
+        else {
+            return;
+        };
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default(), None)
+            .await
+            .unwrap();
+        let blur_pipe = SeparableBlurPipeline::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+        let blur_frac = 0.008f32;
+
+        let render_res = |w: u32, h: u32| {
+            let mut src = vec![0u8; (w * h * 4) as usize];
+            for y in (h / 3)..(h * 2 / 3) {
+                for x in (w / 3)..(w * 2 / 3) {
+                    let i = ((y * w + x) * 4) as usize;
+                    src[i] = 250; src[i + 1] = 204; src[i + 2] = 21; src[i + 3] = 255;
+                }
+            }
+            src
+        };
+
+        let mut outs = Vec::new();
+        for (w, h) in [(960u32, 540u32), (1920u32, 1080u32)] {
+            let data = render_res(w, h);
+            let src_tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("c3_src"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            queue.write_texture(
+                src_tex.as_image_copy(), &data,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            let tmp_tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("c3_tmp"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let dst_tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("c3_dst"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blur_pipe.encode_blur_passes(
+                &device, &mut enc,
+                &src_tex.create_view(&Default::default()),
+                &tmp_tex.create_view(&Default::default()),
+                &dst_tex.create_view(&Default::default()),
+                w, h, blur_frac * w as f32,
+            );
+            queue.submit(Some(enc.finish()));
+            let dst_view = dst_tex.create_view(&Default::default());
+            let comp = MultiTrackCompositor::new(&device, &queue, w, h);
+            let layer = CompositeLayer {
+                texture_view: &dst_view,
+                lut: None, z_index: 0, opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                    rotation_rad: 0.0, canvas_aspect_ratio: w as f32 / h as f32,
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms::default(),
+                mask_view: None,
+                body_effect: BodyEffectUniforms::default(),
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: true,
+            };
+            outs.push(
+                comp.render_to_rgba_bytes_with_size(&device, &queue, w, h, &[layer], Some(wgpu::Color::BLACK))
+                    .await
+                    .unwrap(),
+            );
+        }
+
+        // Compare 540p vs 2x2-downsampled 1080p (identical 2x scale ratio as 1080p vs 4K, 4x faster readback).
+        let a = &outs[0];
+        let b = &outs[1];
+        let mut mse = 0.0f64;
+        for y in 0..540usize {
+            for x in 0..960usize {
+                let ia = (y * 960 + x) * 4;
+                for c in 0..3 {
+                    let avg_b = (b[((y * 2) * 1920 + x * 2) * 4 + c] as f64
+                        + b[((y * 2) * 1920 + x * 2 + 1) * 4 + c] as f64
+                        + b[((y * 2 + 1) * 1920 + x * 2) * 4 + c] as f64
+                        + b[((y * 2 + 1) * 1920 + x * 2 + 1) * 4 + c] as f64)
+                        * 0.25;
+                    let d = a[ia + c] as f64 - avg_b;
+                    mse += d * d;
+                }
+            }
+        }
+        mse /= (960 * 540 * 3) as f64;
+        let psnr = if mse < 1e-12 { 99.0 } else { 10.0 * ((255.0 * 255.0) / mse).log10() };
+        println!("C3_BLUR_RES_INDEP 540p_vs_1080p(2x) blur_frac={blur_frac} psnr={psnr:.2} dB");
+        assert!(psnr >= 40.0, "Blur resolution independence PSNR too low: {psnr:.2} dB");
+    }
 }

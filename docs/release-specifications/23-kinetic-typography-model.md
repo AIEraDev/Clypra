@@ -1,6 +1,6 @@
-# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 4)
+# 23 — Kinetic Typography Choreography Model Specification (v4 Extension, Revision 5)
 
-> **Status:** Revision 4 (Phase 3b Prep) — Canonical Blur `σ` Mapping, Geometric Pixel-Centre Convention (`0.029 px` Measured Parity), Mobile `maxBlurFractionOfWidth` Cap (`0.012`)
+> **Status:** Revision 5 (Phase 3c) — DP Break-Scoring English Segmentation, Aspect-Specific Safe Areas, Solver Occlusion Budget (`0.70 / 0.85`), Baseline Validity Audit, Production Wiring Inventory, and Real-`wgpu` Mobile Parity Findings
 > **Owner Branch:** `feat/kinetic-text-v1` (isolated worktrees: `clypra-packages-kinetic-v1`, `clypra-kinetic-v1`, `clypra-mobile-compat-v1` @ `a5176b4c`)
 > **Note:** Phase 3b-i/ii/iii (`nativeRasterBridge.ts`, `src-tauri/` WGSL) wait for the Step 0 quiet-machine baseline before any Rust build.
 > **Renderer Contract:** `TEXT_TEMPLATE_SCHEMA_VERSION = 4`, `TEXT_TEMPLATE_RENDERER_VERSION = "1.7.0"` (legacy `< 1.7.0` revisions verified **270/270 bit-identical** after both F3 and Step 3 renderer wiring).
@@ -555,4 +555,47 @@ Re-evaluate moving text rasterization into a shared Rust crate (**plan only — 
 | **G5** | `ctx.filter` blur no-op on macOS WKWebView; unhonoured `spans`, `fitPolicy`, `blur` | **Verified** (F5 + D1 51/51 audit: `51/51` `fitPolicy`, `1/51` `blurAnim`, `5/51` `splitOutAnim`, `0/51` `spans`/`textEffectRef`). **Fix:** true 2-pass separable GPU blur + `ceil(1.25·r)` pad (§9) + `>= 1.7.0`-gated `spans`/`fitPolicy`/`direction`. |
 | **G6** | No deterministic beat solver or override delta map | **Specified** in §2–§5; **gated pending desktop/mobile architecture decision** (see Phase 1.5 report). |
 | **G7** | No per-beat behind-subject z-split, no real spatial `choke`, no on-demand bbox | **Specified** in §9–§10 (real 8/16-tap spatial `choke` + `matte_params_version` + `blur_radius_unit`). |
-| **G8** | Missing `tier`, `requiredCapabilities`, mobile placeholder, and perf baseline | **Fixtures committed** (`f0a1f33c`), `@fontsource/noto-emoji` measured monochrome (rejected for color), mobile audit complete (§14). Live perf baseline awaits `"Machine is quiet"`. |
+| **G8** | Missing `tier`, `requiredCapabilities`, mobile placeholder, and perf baseline | **Fixtures committed** (`f0a1f33c`), `@fontsource/noto-emoji` measured monochrome (rejected for color), mobile placeholder/runtime committed (`ce7ae5ae`, `4d27b0b1`). Step 0 live playback A/B run (`16/16`, `0` drops) recorded **no text raster/cache/freshness telemetry** inside `events.jsonl` and fixtures held static after `0.6 s`; F1 "no 4× raster cost" claim withdrawn pending raster-stage instrumentation. |
+
+---
+
+## 16. Phase 3c Additions (Revision 5 — Forced Changes Only)
+
+### 16.1 Deterministic Break-Scoring Segmentation (English Language Pack)
+- **Data file:** `packages/clypra-engine/src/textTemplates/englishFunctionWords.ts` (`ENGLISH_FUNCTION_WORDS` — articles, determiners, prepositions, conjunctions, auxiliaries, copulas, weak verbs such as `"using"`, and dangling pronouns). Non-English locales fall back to the existing greedy punctuation/length segmenter.
+- **DP cost rules (`segmentTextIntoBeats`, English):**
+  - Strongly prefers sentence-ending breaks (`-14.0` bonus; `+25.0` penalty for crossing `.!?…` mid-beat) and soft comma breaks (`-3.5`).
+  - Hard-penalises ending any non-final beat on a function word / weak verb (`+100.0`).
+  - Penalises single-word orphan beats (`+14.0`, or `+3.5` for punctuated/6+-char impact words).
+  - Penalises unbalanced beat lengths quadratically around `targetLen` within `maxWordsPerBeat`.
+- **Measured before/after on 25-word sample:**
+  - Before (greedy): ended beats on `"using"` and `"every"`, left 1-word orphan `"creator"`.
+  - After (DP): `"Great video intros" | "grab attention right" | "away using crisp" | "timing subtle motion blur" | "emphasised keywords dynamic placement" | "and clean readable typography" | "built for every creator"` (balanced `3/3/3/4/4/4/4`, zero function-word endings, zero orphans).
+
+### 16.2 Aspect-Specific Safe Areas (Unmeasured Platform-UI Assumptions)
+- **Constants (`KINETIC_SAFE_AREAS`):**
+  - `16:9`: `{ top: 0.08, right: 0.07, bottom: 0.10, left: 0.07 }` (title-safe margin convention).
+  - `9:16`: `{ top: 0.10, right: 0.10, bottom: 0.22, left: 0.06 }` (*UNMEASURED ASSUMPTION*: clears short-form bottom caption/profile bar and right-rail action icons).
+  - `1:1`: `{ top: 0.08, right: 0.08, bottom: 0.14, left: 0.08 }` (*UNMEASURED ASSUMPTION*: clears square feed chrome).
+- Solver clamps every beat bbox inside the reserved zone unless the caller sets `overrideSafeArea: true`.
+
+### 16.3 Behind-Subject Occlusion Budget (Spec Constants)
+- **Constants:**
+  - `KINETIC_OCCLUSION_WORD_MIN_VISIBLE = 0.70` (each word `>= 70%` visible).
+  - `KINETIC_OCCLUSION_EMPHASIS_MIN_VISIBLE = 0.85` (emphasised word `>= 85%` visible).
+- **Resolution order** when `layerPlane === "behind"` and `subjectBounds` are supplied:
+  1. Keep current placement if all words pass budget.
+  2. Try remaining placement presets inside the safe area (`resolvedBy: "preset-shift"`).
+  3. Try scale-down `[0.90, 0.82, 0.75]` (`resolvedBy: "scale-down"`).
+  4. Fall back to `layerPlane = "front"` with `solverMeta.fallbackReason = "occlusion-budget-exceeded"` and `resolvedBy = "front-fallback"`.
+- Mobile runtimes (`iOS` & `Android` `KineticChoreographyRuntime`) preserve `solverMeta.fallbackReason` and render beats resolved to `"front"` identically.
+
+### 16.4 Baseline Validity & Production Wiring Notes (3c-A / 3c-B)
+- **Baseline A/B (`baseline-ab-results.json`) scope:** `mean_render_us` (`engine/telemetry.rs:1023`) and `rust.present_native_frame` (`spanP50`, `native_preview/mod.rs:5014`) measure **native compositor/present only** — they exclude WebView/Worker text rasterisation, bitmap upload, and text freshness. All 16 kinetic fixtures animate only during `0..0.6 s` entrance (and `9.6..10.0 s` exit), so the `8 s` playback window is mostly static hold. The F1 `"no 4× raster cost"` claim is **withdrawn** until raster-stage telemetry is logged inside `events.jsonl` and `>= 5` interleaved runs per arm are executed after `"Machine is quiet"`.
+- **Single-run deltas (15–23%):** Withdrawn as noise (`n = 1` per arm).
+- **3b Wiring Status:** `kineticBeatLayers.ts`, `SeparableBlurPipeline`, and `BodyEffectUniforms::spatial_cutout_v1` are currently unit/harness-validated modules **not yet invoked by live `native_preview` / `native_export` IPC paths** (explicitly tracked as pending integration).
+
+### 16.5 Real-`wgpu` Mobile Parity Note
+- Comparing `phase3b-artifacts` real `wgpu` Metal frames (`960×540`, `540×960`, `540×540`) directly against iOS CoreImage / Android Kovesi yielded `16/18` pass (`PSNR 36.07–99.00 dB`), with `2` flagged centroid outliers:
+  - `16x9_5w_behind slot=11`: `36.40 dB`, `1.047 px @ 1080p` — mobile harness did not run desktop's `spatial_cutout_v1` eroded/feathered cutout mask edge (`choke=0.001w, feather=0.002w`), magnified at low out-phase opacity (`0.27`).
+  - `1x1_25w slot=01`: `46.59 dB`, `2.607 px @ 1080p` — `540×540` odd-width beat (`433×152`) at fractional `ty=0.28` (`151.2 px`) scaled `3.556×` to 1080p reference amplifies sub-pixel rounding. (Even-dimension snapping / snapping `tx, ty` to output pixel centres is an open follow-up.)
