@@ -383,6 +383,14 @@ export class NativeRasterBridge {
         }),
     );
   private textPreparationGeneration = 0;
+  private readonly textSnapshotTimeByLayerId = new Map<string, number>();
+  private readonly textFreshnessAgeSamplesMs: number[] = [];
+  private readonly textPresentedAssetsInWindow = new Set<string>();
+  private textTelemetryWindowStartMs = 0;
+  private textTelemetryCacheHits = 0;
+  private textTelemetryCacheMisses = 0;
+  private textTelemetryUploadJobs = 0;
+  private textTelemetryUploadBytes = 0;
   /** One active raster plus one latest replacement for real-time playback. */
   private readonly textPreparationScheduler =
     new LatestTextPreparationScheduler<TextPreparationInput>(
@@ -1381,6 +1389,57 @@ export class NativeRasterBridge {
             ? "reuse"
             : "queued";
         const now = Date.now();
+        if (this.textTelemetryWindowStartMs === 0) {
+          this.textTelemetryWindowStartMs = now;
+        }
+        if (previous) {
+          this.textPresentedAssetsInWindow.add(previous.assetId);
+          const snapTimeSec = this.textSnapshotTimeByLayerId.get(layer.layerId);
+          if (
+            typeof layer.time === "number" &&
+            Number.isFinite(layer.time) &&
+            typeof snapTimeSec === "number" &&
+            Number.isFinite(snapTimeSec)
+          ) {
+            const ageMs = Math.max(0, (layer.time - snapTimeSec) * 1000);
+            this.textFreshnessAgeSamplesMs.push(ageMs);
+            if (this.textFreshnessAgeSamplesMs.length > 512) {
+              this.textFreshnessAgeSamplesMs.shift();
+            }
+          }
+        }
+        if (hasCurrentSnapshot) {
+          this.textTelemetryCacheHits += 1;
+        }
+        if (now - this.textTelemetryWindowStartMs >= 1000) {
+          const sortedAges = [...this.textFreshnessAgeSamplesMs].sort((a, b) => a - b);
+          const pct = (p: number) =>
+            sortedAges.length === 0
+              ? 0
+              : Math.round(sortedAges[Math.min(sortedAges.length - 1, Math.floor(sortedAges.length * p))]);
+          const windowMs = Math.max(1, now - this.textTelemetryWindowStartMs);
+          dlog.info("text", "text.freshness.window", {
+            windowMs,
+            cacheHits: this.textTelemetryCacheHits,
+            cacheMisses: this.textTelemetryCacheMisses,
+            uploadJobs: this.textTelemetryUploadJobs,
+            uploadBytes: this.textTelemetryUploadBytes,
+            distinctPresented: this.textPresentedAssetsInWindow.size,
+            distinctPerSec: Number(((this.textPresentedAssetsInWindow.size * 1000) / windowMs).toFixed(2)),
+            ageMsP50: pct(0.5),
+            ageMsP95: pct(0.95),
+            ageMsMax: sortedAges.length ? Math.round(sortedAges[sortedAges.length - 1]) : 0,
+            ageSamples: sortedAges.length,
+            layerCount: layers.length,
+          });
+          this.textTelemetryWindowStartMs = now;
+          this.textTelemetryCacheHits = 0;
+          this.textTelemetryCacheMisses = 0;
+          this.textTelemetryUploadJobs = 0;
+          this.textTelemetryUploadBytes = 0;
+          this.textFreshnessAgeSamplesMs.length = 0;
+          this.textPresentedAssetsInWindow.clear();
+        }
         const lastObservationAt =
           this.lastTextPlaybackObservationAtByLayerId.get(layer.layerId) ?? 0;
         if (
@@ -1717,6 +1776,8 @@ export class NativeRasterBridge {
   ): Promise<NativeTextRasterAsset> {
     let raster = this.textCache.get(key);
     if (!raster) {
+      this.textTelemetryCacheMisses += 1;
+      const startedMs = performance.now();
       dlog.debug("text", "native-raster-cache-miss", {
         layerId: layer.layerId,
         kind: textKind(layer),
@@ -1727,6 +1788,32 @@ export class NativeRasterBridge {
         rasterScale,
       });
       raster = this._buildTextRaster(layer, key, phase, rasterScale);
+      void raster.then(
+        (asset) => {
+          const bitmapBytes = Math.max(0, asset.width * asset.height * 4);
+          dlog.info("text", "text.raster.job", {
+            layerId: layer.layerId,
+            kind: textKind(layer),
+            phase,
+            rasterScale,
+            durationMs: Number((performance.now() - startedMs).toFixed(2)),
+            width: asset.width,
+            height: asset.height,
+            bitmapBytes,
+            outcome: "miss",
+          });
+        },
+        () => {
+          dlog.info("text", "text.raster.job", {
+            layerId: layer.layerId,
+            kind: textKind(layer),
+            phase,
+            rasterScale,
+            durationMs: Number((performance.now() - startedMs).toFixed(2)),
+            outcome: "error",
+          });
+        },
+      );
       this.textCache.set(key, raster);
       evictOldest(this.textCache, MAX_TEXT_CACHE_ENTRIES);
       void raster.catch(() => {
@@ -1760,6 +1847,7 @@ export class NativeRasterBridge {
         }
       });
     } else {
+      this.textTelemetryCacheHits += 1;
       dlog.trace("text", "native-raster-cache-hit", {
         layerId: layer.layerId,
         kind: textKind(layer),
@@ -2026,6 +2114,9 @@ export class NativeRasterBridge {
       asset.selectionBoundsTight,
     );
     this.textSnapshotKeysByLayerId.set(input.layer.layerId, input.key);
+    if (typeof input.layer.time === "number" && Number.isFinite(input.layer.time)) {
+      this.textSnapshotTimeByLayerId.set(input.layer.layerId, input.layer.time);
+    }
     this.textSnapshotBleedByLayerId.set(input.layer.layerId, {
       bleedX: asset.bleedX ?? 0,
       bleedY: asset.bleedY ?? 0,
@@ -2548,6 +2639,20 @@ export class NativeRasterBridge {
           rgba: number[] | Uint8ClampedArray;
         },
       );
+      if (isText) {
+        const uploadBytes =
+          asset.rgba instanceof Uint8ClampedArray
+            ? asset.rgba.byteLength
+            : asset.rgba.length;
+        this.textTelemetryUploadJobs += 1;
+        this.textTelemetryUploadBytes += uploadBytes;
+        dlog.info("text", "text.upload", {
+          assetId: asset.assetId,
+          width: asset.width,
+          height: asset.height,
+          uploadBytes,
+        });
+      }
       this.registeredAssetIds.add(asset.assetId);
     }
   }

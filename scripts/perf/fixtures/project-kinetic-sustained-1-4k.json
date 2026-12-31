@@ -1,0 +1,196 @@
+{
+  "id": "project-kinetic-sustained-1-4k",
+  "name": "Kinetic Sustained 1x @ 4K",
+  "created_at": 1700000000000,
+  "modified_at": 1700000000000,
+  "aspect_ratio": "16:9",
+  "canvas_width": 3840,
+  "canvas_height": 2160,
+  "frame_rate": 30,
+  "duration": 10,
+  "timeline_schema_version": 1,
+  "audio_model_version": 1,
+  "caption_model_version": 2,
+  "caption_tracks": [],
+  "transcripts": {},
+  "transitions": [],
+  "gaps": [],
+  "markers": [],
+  "main_video_track_id": "track-kinetic-bg",
+  "media_assets": [
+    {
+      "id": "asset-kinetic-bg",
+      "name": "image_corner_markers_1080p.png",
+      "path": "tests/fixtures/perf/image_corner_markers_1080p.png",
+      "type": "image",
+      "duration": 10,
+      "width": 1920,
+      "height": 1080
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track-kinetic-text",
+      "type": "text",
+      "name": "Sustained Kinetic Text",
+      "muted": false,
+      "locked": false,
+      "visible": true,
+      "height": 50
+    },
+    {
+      "id": "track-kinetic-bg",
+      "type": "video",
+      "name": "Background",
+      "muted": false,
+      "locked": false,
+      "visible": true,
+      "height": 80
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip-kinetic-bg",
+      "kind": "image",
+      "trackId": "track-kinetic-bg",
+      "mediaId": "asset-kinetic-bg",
+      "name": "Background",
+      "startTime": 0,
+      "duration": 10,
+      "trimIn": 0,
+      "trimOut": 10
+    },
+    {
+      "id": "clip-sus-beat-1",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Sustained Beat 1",
+      "startTime": 0,
+      "duration": 2,
+      "trimIn": 0,
+      "trimOut": 2,
+      "x": 384,
+      "y": 605,
+      "width": 3072,
+      "height": 432,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "SUSTAINED BEAT 1",
+      "fontSize": 147,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FACC15",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-left",
+        "duration": 0.7,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-sus-beat-2",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Sustained Beat 2",
+      "startTime": 2,
+      "duration": 2,
+      "trimIn": 0,
+      "trimOut": 2,
+      "x": 384,
+      "y": 950,
+      "width": 3072,
+      "height": 432,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "SUSTAINED BEAT 2",
+      "fontSize": 147,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-right",
+        "duration": 0.7,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-sus-beat-3",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Sustained Beat 3",
+      "startTime": 4,
+      "duration": 2,
+      "trimIn": 0,
+      "trimOut": 2,
+      "x": 384,
+      "y": 1296,
+      "width": 3072,
+      "height": 432,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "SUSTAINED BEAT 3",
+      "fontSize": 147,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FACC15",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.7,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-sus-beat-4",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Sustained Beat 4",
+      "startTime": 6,
+      "duration": 2,
+      "trimIn": 0,
+      "trimOut": 2,
+      "x": 384,
+      "y": 605,
+      "width": 3072,
+      "height": 432,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "SUSTAINED BEAT 4",
+      "fontSize": 147,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-down",
+        "duration": 0.7,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    }
+  ]
+}
