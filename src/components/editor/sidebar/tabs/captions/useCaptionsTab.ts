@@ -1044,6 +1044,8 @@ export function useCaptionsTab() {
           progressSetter("Applying smart subtitle segmentation…");
           const segmentedCues = segmentWordTimestamps(allWords, {
             preset: pacingPreset,
+            maxLines: 1,
+            maxWordsPerCue: pacingPreset === "kinetic" ? 3 : 5,
           });
 
           const clipStartSec = mediaClip.startTime;

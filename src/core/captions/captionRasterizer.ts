@@ -24,7 +24,7 @@
  *   templateRasterizer.worker.ts; both call the same renderCaptionToCanvas().
  */
 
-import { renderCaptionToCanvas } from "@clypra-studio/engine";
+import { renderEditorCaption } from "./renderCaption";
 import type {
   CaptionCue,
   CaptionPresetDefinition,
@@ -122,7 +122,7 @@ export async function rasterizeCaptionForExport(
     timeMs,
   };
 
-  const result = renderCaptionToCanvas(ctx, renderOptions);
+  const result = renderEditorCaption(ctx, renderOptions);
   const bounds = result.bounds;
 
   // ── Crop to content bounding box ─────────────────────────────────────────

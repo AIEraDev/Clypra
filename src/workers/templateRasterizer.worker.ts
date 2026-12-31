@@ -39,11 +39,11 @@
 import {
   renderTextTemplateToCanvas,
   renderTextEffectToCanvas,
-  renderCaptionToCanvas,
   type TextTemplateArtifact,
   type CaptionCue,
   type CaptionPresetDefinition,
 } from "@clypra-studio/engine";
+import { renderEditorCaption } from "../core/captions/renderCaption";
 import {
   calculateOptimalTemplateLayout,
   measureTemplateContentBounds,
@@ -646,7 +646,7 @@ async function handleRenderCaption(
 
   ctx.save();
   ctx.scale(rScale, rScale);
-  const result = renderCaptionToCanvas(ctx, {
+  const result = renderEditorCaption(ctx, {
     cue,
     activeWordIndex,
     preset,

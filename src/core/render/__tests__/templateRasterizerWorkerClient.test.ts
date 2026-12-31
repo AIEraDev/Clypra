@@ -626,4 +626,23 @@ describe("TemplateRasterizerWorkerClient — animated template worker contract",
     });
     client.dispose();
   });
+
+  it("preserves logical caption placement when requesting a higher-resolution raster", async () => {
+    const mod = await import("../templateRasterizerWorkerClient");
+    const engine = await import("@clypra-studio/engine");
+    const layer = makeLayer({
+      captionCue: {
+        id: "cue", text: "Hello",
+        words: [{ id: "word", text: "Hello", startMs: 0, endMs: 400 }],
+        startMs: 0, endMs: 400,
+      },
+      captionPreset: engine.CAPTION_PRESET_CLASSIC_SUBTITLE,
+      x: 100, y: 200,
+    });
+    const client = new mod.TemplateRasterizerWorkerClient();
+    const asset = await client.rasterizeCaption(layer, "caption-rs2", "visible-playback", 2);
+    expect(workerInstance?.messages[0]).toMatchObject({ rasterScale: 2 });
+    expect(asset).toMatchObject({ x: 106, y: 208, bleedX: 6, bleedY: 8, rasterScale: 2 });
+    client.dispose();
+  });
 });

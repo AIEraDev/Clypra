@@ -62,4 +62,27 @@ describe("Smart NLE Caption Segmentation Engine", () => {
   it("handles empty words array cleanly", () => {
     expect(segmentWordTimestamps([])).toEqual([]);
   });
+
+  it("keeps generated phrases on one line with their word timings", () => {
+    const cues = segmentWordTimestamps(sampleWords, {
+      preset: "standard",
+      maxLines: 1,
+      maxWordsPerCue: 5,
+    });
+    expect(cues.length).toBeGreaterThan(1);
+    for (const cue of cues) {
+      expect(cue.text).not.toContain("\n");
+      expect(cue.words.length).toBeLessThanOrEqual(5);
+      expect(cue.text).toBe(cue.words.map((word) => word.word).join(" "));
+    }
+  });
+
+  it("still permits explicitly requested multiline segmentation", () => {
+    const cues = segmentWordTimestamps(sampleWords, {
+      preset: "standard",
+      maxCharsPerLine: 12,
+      maxLines: 2,
+    });
+    expect(cues.some((cue) => cue.text.includes("\n"))).toBe(true);
+  });
 });

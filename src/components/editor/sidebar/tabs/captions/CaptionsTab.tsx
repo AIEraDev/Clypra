@@ -4,8 +4,9 @@ import { useCaptionsTab } from "./useCaptionsTab";
 import { CaptionStylePicker } from "./CaptionStylePicker";
 import { CaptionGeneratePanel } from "./CaptionGeneratePanel";
 import { CaptionTypography } from "./CaptionTypography";
-import { CaptionToolbar } from "./CaptionToolbar";
-import { CaptionCueList } from "./CaptionCueList";
+// Cues UI is temporarily hidden.
+// import { CaptionToolbar } from "./CaptionToolbar";
+// import { CaptionCueList } from "./CaptionCueList";
 import { CustomCaptionStyles } from "./CustomCaptionStyles";
 import { useI18n } from "@/i18n";
 import { SubTabPills } from "@/components/editor/sidebar/SubTabPills";
@@ -23,7 +24,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
   const { t } = useI18n();
 
   const [activeSection, setActiveSection] = useState<
-    "styles" | "kinetic" | "design" | "cues"
+    "styles" | "kinetic" | "design"
   >("styles");
   const [isCustomCaptionStyleSelected, setIsCustomCaptionStyleSelected] =
     useState(false);
@@ -44,7 +45,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
     { id: "styles", label: t("captions.tabs.styles") },
     { id: "kinetic", label: t("captions.stylePicker.kineticTab") },
     { id: "design", label: t("captions.tabs.design") },
-    { id: "cues", label: t("captions.tabs.cues") },
+    // { id: "cues", label: t("captions.tabs.cues") },
   ] as const;
   const hasSelectedTemplate =
     !!ctx.selectedTemplateId &&
@@ -64,7 +65,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
       </div>
 
       <div
-        className={`flex-1 min-h-0 ${activeSection === "cues" ? "flex flex-col overflow-hidden" : "overflow-y-auto scrollbar-thin"}`}
+        className="flex-1 min-h-0 overflow-y-auto scrollbar-thin"
       >
         {(activeSection === "styles" || activeSection === "kinetic") && (
           <div className="space-y-2 p-1">
@@ -288,6 +289,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
           </div>
         )}
 
+        {/* Cues UI is temporarily hidden.
         {activeSection === "cues" && (
           <>
             <div className="shrink-0 space-y-2 p-2">
@@ -316,6 +318,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
             />
           </>
         )}
+        */}
       </div>
     </div>
   );

@@ -95,6 +95,7 @@ function buildAsset(
   totalMs: number,
   workerRasterMs: number,
   transferMs: number,
+  rasterScale: number,
 ): NativeTextRasterAsset {
   const readbackStart = performance.now();
   const rgba = imageBitmapToRgba(bitmap);
@@ -132,6 +133,7 @@ function buildAsset(
     rgba,
     width,
     height,
+    rasterScale: Math.max(1, Math.min(rasterScale, 8192 / Math.max(1, evalWidth, evalHeight))),
     x,
     y,
     rotation: layer.rotation,
@@ -335,7 +337,7 @@ export class TemplateRasterizerWorkerClient {
       // which handles lazy-loading from the catalog.
       const { rasterizeTextLayerForNative } =
         await import("@/components/editor/preview/nativeTextPreview");
-      return rasterizeTextLayerForNative(layer, { phase, rasterScale });
+      return rasterizeTextLayerForNative(layer, { phase, rasterScale, skipWorker: true });
     }
 
     const renderInputs = resolveRenderInputs(layer, artifact);
@@ -378,6 +380,7 @@ export class TemplateRasterizerWorkerClient {
           totalMs,
           workerRasterMs,
           transferMs,
+          rasterScale,
         );
       } catch (workerErr) {
         if (workerErr instanceof ExportFontResolutionError) {
@@ -393,7 +396,7 @@ export class TemplateRasterizerWorkerClient {
     // Worker unavailable or failed — fall back to main-thread rasterizer.
     const { rasterizeTextLayerForNative } =
       await import("@/components/editor/preview/nativeTextPreview");
-    return rasterizeTextLayerForNative(layer, { phase, rasterScale });
+    return rasterizeTextLayerForNative(layer, { phase, rasterScale, skipWorker: true });
   }
 
   // ─── Effect rasterization ──────────────────────────────────────────────────
@@ -484,6 +487,7 @@ export class TemplateRasterizerWorkerClient {
           totalMs,
           workerRasterMs,
           transferMs,
+          rasterScale,
         );
       } catch (workerErr) {
         if (workerErr instanceof ExportFontResolutionError) {
@@ -499,7 +503,7 @@ export class TemplateRasterizerWorkerClient {
     // Worker unavailable or failed — fall back to main-thread rasterizer.
     const { rasterizeTextLayerForNative } =
       await import("@/components/editor/preview/nativeTextPreview");
-    return rasterizeTextLayerForNative(layer, { phase });
+    return rasterizeTextLayerForNative(layer, { phase, rasterScale, skipWorker: true });
   }
 
   // ─── Caption rasterization ────────────────────────────────────────────────
@@ -537,7 +541,7 @@ export class TemplateRasterizerWorkerClient {
       const { rasterizeTextLayerForNative } = await import(
         "@/components/editor/preview/nativeTextPreview"
       );
-      return rasterizeTextLayerForNative(layer, { phase, rasterScale });
+      return rasterizeTextLayerForNative(layer, { phase, rasterScale, skipWorker: true });
     }
 
     const canvasWidth = Math.max(
@@ -592,6 +596,7 @@ export class TemplateRasterizerWorkerClient {
           totalMs,
           workerRasterMs,
           transferMs,
+          rasterScale,
         );
         return asset;
       } catch (workerErr) {
@@ -607,7 +612,7 @@ export class TemplateRasterizerWorkerClient {
     const { rasterizeTextLayerForNative } = await import(
       "@/components/editor/preview/nativeTextPreview"
     );
-    return rasterizeTextLayerForNative(layer, { phase });
+    return rasterizeTextLayerForNative(layer, { phase, rasterScale, skipWorker: true });
   }
 
   // ─── Shared worker messaging ───────────────────────────────────────────────
