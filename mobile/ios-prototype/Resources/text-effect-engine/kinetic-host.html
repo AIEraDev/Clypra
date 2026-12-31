@@ -63,7 +63,7 @@
           var outW = Math.max(16, Number(outputWidthPx) || 1920);
           var outH = Math.max(16, Number(outputHeightPx) || 1080);
           var maxBlurPx = Math.min(bridge.maxBlurFractionOfWidth || 0.012, (beat.motion && beat.motion.blurInFraction) || 0) * outW;
-          var padPx = Math.ceil(maxBlurPx * (bridge.blurPaddingMultiplier || 1.25));
+          var padPx = Math.max(bridge.minTransparentPadPx || 2, Math.ceil(maxBlurPx * (bridge.blurPaddingMultiplier || 1.25)));
           var boxW = Math.max(16, Math.round(((beat.placement && beat.placement.maxWidth) || 0.8) * outW));
           var boxH = Math.max(16, Math.round(((beat.placement && beat.placement.maxHeight) || 0.25) * outH));
           var totalW = boxW + padPx * 2;

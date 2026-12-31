@@ -68,6 +68,7 @@ export const BUNDLE_RENDERER_VERSION = Engine.TEXT_TEMPLATE_RENDERER_VERSION;
 export const MOBILE_MAX_BLUR_FRACTION_OF_WIDTH = 0.012;
 export const BLUR_SIGMA_PER_RADIUS = 3 / 8;
 export const BLUR_PADDING_MULTIPLIER = 1.25;
+export const MIN_TRANSPARENT_PAD_PX = 2;
 export const PIXEL_CENTER_CONVENTION = "geometric-half-extent";
 
 export function getClientKineticCapabilities() {
@@ -144,7 +145,7 @@ export function solveAndEvaluateBatch(request) {
 /** Rasterizes a single retained beat bitmap ONCE at export scale with blur padding. */
 export function renderKineticBeatToCanvas(ctx, beat, outputWidthPx, outputHeightPx) {
   const maxBlurPx = Math.min(MOBILE_MAX_BLUR_FRACTION_OF_WIDTH, beat.motion.blurInFraction || 0) * outputWidthPx;
-  const padPx = Math.ceil(maxBlurPx * BLUR_PADDING_MULTIPLIER);
+  const padPx = Math.max(MIN_TRANSPARENT_PAD_PX, Math.ceil(maxBlurPx * BLUR_PADDING_MULTIPLIER));
   const boxW = Math.max(16, Math.round(beat.placement.maxWidth * outputWidthPx));
   const boxH = Math.max(16, Math.round(beat.placement.maxHeight * outputHeightPx));
   const totalW = boxW + padPx * 2;

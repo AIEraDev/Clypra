@@ -214,6 +214,7 @@ object KineticChoreographyRuntime {
 
     data class SolverMeta(
         val fallbackReason: String? = null,
+        val occlusionSource: String? = null,
         val minWordVisibleFraction: Double? = null,
         val emphasisWordVisibleFraction: Double? = null
     )
@@ -264,6 +265,7 @@ object KineticChoreographyRuntime {
                 val solverMeta = smObj?.let { sm ->
                     SolverMeta(
                         fallbackReason = sm.optString("fallbackReason", "").takeIf { it.isNotEmpty() && it != "null" },
+                        occlusionSource = sm.optString("occlusionSource", "").takeIf { it.isNotEmpty() && it != "null" },
                         minWordVisibleFraction = sm.optDouble("minWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() },
                         emphasisWordVisibleFraction = sm.optDouble("emphasisWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() }
                     )
@@ -301,6 +303,7 @@ object KineticChoreographyRuntime {
                     val stateSolverMeta = smStateObj?.let { sm ->
                         SolverMeta(
                             fallbackReason = sm.optString("fallbackReason", "").takeIf { it.isNotEmpty() && it != "null" },
+                            occlusionSource = sm.optString("occlusionSource", "").takeIf { it.isNotEmpty() && it != "null" },
                             minWordVisibleFraction = sm.optDouble("minWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() },
                             emphasisWordVisibleFraction = sm.optDouble("emphasisWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() }
                         )
