@@ -1445,11 +1445,45 @@ export class NativeRasterBridge {
               templateSnapshot: undefined,
               templateControlValues: undefined,
             };
-            const rendered = await rasterizeTextLayerForNative(beatLayer, {
+            const jobStartedMs = performance.now();
+            let rendered: NativeTextRasterAsset;
+            try {
+              rendered = await rasterizeTextLayerForNative(beatLayer, {
+                phase,
+                rasterScale: spec.rasterScale,
+              });
+            } catch (err) {
+              dlog.info("text", "text.raster.job", {
+                layerId: `${layer.layerId}:${beat.beatId}`,
+                kind: textKind(beatLayer),
+                phase,
+                rasterScale: spec.rasterScale,
+                durationMs: Number((performance.now() - jobStartedMs).toFixed(2)),
+                path: "retained",
+                beatKey: spec.cacheKey,
+                outcome: "error",
+              });
+              throw err;
+            }
+            const assetId = `native-text:${spec.cacheKey}`;
+            const bitmapBytes = Math.max(
+              0,
+              (rendered.width || totalW) * (rendered.height || totalH) * 4,
+            );
+            dlog.info("text", "text.raster.job", {
+              layerId: `${layer.layerId}:${beat.beatId}`,
+              kind: textKind(beatLayer),
               phase,
               rasterScale: spec.rasterScale,
+              durationMs: Number((performance.now() - jobStartedMs).toFixed(2)),
+              width: rendered.width || totalW,
+              height: rendered.height || totalH,
+              bitmapBytes,
+              fontResolved: rendered.fontResolved ?? !rendered.isFallbackFont,
+              path: "retained",
+              beatKey: spec.cacheKey,
+              outcome: "miss",
             });
-            const assetId = `native-text:${spec.cacheKey}`;
             const asset: UploadableNativeRaster = {
               layerId: `${layer.layerId}:${beat.beatId}`,
               assetId,
@@ -1498,6 +1532,50 @@ export class NativeRasterBridge {
             blurRadiusPx: snap.blurRadiusPx,
           });
         }
+        const now = Date.now();
+        if (this.textTelemetryWindowStartMs === 0) {
+          this.textTelemetryWindowStartMs = now;
+        }
+        this.textTelemetryCacheHits += beatOut.cacheHitCount;
+        this.textTelemetryCacheMisses += beatOut.reRasterCount;
+        for (const snap of beatOut.snapshots) {
+          this.textPresentedAssetsInWindow.add(snap.assetId);
+          this.textFreshnessAgeSamplesMs.push(0);
+          if (this.textFreshnessAgeSamplesMs.length > 512) {
+            this.textFreshnessAgeSamplesMs.shift();
+          }
+        }
+        if (now - this.textTelemetryWindowStartMs >= 1000) {
+          const sortedAges = [...this.textFreshnessAgeSamplesMs].sort((a, b) => a - b);
+          const pct = (p: number) =>
+            sortedAges.length === 0
+              ? 0
+              : Math.round(sortedAges[Math.min(sortedAges.length - 1, Math.floor(sortedAges.length * p))]);
+          const windowMs = Math.max(1, now - this.textTelemetryWindowStartMs);
+          dlog.info("text", "text.freshness.window", {
+            windowMs,
+            cacheHits: this.textTelemetryCacheHits,
+            cacheMisses: this.textTelemetryCacheMisses,
+            uploadJobs: this.textTelemetryUploadJobs,
+            uploadBytes: this.textTelemetryUploadBytes,
+            distinctPresented: this.textPresentedAssetsInWindow.size,
+            distinctPerSec: Number(((this.textPresentedAssetsInWindow.size * 1000) / windowMs).toFixed(2)),
+            ageMsP50: pct(0.5),
+            ageMsP95: pct(0.95),
+            ageMsMax: sortedAges.length ? Math.round(sortedAges[sortedAges.length - 1]) : 0,
+            ageSamples: sortedAges.length,
+            layerCount: layers.length,
+            path: "retained",
+            beatKey: beatOut.snapshots[0]?.cacheKey ?? null,
+          });
+          this.textTelemetryWindowStartMs = now;
+          this.textTelemetryCacheHits = 0;
+          this.textTelemetryCacheMisses = 0;
+          this.textTelemetryUploadJobs = 0;
+          this.textTelemetryUploadBytes = 0;
+          this.textFreshnessAgeSamplesMs.length = 0;
+          this.textPresentedAssetsInWindow.clear();
+        }
         dlog.info("text", "kinetic.retained.dispatch", {
           layerId: layer.layerId,
           beatsVisible: beatOut.snapshots.length,
@@ -1505,6 +1583,7 @@ export class NativeRasterBridge {
           cacheHitCount: beatOut.cacheHitCount,
           rasterScale: safeScale,
           path: "retained",
+          beatKey: beatOut.snapshots[0]?.cacheKey ?? null,
         });
         continue;
       }
@@ -2788,11 +2867,14 @@ export class NativeRasterBridge {
             : asset.rgba.length;
         this.textTelemetryUploadJobs += 1;
         this.textTelemetryUploadBytes += uploadBytes;
+        const kbeatIdx = asset.assetId.indexOf("kbeat:");
         dlog.info("text", "text.upload", {
           assetId: asset.assetId,
           width: asset.width,
           height: asset.height,
           uploadBytes,
+          path: kbeatIdx >= 0 ? "retained" : "flattened",
+          ...(kbeatIdx >= 0 ? { beatKey: asset.assetId.slice(kbeatIdx) } : {}),
         });
       }
       this.registeredAssetIds.add(asset.assetId);
