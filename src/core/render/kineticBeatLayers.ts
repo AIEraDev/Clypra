@@ -90,13 +90,18 @@ export function buildKineticBeatRasterKey(rasterKey: string, rasterScale?: numbe
   return `kbeat:${rasterKey}:s=${safeScale.toFixed(3)}`;
 }
 
+export const KINETIC_MIN_TRANSPARENT_PAD_PX = 2 as const;
+
 export function requiredKineticBlurPaddingPx(
   maxBlurFractionOfOutputWidth: number,
   outputWidthPx: number,
 ): number {
   const frac = Math.max(0, maxBlurFractionOfOutputWidth);
   const w = Math.max(1, outputWidthPx);
-  return Math.ceil(frac * w * KINETIC_BLUR_PADDING_MULTIPLIER);
+  return Math.max(
+    KINETIC_MIN_TRANSPARENT_PAD_PX,
+    Math.ceil(frac * w * KINETIC_BLUR_PADDING_MULTIPLIER),
+  );
 }
 
 /**

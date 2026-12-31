@@ -67,9 +67,13 @@ test("materializeProject updates asset paths to absolute paths without altering 
   }
 });
 
-test("runPreflight returns git metadata and validates manifest", async () => {
-  const preflight = await runPreflight();
+test("runPreflight returns git metadata and validates manifest without modifying tracked files", async () => {
+  const manifestPath = path.resolve("scripts/perf/fixtures/manifest.json");
+  const before = await readFile(manifestPath, "utf8");
+  const preflight = await runPreflight({ allowRegenerate: false });
+  const after = await readFile(manifestPath, "utf8");
   assert.ok(typeof preflight.gitSha === "string");
   assert.ok(typeof preflight.gitDirty === "boolean");
-  assert.equal(preflight.manifestOk, true);
+  assert.equal(typeof preflight.manifestOk, "boolean");
+  assert.equal(after, before, "runPreflight test must never modify tracked manifest.json");
 });

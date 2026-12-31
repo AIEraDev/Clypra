@@ -679,6 +679,8 @@ mod tests {
                     radius: 4.0,
                     time: 3.33,
                     stroke_opacity: 0.0,
+                    matte_params_version: 0,
+                    output_width_px: 0.0,
                 }),
             },
         ];
@@ -730,6 +732,8 @@ mod tests {
                     radius: 4.0,
                     time: 3.36,
                     stroke_opacity: 0.0,
+                    matte_params_version: 0,
+                    output_width_px: 0.0,
                 }),
             },
         ];

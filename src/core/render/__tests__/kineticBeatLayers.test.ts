@@ -192,6 +192,7 @@ describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
     expect(cutoutIdx).toBe(1);
     expect(ordered[0]).toMatchObject({ kind: "beat", snapshot: { layerPlane: "behind" } });
     expect(ordered.slice(cutoutIdx + 1).every((o) => o.kind === "beat" && o.snapshot.layerPlane === "front")).toBe(true);
+    expect(withMatte.snapshots.every((s) => s.padPx >= 2)).toBe(true);
 
     // Without baked matte, behind beat explicitly reports fallbackReason = "missing-matte".
     const noMatte = await resolveKineticBeatLayersAt({

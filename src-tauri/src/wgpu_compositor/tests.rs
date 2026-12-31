@@ -2698,4 +2698,127 @@ mod tests {
             std::fs::write(format!("{out_dir}/wgpu_{tag}.rgba"), &rgba).unwrap();
         }
     }
+
+    /// Phase 3e Item 3: Measure max adjacent-pixel alpha step across the 4K hard-edge
+    /// feather ramp (stair-step check) and full-frame 4K cutout compose time (9x9 kernel).
+    #[tokio::test]
+    async fn feather_4k_stair_step_and_fullframe_cost() {
+        use crate::wgpu_compositor::{
+            BlendMode, BodyEffectUniforms, ChromaKeyUniforms, ColorGradeUniforms, CompositeLayer,
+            CropMargins, LayerTransform, MultiTrackCompositor,
+        };
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions::default())
+            .await
+            .expect("Metal/wgpu adapter required");
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default(), None)
+            .await
+            .unwrap();
+        let (width, height) = (3840u32, 2160u32);
+        let mut src_rgba = vec![0u8; (width * height * 4) as usize];
+        let mut mask_rgba = vec![0u8; (width * height * 4) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let i = ((y * width + x) * 4) as usize;
+                src_rgba[i] = 240;
+                src_rgba[i + 1] = 240;
+                src_rgba[i + 2] = 240;
+                src_rgba[i + 3] = 255;
+                if x >= width / 2 {
+                    mask_rgba[i + 3] = 255;
+                }
+            }
+        }
+        let upload = |lbl: &str, data: &[u8]| {
+            let tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(lbl),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            queue.write_texture(
+                tex.as_image_copy(),
+                data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            );
+            tex
+        };
+        let src_tex = upload("f4k_src", &src_rgba);
+        let mask_tex = upload("f4k_mask", &mask_rgba);
+        let src_view = src_tex.create_view(&Default::default());
+        let mask_view = mask_tex.create_view(&Default::default());
+        let comp = MultiTrackCompositor::new(&device, &queue, width, height);
+
+        let feather_frac = 0.01f32;
+        let make_layer = |choke: f32| CompositeLayer {
+            texture_view: &src_view,
+            lut: None,
+            z_index: 0,
+            opacity: 1.0,
+            blend_mode: BlendMode::Normal,
+            transform: LayerTransform {
+                translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+            },
+            crop: CropMargins::default(),
+            color_grade: ColorGradeUniforms::default(),
+            mask_view: Some(&mask_view),
+            body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, feather_frac, choke, width as f32),
+            chroma_key: ChromaKeyUniforms::default(),
+            is_premultiplied: false,
+        };
+        // Warmup + stair-step scan
+        let (rgba, _, _, _) = comp
+            .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(0.0)], Some(wgpu::Color::TRANSPARENT))
+            .await
+            .unwrap();
+        let mid_y = (height / 2) as usize;
+        let mut max_step = 0i32;
+        let mut max_step_x = 0usize;
+        let mut steps_gt_15 = 0usize;
+        for x in 1850..1990usize {
+            let a0 = rgba[(mid_y * width as usize + x - 1) * 4 + 3] as i32;
+            let a1 = rgba[(mid_y * width as usize + x) * 4 + 3] as i32;
+            let d = (a1 - a0).abs();
+            if d > max_step {
+                max_step = d;
+                max_step_x = x;
+            }
+            if d > 15 {
+                steps_gt_15 += 1;
+            }
+        }
+        let mut nc_us = Vec::new();
+        let mut ch_us = Vec::new();
+        for _ in 0..5 {
+            let (_, cu, _, _) = comp
+                .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(0.0)], Some(wgpu::Color::TRANSPARENT))
+                .await
+                .unwrap();
+            nc_us.push(cu);
+            let (_, cu2, _, _) = comp
+                .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(0.002)], Some(wgpu::Color::TRANSPARENT))
+                .await
+                .unwrap();
+            ch_us.push(cu2);
+        }
+        nc_us.sort();
+        ch_us.sort();
+        println!(
+            "FEATHER_4K_CHECK max_adj_alpha_step={max_step}/255 at x={max_step_x} steps_gt_15={steps_gt_15} | fullframe_4k_feather_only_med={:.2}ms (min={:.2} max={:.2}) | fullframe_4k_feather_plus_choke_med={:.2}ms (min={:.2} max={:.2})",
+            nc_us[2] as f64 / 1000.0, nc_us[0] as f64 / 1000.0, nc_us[4] as f64 / 1000.0,
+            ch_us[2] as f64 / 1000.0, ch_us[0] as f64 / 1000.0, ch_us[4] as f64 / 1000.0,
+        );
+    }
 }

@@ -461,8 +461,12 @@ export async function runPreflight(options = {}) {
     gitDirty = statusOut.trim().length > 0;
   } catch {}
 
-  // 3. Manifest validation & auto-generation if missing
+  // 3. Manifest validation & auto-generation (never rewrite tracked manifests in read-only mode)
+  const allowRegenerate = options.allowRegenerate !== false;
   if (!(await fileExists(manifestPath))) {
+    if (!allowRegenerate) {
+      return { gitSha, gitDirty, manifestOk: false };
+    }
     await generateMediaFixtures(mediaDir);
     await generateProjectFixtures(projectsDir, mediaDir);
     await generateManifest(mediaDir, projectsDir, manifestPath);
@@ -470,6 +474,9 @@ export async function runPreflight(options = {}) {
 
   const manifestCheck = await verifyManifest(mediaDir, projectsDir, manifestPath);
   if (!manifestCheck.ok) {
+    if (!allowRegenerate) {
+      return { gitSha, gitDirty, manifestOk: false };
+    }
     // Regenerate if out of sync
     await generateMediaFixtures(mediaDir);
     await generateProjectFixtures(projectsDir, mediaDir);

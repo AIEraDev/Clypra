@@ -876,6 +876,10 @@ export interface NativeBodyEffectSnapshot {
   radius: number;
   time: number;
   strokeOpacity?: number;
+  /** `0` = legacy `body_cutout` (default); `1` = `spatial_cutout_v1` output-width-normalized choke & feather. */
+  matteParamsVersion?: number;
+  /** Output width in pixels used when `matteParamsVersion === 1`. */
+  outputWidthPx?: number;
 }
 
 export interface NativeColorGradeSnapshot {
@@ -1024,6 +1028,12 @@ export interface NativeRasterLayerSnapshot {
   isMask?: boolean;
   /** Text bridge assets are tracked separately from other native overlays. */
   isText?: boolean;
+  /** Optional kinetic plane (`"front" | "behind"`). Omit for legacy z-order. */
+  layerPlane?: "front" | "behind";
+  /** `0` = legacy blur (default); `1` = two-pass separable Gaussian blur. */
+  blurParamsVersion?: number;
+  /** Blur radius in output pixels when `blurParamsVersion === 1`. */
+  blurRadiusPx?: number;
 }
 
 export interface NativeTextLayerSnapshot {
