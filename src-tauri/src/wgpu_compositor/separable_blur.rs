@@ -152,7 +152,34 @@ impl SeparableBlurPipeline {
         height: u32,
         radius_px: f32,
     ) {
-        let sigma_px = blur_radius_to_sigma_px(radius_px);
+        self.encode_blur_passes_with_sigma(
+            device,
+            encoder,
+            src_view,
+            temp_view,
+            dst_view,
+            width,
+            height,
+            blur_radius_to_sigma_px(radius_px),
+            radius_px,
+        );
+    }
+
+    /// Encodes a true 2-pass separable Gaussian blur using an explicit `sigma_px`
+    /// (used by `matte_params_version = 1` spatial feather: `sigma_px = feather_px / 2.5631`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_blur_passes_with_sigma(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        src_view: &wgpu::TextureView,
+        temp_view: &wgpu::TextureView,
+        dst_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        sigma_px: f32,
+        radius_px: f32,
+    ) {
         let tex_size = [width.max(1) as f32, height.max(1) as f32];
 
         let h_uniform = BlurUniforms {

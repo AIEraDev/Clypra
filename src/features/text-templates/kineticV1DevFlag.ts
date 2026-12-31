@@ -1,27 +1,37 @@
 import { createIntroPopV1Template } from "@clypra-studio/engine";
+import { dlog } from "@/lib/devLog";
 import type { TemplateDefinition } from "./types";
 
+let loggedKineticPath: "retained" | "flattened" | null = null;
+
 /**
- * Dev-only flag for Phase 3e / 3d-3 Slice (d).
+ * Dev-only flag for Phase 3e / 3d-3 Slice (d) and Phase 3f Item 2(a/b).
  * Defaults to `false` so production builds and baseline OFF arms remain on the
  * existing flattened path with zero catalog changes.
  *
- * Enable locally via either:
+ * Enable locally via any of:
+ *   - env `CLYPRA_KINETIC_V1=1` (bridged in `src-tauri/src/lib.rs`)
  *   - `localStorage.setItem("clypra:dev:kineticV1", "1")`
  *   - `globalThis.__CLYPRA_KINETIC_V1 = true`
  */
 export function isKineticV1DevEnabled(): boolean {
+  let enabled = false;
   try {
-    if ((globalThis as { __CLYPRA_KINETIC_V1?: boolean }).__CLYPRA_KINETIC_V1 === true) {
-      return true;
-    }
-    if (typeof window !== "undefined" && window.localStorage?.getItem("clypra:dev:kineticV1") === "1") {
-      return true;
+    const g = (globalThis as { __CLYPRA_KINETIC_V1?: boolean }).__CLYPRA_KINETIC_V1;
+    if (typeof g === "boolean") {
+      enabled = g;
+    } else if (typeof window !== "undefined") {
+      enabled = window.localStorage?.getItem("clypra:dev:kineticV1") === "1";
     }
   } catch {
     // Non-browser or restricted storage environment defaults to OFF.
   }
-  return false;
+  const path: "retained" | "flattened" = enabled ? "retained" : "flattened";
+  if (loggedKineticPath !== path) {
+    loggedKineticPath = path;
+    dlog.info("text", "kinetic.path", { path, flagEnabled: enabled });
+  }
+  return enabled;
 }
 
 /**

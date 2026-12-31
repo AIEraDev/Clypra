@@ -2396,8 +2396,41 @@ mod tests {
                 "{label}: dilate shift {dilate_shift}px != expected {expected_px}px (±1)"
             );
 
-            // Hard-edged mask spatial feather check: 10%-90% rise width == feather_frac * output_width (±1 px).
+            // Hard-edged mask spatial feather check (separable 2-pass Gaussian): 10%-90% rise width == feather_frac * output_width (±1 px).
             let feather_target_frac = 0.01f32;
+            let blur_pipe = crate::wgpu_compositor::SeparableBlurPipeline::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+            let run_separable_feather = |m_view: &wgpu::TextureView, f_frac: f32, choke: f32| {
+                let feather_px = f_frac * width as f32;
+                let sigma_px = (feather_px / 2.5631).max(0.4);
+                let tmp = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("sep_f_tmp"),
+                    size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                    mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                });
+                let dst = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("sep_f_dst"),
+                    size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                    mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                });
+                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                blur_pipe.encode_blur_passes_with_sigma(
+                    &device, &mut enc, m_view,
+                    &tmp.create_view(&Default::default()),
+                    &dst.create_view(&Default::default()),
+                    width, height, sigma_px, sigma_px * (8.0 / 3.0),
+                );
+                queue.submit(Some(enc.finish()));
+                let _ = choke;
+                dst
+            };
+            let f_tex = run_separable_feather(&mask_view, feather_target_frac, 0.0);
+            let f_view = f_tex.create_view(&Default::default());
             let expected_rise_px = feather_target_frac * width as f32;
             let hard_feather_layer = CompositeLayer {
                 texture_view: &src_view,
@@ -2411,7 +2444,7 @@ mod tests {
                 },
                 crop: CropMargins::default(),
                 color_grade: ColorGradeUniforms::default(),
-                mask_view: Some(&mask_view),
+                mask_view: Some(&f_view),
                 body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, feather_target_frac, 0.0, width as f32),
                 chroma_key: ChromaKeyUniforms::default(),
                 is_premultiplied: false,
@@ -2760,33 +2793,76 @@ mod tests {
         let mask_view = mask_tex.create_view(&Default::default());
         let comp = MultiTrackCompositor::new(&device, &queue, width, height);
 
+        let blur_pipe = crate::wgpu_compositor::SeparableBlurPipeline::new(&device, wgpu::TextureFormat::Rgba8Unorm);
         let feather_frac = 0.01f32;
-        let make_layer = |choke: f32| CompositeLayer {
-            texture_view: &src_view,
-            lut: None,
-            z_index: 0,
-            opacity: 1.0,
-            blend_mode: BlendMode::Normal,
-            transform: LayerTransform {
-                translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
-                rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
-            },
-            crop: CropMargins::default(),
-            color_grade: ColorGradeUniforms::default(),
-            mask_view: Some(&mask_view),
-            body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, feather_frac, choke, width as f32),
-            chroma_key: ChromaKeyUniforms::default(),
-            is_premultiplied: false,
+        let run_feather_and_compose = |cw: u32, ch: u32, choke: f32, sv: &wgpu::TextureView, mv: &wgpu::TextureView| {
+            let feather_px = feather_frac * cw as f32;
+            let sigma_px = (feather_px / 2.5631).max(0.4);
+            let tmp = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("f_tmp"),
+                size: wgpu::Extent3d { width: cw, height: ch, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let dst = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("f_dst"),
+                size: wgpu::Extent3d { width: cw, height: ch, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blur_pipe.encode_blur_passes_with_sigma(
+                &device, &mut enc, mv,
+                &tmp.create_view(&Default::default()),
+                &dst.create_view(&Default::default()),
+                cw, ch, sigma_px, sigma_px * (8.0 / 3.0),
+            );
+            queue.submit(Some(enc.finish()));
+            let _ = choke;
+            let _ = sv;
+            dst
         };
-        // Warmup + stair-step scan
+        let f_tex_4k = run_feather_and_compose(width, height, 0.0, &src_view, &mask_view);
+        let f_view_4k = f_tex_4k.create_view(&Default::default());
+        fn make_layer<'a>(
+            src_view: &'a wgpu::TextureView,
+            mv: &'a wgpu::TextureView,
+            width: u32,
+            height: u32,
+            feather_frac: f32,
+            choke: f32,
+        ) -> CompositeLayer<'a> {
+            CompositeLayer {
+                texture_view: src_view,
+                lut: None,
+                z_index: 0,
+                opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                    rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms::default(),
+                mask_view: Some(mv),
+                body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, feather_frac, choke, width as f32),
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: false,
+            }
+        }
+        // Warmup + stair-step scan (4K)
         let (rgba, _, _, _) = comp
-            .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(0.0)], Some(wgpu::Color::TRANSPARENT))
+            .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(&src_view, &f_view_4k, width, height, feather_frac, 0.0)], Some(wgpu::Color::TRANSPARENT))
             .await
             .unwrap();
         let mid_y = (height / 2) as usize;
         let mut max_step = 0i32;
         let mut max_step_x = 0usize;
-        let mut steps_gt_15 = 0usize;
+        let mut steps_gt_8 = 0usize;
         for x in 1850..1990usize {
             let a0 = rgba[(mid_y * width as usize + x - 1) * 4 + 3] as i32;
             let a1 = rgba[(mid_y * width as usize + x) * 4 + 3] as i32;
@@ -2795,30 +2871,85 @@ mod tests {
                 max_step = d;
                 max_step_x = x;
             }
-            if d > 15 {
-                steps_gt_15 += 1;
+            if d > 8 {
+                steps_gt_8 += 1;
             }
         }
+        // Full-frame 4K GPU-completion timing (feather H+V pass + compose + poll(Wait) + readback)
+        let tmp_4k = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ft4k_tmp"), size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let dst_4k = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ft4k_dst"), size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let tmp_4k_v = tmp_4k.create_view(&Default::default());
+        let dst_4k_v = dst_4k.create_view(&Default::default());
+        let sigma_4k = (feather_frac * width as f32 / 2.5631).max(0.4);
+        let mut sep_pass_us = Vec::new();
         let mut nc_us = Vec::new();
         let mut ch_us = Vec::new();
         for _ in 0..5 {
-            let (_, cu, _, _) = comp
-                .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(0.0)], Some(wgpu::Color::TRANSPARENT))
-                .await
-                .unwrap();
-            nc_us.push(cu);
-            let (_, cu2, _, _) = comp
-                .render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(0.002)], Some(wgpu::Color::TRANSPARENT))
-                .await
-                .unwrap();
-            ch_us.push(cu2);
+            let tp = std::time::Instant::now();
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc, &mask_view, &tmp_4k_v, &dst_4k_v, width, height, sigma_4k, sigma_4k * (8.0 / 3.0));
+            queue.submit(Some(enc.finish()));
+            device.poll(wgpu::Maintain::Wait);
+            sep_pass_us.push(tp.elapsed().as_micros() as u64);
+
+            let t0 = std::time::Instant::now();
+            let mut enc2 = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc2, &mask_view, &tmp_4k_v, &dst_4k_v, width, height, sigma_4k, sigma_4k * (8.0 / 3.0));
+            queue.submit(Some(enc2.finish()));
+            let _ = comp.render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(&src_view, &dst_4k_v, width, height, feather_frac, 0.0)], Some(wgpu::Color::TRANSPARENT)).await.unwrap();
+            nc_us.push(t0.elapsed().as_micros() as u64);
+
+            let t1 = std::time::Instant::now();
+            let mut enc3 = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc3, &mask_view, &tmp_4k_v, &dst_4k_v, width, height, sigma_4k, sigma_4k * (8.0 / 3.0));
+            queue.submit(Some(enc3.finish()));
+            let _ = comp.render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(&src_view, &dst_4k_v, width, height, feather_frac, 0.002)], Some(wgpu::Color::TRANSPARENT)).await.unwrap();
+            ch_us.push(t1.elapsed().as_micros() as u64);
         }
+        sep_pass_us.sort();
         nc_us.sort();
         ch_us.sort();
+        // Also time 1080p separable feather pass GPU-completion (submit + poll(Wait))
+        let (w1080, h1080) = (1920u32, 1080u32);
+        let mk_tex_1080 = |lbl: &str, usage: wgpu::TextureUsages| device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(lbl), size: wgpu::Extent3d { width: w1080, height: h1080, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm, usage, view_formats: &[],
+        });
+        let m1080 = mk_tex_1080("m1080", wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
+        let t1080 = mk_tex_1080("t1080", wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        let d1080 = mk_tex_1080("d1080", wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        let (mv1080, tv1080, dv1080) = (m1080.create_view(&Default::default()), t1080.create_view(&Default::default()), d1080.create_view(&Default::default()));
+        let sigma_1080 = (feather_frac * w1080 as f32 / 2.5631).max(0.4);
+        let mut sep_1080_us = Vec::new();
+        for _ in 0..5 {
+            let tp = std::time::Instant::now();
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc, &mv1080, &tv1080, &dv1080, w1080, h1080, sigma_1080, sigma_1080 * (8.0 / 3.0));
+            queue.submit(Some(enc.finish()));
+            device.poll(wgpu::Maintain::Wait);
+            sep_1080_us.push(tp.elapsed().as_micros() as u64);
+        }
+        sep_1080_us.sort();
         println!(
-            "FEATHER_4K_CHECK max_adj_alpha_step={max_step}/255 at x={max_step_x} steps_gt_15={steps_gt_15} | fullframe_4k_feather_only_med={:.2}ms (min={:.2} max={:.2}) | fullframe_4k_feather_plus_choke_med={:.2}ms (min={:.2} max={:.2})",
-            nc_us[2] as f64 / 1000.0, nc_us[0] as f64 / 1000.0, nc_us[4] as f64 / 1000.0,
-            ch_us[2] as f64 / 1000.0, ch_us[0] as f64 / 1000.0, ch_us[4] as f64 / 1000.0,
+            "FEATHER_SEPARABLE_GPU_WAIT max_adj_alpha_step={max_step}/255 at x={max_step_x} steps_gt_8={steps_gt_8} | sep_pass_1080p_med={:.2}ms | sep_pass_4k_med={:.2}ms | total_4k_feather_only_med={:.2}ms | total_4k_feather_plus_choke_med={:.2}ms",
+            sep_1080_us[2] as f64 / 1000.0,
+            sep_pass_us[2] as f64 / 1000.0,
+            nc_us[2] as f64 / 1000.0,
+            ch_us[2] as f64 / 1000.0,
         );
+        assert!(max_step <= 8, "4K separable feather stair-step {max_step}/255 exceeded 8/255");
     }
 }

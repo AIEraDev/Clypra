@@ -340,6 +340,22 @@ pub fn run() {
                     crate::cold_start::record_window_shown();
                 }
                 crate::cold_start::record_window_state(is_vis, is_foc);
+                // Phase 3f Item 2(a/b): Bridge CLYPRA_KINETIC_V1 env var into WebView
+                // so perf arms and dev runs explicitly toggle and log kinetic.path.
+                if let Ok(val) = std::env::var("CLYPRA_KINETIC_V1") {
+                    let enabled = val == "1" || val.eq_ignore_ascii_case("true");
+                    let _ = window.eval(format!(
+                        "globalThis.__CLYPRA_KINETIC_V1 = {}; try {{ window.localStorage.setItem('clypra:dev:kineticV1', '{}'); }} catch(_) {{}}",
+                        if enabled { "true" } else { "false" },
+                        if enabled { "1" } else { "0" },
+                    ));
+                    log::info!(
+                        "[KineticV1] env CLYPRA_KINETIC_V1={} -> __CLYPRA_KINETIC_V1={} (kinetic.path={})",
+                        val,
+                        enabled,
+                        if enabled { "retained" } else { "flattened" }
+                    );
+                }
             }
             crate::cold_start::record_span("c0_window_init", win_init_start, 0, false);
             // Use the operating system's window chrome everywhere. Besides
