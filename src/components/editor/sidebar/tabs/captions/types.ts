@@ -47,6 +47,7 @@ export interface CaptionGeneratePanelProps {
 }
 
 export interface CaptionTypographyProps extends TypographyState {
+  previewText?: string;
   onStyleChange: (patch: Partial<TypographyState>) => void;
   onReset: () => void;
 }

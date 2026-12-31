@@ -43,6 +43,10 @@ import { runKineticDirector, type DirectorIntensity, type DirectorProposal } fro
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useTemplateStore } from "@/features/text-templates/templateStore";
 import type { TemplateDefinition } from "@/features/text-templates/types";
+import {
+  captionPresetToTextClipPatch,
+  resolveCaptionPreset,
+} from "@/features/subtitles/captionStyles";
 import { toast } from "@/lib/toast";
 import {
   generateSrt,
@@ -143,6 +147,9 @@ export function useCaptionsTab() {
         )
       : clips.filter((c) => (c as any).textRole === "caption")
   ) as TextClip[];
+  const selectedCaptionText = timelineCaptionClips.find((clip) =>
+    selectedClipIds.includes(clip.id),
+  )?.text;
 
   const selectedMediaClips = clips.filter(
     (clip) =>
@@ -328,6 +335,7 @@ export function useCaptionsTab() {
       templateDefinition: undefined,
       templateSnapshot: undefined,
       captionPreset: undefined,
+      presetId: undefined,
       ...override,
     };
 
@@ -437,11 +445,15 @@ export function useCaptionsTab() {
 
       // 3. Build comprehensive style patch covering typography, stroke, shadow, background & template
       const isEffect = !!(template as any).isTextEffect || !!fullPayload?.scene;
+      const templatePatch = fullTemplate.patch as Partial<TextClip> | undefined;
+      const captionPreset =
+        templatePatch?.captionPreset ?? resolveCaptionPreset(fullTemplate);
       const patch: Partial<TextClip> = {
-        ...(template.patch || {}),
-        templateId: isEffect ? undefined : template.id,
-        templateDefinition: isEffect ? undefined : fullTemplate,
-        templateSnapshot: isEffect ? undefined : fullPayload || fullTemplate,
+        ...(templatePatch || {}),
+        ...captionPresetToTextClipPatch(captionPreset),
+        templateId: undefined,
+        templateDefinition: undefined,
+        templateSnapshot: undefined,
         styleId: isEffect ? template.id : undefined,
         styleRevisionId: isEffect ? revisionId : undefined,
         styleContentHash: isEffect
@@ -453,6 +465,7 @@ export function useCaptionsTab() {
         styleDefinition: isEffect
           ? (fullPayload ?? (template as any).styleDefinition)
           : undefined,
+        captionPreset,
       };
 
       // Sync plain-text controls to match this template for seamless round-trip editing
@@ -529,6 +542,7 @@ export function useCaptionsTab() {
       templateDefinition: undefined,
       templateSnapshot: undefined,
       captionPreset: undefined,
+      presetId: undefined,
     };
 
     broadcastStyleUpdate(clipPatch, "Customize Caption Typography");
@@ -605,6 +619,12 @@ export function useCaptionsTab() {
         captionTemplates.find((t) => t.id === selectedTemplateId) ||
         captionTemplates[0];
       const isEffect = !!(activeTemplate as any)?.isTextEffect;
+      const activeTemplatePatch = activeTemplate?.patch as
+        | Partial<TextClip>
+        | undefined;
+      const captionPreset = activeTemplate
+        ? activeTemplatePatch?.captionPreset ?? resolveCaptionPreset(activeTemplate)
+        : undefined;
       const t = typography;
 
       // Create native timeline TextClips
@@ -624,8 +644,8 @@ export function useCaptionsTab() {
           position: t.verticalPosition,
           textRole: "caption",
           captionCueId: newCues[idx]?.id,
-          templateId: isEffect ? undefined : activeTemplate?.id,
-          templateDefinition: isEffect ? undefined : (activeTemplate as any),
+          templateId: undefined,
+          templateDefinition: undefined,
           styleId: isEffect ? activeTemplate?.id : undefined,
           styleRevisionId: isEffect
             ? (activeTemplate as any)?.revisionId
@@ -641,9 +661,7 @@ export function useCaptionsTab() {
             ? (activeTemplate as any)?.styleDefinition ||
               (activeTemplate as any)?.templateData
             : undefined,
-          captionPreset: isEffect
-            ? (activeTemplate as any)?.patch?.captionPreset
-            : undefined,
+          captionPreset,
           stroke: t.hasStroke
             ? { color: t.strokeColor, width: t.strokeWidth }
             : undefined,
@@ -838,15 +856,16 @@ export function useCaptionsTab() {
     progressSetter: (v: string | null) => void,
     activeJobIdSetter: (v: string | null) => void,
     pacingPreset: CaptionPacingPreset,
+    useCustomTypography = false,
   ) => {
     const model = captionSettings.activeModel || "tiny";
     const language = captionSettings.language || "auto";
     const t = typography;
 
     const hasPublishedStyle =
-      !!selectedTemplateId &&
+      !useCustomTypography && !!selectedTemplateId &&
       captionTemplates.some((template) => template.id === selectedTemplateId);
-    if (!hasPublishedStyle && pacingPreset !== "kinetic") {
+    if (!hasPublishedStyle && !useCustomTypography && pacingPreset !== "kinetic") {
       setErrorMsg(
         "Choose a published caption style before generating captions.",
       );
@@ -1048,6 +1067,10 @@ export function useCaptionsTab() {
               const finalEndSec = finalStartSec + finalDurationSec;
 
               const cueId = `caption-${Date.now()}-${mediaClip.id}-${idx}`;
+              const captionPreset = activeTemplate
+                ? (activeTemplate.patch as Partial<TextClip> | undefined)
+                    ?.captionPreset ?? resolveCaptionPreset(activeTemplate)
+                : undefined;
 
               generatedCues.push({
                 id: cueId,
@@ -1060,6 +1083,9 @@ export function useCaptionsTab() {
 
               // Create native TextClip with word timestamps, transcriptId, and linkedClipId
               const textClip = createTextClip({
+                ...(captionPreset
+                  ? captionPresetToTextClipPatch(captionPreset)
+                  : {}),
                 trackId: timelineTrackId,
                 startTime: finalStartSec,
                 duration: finalDurationSec,
@@ -1074,10 +1100,8 @@ export function useCaptionsTab() {
                 position: t.verticalPosition,
                 textRole: "caption",
                 captionCueId: cueId,
-                templateId: isEffect ? undefined : activeTemplate?.id,
-                templateDefinition: isEffect
-                  ? undefined
-                  : (activeTemplate as any),
+                templateId: undefined,
+                templateDefinition: undefined,
                 styleId: isEffect ? activeTemplate?.id : undefined,
                 styleRevisionId: isEffect
                   ? (activeTemplate as any)?.revisionId
@@ -1093,9 +1117,7 @@ export function useCaptionsTab() {
                   ? (activeTemplate as any)?.styleDefinition ||
                     (activeTemplate as any)?.templateData
                   : undefined,
-                captionPreset: isEffect
-                  ? (activeTemplate as any)?.patch?.captionPreset
-                  : undefined,
+                captionPreset,
                 words: sc.words.map((w) => ({
                   word: w.word,
                   start: w.start,
@@ -1570,6 +1592,7 @@ export function useCaptionsTab() {
     activeTrack,
     cues,
     timelineCaptionClips,
+    selectedCaptionText,
     selectedMediaClips,
     canvasWidth,
     canvasHeight,

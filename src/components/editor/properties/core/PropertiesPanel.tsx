@@ -121,6 +121,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     (selectedClip.kind === "text" ||
       selectedClip.kind === "text-template" ||
       "text" in selectedClip);
+  const isCaption =
+    isTextClip && (selectedClip as TextClip).textRole === "caption";
   const hasAudioTrack =
     !isTextClip && !isSticker && clipHasAudio(selectedClip, selectedAsset);
   const isFilter =
@@ -223,6 +225,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         activePropertyTab={activePropertyTab}
         setActivePropertyTab={setActivePropertyTab}
         hasAudioTrack={hasAudioTrack}
+        isCaption={isCaption}
       />
       {collapsed ? (
         <PropertyPanelCollapsed
@@ -231,6 +234,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           TypeIcon={TypeIcon}
           clipName={clipName}
           isTextClip={!!isTextClip}
+          isCaption={isCaption}
           isVisualClip={isVisualClip}
           hasAudioTrack={hasAudioTrack}
           supportsAnimation={supportsAnimation}

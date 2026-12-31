@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { TabProps } from "../../types";
 import { useCaptionsTab } from "./useCaptionsTab";
 import { CaptionStylePicker } from "./CaptionStylePicker";
@@ -10,6 +10,7 @@ import { CustomCaptionStyles } from "./CustomCaptionStyles";
 import { useI18n } from "@/i18n";
 import { SubTabPills } from "@/components/editor/sidebar/SubTabPills";
 import { Button } from "@/components/ui/Button";
+import { loadCustomCaptionStyles, type CustomCaptionStyle } from "@/features/subtitles/customCaptionStyles";
 
 /**
  * CaptionsTab — thin orchestrator.
@@ -27,6 +28,17 @@ export const CaptionsTab: React.FC<TabProps> = () => {
   const [isCustomCaptionStyleSelected, setIsCustomCaptionStyleSelected] =
     useState(false);
   const [selectedKineticPresetId, setSelectedKineticPresetId] = useState<string | null>(null);
+  const [savedDesigns, setSavedDesigns] = useState<CustomCaptionStyle[]>([]);
+  const [selectedDesignId, setSelectedDesignId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeSection !== "styles") return;
+    let active = true;
+    void loadCustomCaptionStyles().then((designs) => {
+      if (active) setSavedDesigns(designs);
+    });
+    return () => { active = false; };
+  }, [activeSection]);
 
   const tabs = [
     { id: "styles", label: t("captions.tabs.styles") },
@@ -68,18 +80,58 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                   ctx.handleClearCaptionTemplateSelection();
                   return Promise.resolve();
                 }
+                setSelectedDesignId(null);
                 setIsCustomCaptionStyleSelected(false);
                 return ctx.handleApplyCaptionTemplate(template);
               }}
               onKineticStyleApplied={setSelectedKineticPresetId}
             />
+            {activeSection === "styles" && savedDesigns.length > 0 && (
+              <section className="space-y-2 px-2">
+                <h3 className="text-sm font-semibold text-text-primary">{t("captions.design.savedTitle")}</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {savedDesigns.map((design) => (
+                    <button
+                      key={design.id}
+                      type="button"
+                      aria-pressed={selectedDesignId === design.id}
+                      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border p-2 text-left text-xs ${selectedDesignId === design.id ? "border-accent-primary bg-accent-primary/20 text-text-primary" : "border-border-default text-text-muted"}`}
+                      onClick={() => {
+                        if (selectedDesignId === design.id) {
+                          setSelectedDesignId(null);
+                          return;
+                        }
+                        ctx.handleClearCaptionTemplateSelection();
+                        ctx.handleTypographyChange(design.typography);
+                        setSelectedDesignId(design.id);
+                        setIsCustomCaptionStyleSelected(true);
+                      }}
+                    >
+                      <span className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-md bg-background">
+                        <span
+                          className="max-w-full truncate px-1 font-bold"
+                          style={{
+                            fontFamily: design.typography.fontFamily,
+                            color: design.typography.fillColor,
+                            backgroundColor: design.typography.hasBackground ? design.typography.backgroundColor : undefined,
+                            borderRadius: design.typography.backgroundRadius,
+                            textTransform: design.typography.uppercase ? "uppercase" : undefined,
+                          }}
+                        >Aa</span>
+                      </span>
+                      <span className="mt-1 w-full truncate">{design.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {activeSection === "styles" && (
               <CaptionGeneratePanel
                 mode="standard"
                 selectedModel={ctx.selectedModel}
                 captionLanguage={ctx.captionSettings.language || "auto"}
                 isModelDownloaded={ctx.isModelDownloaded}
-                hasSelectedTemplate={hasSelectedTemplate}
+                hasSelectedTemplate={hasSelectedTemplate || !!selectedDesignId}
                 hasSelectedMediaClips={ctx.selectedMediaClips.length > 0}
                 pacingPreset="phrase"
                 pacingOptions={[]}
@@ -88,6 +140,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                     progressSetter,
                     activeJobIdSetter,
                     "phrase",
+                    !!selectedDesignId,
                   )
                 }
                 onPacingChange={() => undefined}
@@ -192,24 +245,45 @@ export const CaptionsTab: React.FC<TabProps> = () => {
 
         {activeSection === "design" && (
           <div className="space-y-3 p-2">
-            <CaptionTypography
-              {...ctx.typography}
-              onStyleChange={(patch) => {
-                setIsCustomCaptionStyleSelected(true);
-                ctx.handleTypographyChange(patch);
-              }}
-              onReset={() => {
-                setIsCustomCaptionStyleSelected(false);
-                ctx.handleResetToDefault();
-              }}
-            />
             <CustomCaptionStyles
               typography={ctx.typography}
               onApply={(style) => {
+                setSelectedDesignId(null);
+                ctx.handleClearCaptionTemplateSelection();
                 setIsCustomCaptionStyleSelected(true);
                 ctx.handleTypographyChange(style);
               }}
               onSaved={() => setIsCustomCaptionStyleSelected(true)}
+            >
+              <CaptionTypography
+                {...ctx.typography}
+                previewText={ctx.selectedCaptionText}
+                onStyleChange={(patch) => {
+                  setSelectedDesignId(null);
+                  ctx.handleClearCaptionTemplateSelection();
+                  setIsCustomCaptionStyleSelected(true);
+                  ctx.handleTypographyChange(patch);
+                }}
+                onReset={() => {
+                  setIsCustomCaptionStyleSelected(false);
+                  ctx.handleResetToDefault();
+                }}
+              />
+            </CustomCaptionStyles>
+            <CaptionGeneratePanel
+              mode="standard"
+              selectedModel={ctx.selectedModel}
+              captionLanguage={ctx.captionSettings.language || "auto"}
+              isModelDownloaded={ctx.isModelDownloaded}
+              hasSelectedTemplate
+              hasSelectedMediaClips={ctx.selectedMediaClips.length > 0}
+              pacingPreset="phrase"
+              pacingOptions={[]}
+              onGenerate={(progressSetter, activeJobIdSetter) =>
+                ctx.handleAutoGenerate(progressSetter, activeJobIdSetter, "phrase", true)
+              }
+              onPacingChange={() => undefined}
+              onOpenSettings={ctx.toggleSettingsModal}
             />
           </div>
         )}

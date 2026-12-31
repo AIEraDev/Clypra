@@ -282,4 +282,48 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     fireEvent.click(bubbleTab);
     expect(bubbleTab.className).toContain("bg-accent-primary");
   });
+
+  it("shows editable Text controls for a caption that carries a legacy template id", () => {
+    const handleUpdateMultiple = vi.fn();
+    render(
+      <TextStyleSection
+        textClip={{
+          ...dummyTextClip,
+          textRole: "caption",
+          templateId: "fire-orange",
+          templateDefinition: { id: "fire-orange", name: "Fire Orange" },
+        }}
+        presets={[]}
+        newPresetName=""
+        setNewPresetName={vi.fn()}
+        handleUpdate={vi.fn()}
+        handleUpdateMultiple={handleUpdateMultiple}
+        handleUpdateImmediate={vi.fn()}
+        handleUpdateMultipleImmediate={vi.fn()}
+        handleApplyPreset={vi.fn()}
+        savePreset={vi.fn()}
+        deletePreset={vi.fn()}
+      />,
+    );
+
+    const textEditor = screen.getByRole("textbox", { name: "Plain text content" });
+    expect(textEditor).toBeInTheDocument();
+    expect(screen.getByLabelText("properties.text.font")).toBeInTheDocument();
+    expect(screen.getByLabelText("properties.text.fontSize")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Bubble$/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("properties.text.pattern")).not.toBeInTheDocument();
+    expect(screen.queryByText("properties.text.case")).not.toBeInTheDocument();
+    expect(screen.queryByText("properties.text.color")).not.toBeInTheDocument();
+    expect(screen.queryByText("properties.text.alignments")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Text finishing/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("No editable layers found in this template.")).not.toBeInTheDocument();
+
+    fireEvent.change(textEditor, { target: { value: "Edited caption" } });
+    expect(handleUpdateMultiple).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "Edited caption",
+        captionPreset: expect.objectContaining({ id: expect.any(String) }),
+      }),
+    );
+  });
 });

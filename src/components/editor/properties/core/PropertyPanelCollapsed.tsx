@@ -19,6 +19,7 @@ interface PropertyPanelCollapsedProps {
   isVisualClip: boolean;
   hasAudioTrack: boolean;
   supportsAnimation: boolean;
+  isCaption?: boolean;
   activePropertyTab:
     | TextPropertyTab
     | VideoPropertyTab
@@ -43,6 +44,7 @@ const PropertyPanelCollapsed: React.FC<PropertyPanelCollapsedProps> = ({
   isVisualClip,
   hasAudioTrack,
   supportsAnimation,
+  isCaption = false,
   activePropertyTab,
   setActivePropertyTab,
 }) => {
@@ -62,7 +64,7 @@ const PropertyPanelCollapsed: React.FC<PropertyPanelCollapsedProps> = ({
       {/* Context-aware section/tab shortcuts */}
       {isTextClip ? (
         <div className="flex flex-col items-center gap-1 my-1">
-          {TEXT_TABS.map((tab) => {
+          {(isCaption ? TEXT_TABS.filter((tab) => tab.id === "text") : TEXT_TABS).map((tab) => {
             const TabIcon = tab.icon;
             const isActive = activePropertyTab === tab.id;
             return (

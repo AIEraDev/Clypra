@@ -28,6 +28,7 @@ interface PropertyPanelHeaderType {
   ) => void;
   onToggleCollapse?: () => void;
   hasAudioTrack?: boolean;
+  isCaption?: boolean;
 }
 const PropertyPanelHeader: React.FC<PropertyPanelHeaderType> = ({
   collapsed,
@@ -36,15 +37,17 @@ const PropertyPanelHeader: React.FC<PropertyPanelHeaderType> = ({
   onToggleCollapse,
   setActivePropertyTab,
   hasAudioTrack = true,
+  isCaption = false,
 }) => {
   const tabs: PropertyTabsType[] = getVisiblePropertyTabs(clipKind, {
     hasAudioTrack,
+    isCaption,
   });
   const { t } = useI18n();
   // Reset active tab whenever the clip kind changes
   useEffect(() => {
     setActivePropertyTab(tabs[0]?.id ?? null);
-  }, [clipKind]);
+  }, [clipKind, isCaption]);
   function handleActiveTab(
     tabId:
       | TextPropertyTab

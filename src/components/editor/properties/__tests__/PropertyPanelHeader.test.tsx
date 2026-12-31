@@ -85,6 +85,24 @@ describe("PropertyPanelHeader: Text Template & Clip Kind Tab Suite", () => {
     expect(setActiveTab).toHaveBeenCalledWith("tracking");
   });
 
+  it("shows only the Text tab for caption clips", () => {
+    const setActiveTab = vi.fn();
+    render(
+      <PropertyPanelHeader
+        collapsed={false}
+        clipKind="text"
+        isCaption
+        activePropertyTab="text"
+        setActivePropertyTab={setActiveTab}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /^Text$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Animation$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Subject$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Tracking$/i })).not.toBeInTheDocument();
+  });
+
   it("renders video tabs including audio when hasAudioTrack=true", () => {
     const setActiveTab = vi.fn();
     render(

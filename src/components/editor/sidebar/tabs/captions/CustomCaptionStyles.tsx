@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { type ReactNode, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import {
@@ -11,12 +11,14 @@ import {
 
 interface CustomCaptionStylesProps {
   typography: CaptionTypographyStyle;
+  children?: ReactNode;
   onApply: (style: CaptionTypographyStyle) => void;
   onSaved: () => void;
 }
 
 export const CustomCaptionStyles: React.FC<CustomCaptionStylesProps> = ({
   typography,
+  children,
   onApply,
   onSaved,
 }) => {
@@ -71,16 +73,7 @@ export const CustomCaptionStyles: React.FC<CustomCaptionStylesProps> = ({
   };
 
   return (
-    <section className="space-y-3 rounded-lg border border-border-default bg-surface-raised/40 p-3">
-      <div>
-        <h3 className="text-sm font-semibold text-text-primary">
-          {t("captions.design.savedTitle")}
-        </h3>
-        <p className="mt-1 text-[11px] text-text-muted">
-          {t("captions.design.localOnly")}
-        </p>
-      </div>
-
+    <section className="space-y-3">
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -115,6 +108,17 @@ export const CustomCaptionStyles: React.FC<CustomCaptionStylesProps> = ({
           {status}
         </p>
       )}
+
+      {children}
+
+      <div>
+        <h3 className="text-sm font-semibold text-text-primary">
+          {t("captions.design.savedTitle")}
+        </h3>
+        <p className="mt-1 text-[11px] text-text-muted">
+          {t("captions.design.localOnly")}
+        </p>
+      </div>
 
       {isLoading ? null : styles.length === 0 ? (
         <div className="rounded-md border border-dashed border-border-default px-3 py-5 text-center text-xs text-text-muted">

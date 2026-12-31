@@ -1,10 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
-import { RotateCcw, Type } from "lucide-react";
+import { Contrast, RotateCcw, Type } from "lucide-react";
 import { ClypraColorPicker } from "@clypra/ui-color-picker";
 import { PropertySlider } from "@/components/editor/properties/primitives/PropertySlider";
 import { FONT_OPTIONS } from "./useCaptionsTab";
 import type { CaptionTypographyProps } from "./types";
+import { useI18n } from "@/i18n";
 
 /**
  * Section C — Custom typography designer.
@@ -15,6 +16,7 @@ import type { CaptionTypographyProps } from "./types";
  * patch and broadcasts the resulting TextClip patch to the timeline.
  */
 export const CaptionTypography: React.FC<CaptionTypographyProps> = ({
+  previewText,
   fontFamily,
   fontSize,
   fontWeight,
@@ -31,21 +33,88 @@ export const CaptionTypography: React.FC<CaptionTypographyProps> = ({
   backgroundColor,
   backgroundPadding,
   backgroundRadius,
-  verticalPosition,
   align,
   onStyleChange,
   onReset,
 }) => {
-  return (
-    <div className="space-y-1.5 p-2 rounded-md bg-surface-raised/40 border border-border-subtle">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-text-muted/70 flex items-center gap-1.5">
-          Customize selected style
-        </span>
-      </div>
+  const { t } = useI18n();
+  const [showPreviewBackground, setShowPreviewBackground] = useState(true);
+  const previewStyle: React.CSSProperties = {
+    fontFamily,
+    fontSize: `${Math.min(30, Math.max(16, Math.round(fontSize * 0.7)))}px`,
+    fontWeight,
+    color: fillColor,
+    textTransform: uppercase ? "uppercase" : "none",
+    textAlign: align,
+    WebkitTextStroke: hasStroke ? `${strokeWidth}px ${strokeColor}` : undefined,
+    paintOrder: "stroke fill",
+    textShadow: hasShadow
+      ? `0 ${shadowOffsetY}px ${shadowBlur}px ${shadowColor}`
+      : undefined,
+    backgroundColor: hasBackground ? backgroundColor : "transparent",
+    borderRadius: hasBackground ? `${backgroundRadius}px` : undefined,
+    padding: hasBackground ? `${backgroundPadding}px` : undefined,
+    maxWidth: "100%",
+    overflowWrap: "anywhere",
+    lineHeight: 1.1,
+  };
 
-      <div className="space-y-2.5 pt-1">
+  return (
+    <div className="space-y-1.5 p-2 rounded-sm">
+      <div className="space-y-2.5">
+        <div className="sticky top-0 z-20 -mx-2 -mt-1">
+          <section
+            aria-label={t("captions.design.livePreview")}
+            data-testid="caption-typography-live-preview"
+            className={`relative flex aspect-auto w-full items-center justify-center overflow-hidden rounded-xl border border-border-default p-[9%] shadow-inner ${
+              showPreviewBackground
+                ? "bg-[#10141b]"
+                : "bg-[linear-gradient(45deg,#252a32_25%,transparent_25%),linear-gradient(-45deg,#252a32_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#252a32_75%),linear-gradient(-45deg,transparent_75%,#252a32_75%)] bg-[length:20px_20px] bg-[position:0_0,0_10px,10px_-10px,-10px_0px] bg-[#15191f]"
+            }`}
+          >
+            <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent-primary absolute top-1 left-1">
+              {t("captions.design.livePreview")}
+            </span>
+
+            <button
+              type="button"
+              data-testid="caption-preview-background-toggle"
+              aria-label={t(
+                showPreviewBackground
+                  ? "captions.design.hidePreviewBackground"
+                  : "captions.design.showPreviewBackground",
+              )}
+              aria-pressed={showPreviewBackground}
+              title={t(
+                showPreviewBackground
+                  ? "captions.design.hidePreviewBackground"
+                  : "captions.design.showPreviewBackground",
+              )}
+              onClick={() => setShowPreviewBackground((visible) => !visible)}
+              className="absolute top-1 right-1 z-20 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-black/45 text-white/80 shadow-sm backdrop-blur-sm transition-colors hover:border-white/30 hover:bg-black/65 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+            >
+              <Contrast className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            {/* <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(59,82,104,0.32),transparent_64%),linear-gradient(145deg,rgba(255,255,255,0.035),transparent_45%,rgba(0,0,0,0.28))]"
+            /> */}
+
+            {/* <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-[8%] rounded-lg border border-white/10"
+            /> */}
+
+            <span
+              className="relative z-10 block w-full max-w-full text-center"
+              style={previewStyle}
+            >
+              {previewText?.trim() || t("captions.design.previewSample")}
+            </span>
+          </section>
+        </div>
+
         {/* Font family + size */}
         <div className="grid grid-cols-1 gap-2">
           <div className="flex flex-col gap-1">

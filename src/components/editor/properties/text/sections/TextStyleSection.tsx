@@ -34,6 +34,12 @@ import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
 import { isTauriRuntime } from "@/lib/platform/tauri";
 import { getBundledNativeFontIds } from "@/core/fonts/nativeFontRegistry";
+import { CAPTION_PRESET_CLASSIC_SUBTITLE } from "@clypra-studio/engine";
+import type { TemplateDefinition } from "@/features/text-templates/types";
+import {
+  resolveCaptionPreset,
+  updateCaptionPresetFromTextClipPatch,
+} from "@/features/subtitles/captionStyles";
 
 import { CAPTION_STYLE_KEYS } from "../../data/textStyleData";
 import { TextBasicTab } from "../tabs/TextBasicTab";
@@ -143,6 +149,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
   deletePreset,
 }) => {
   const { t } = useI18n();
+  const isCaption = textClip.textRole === "caption";
   const [textSubTab, setTextSubTab] = useState<"basic" | "bubble">("basic");
   const [applyToAll, setApplyToAll] = useState(false);
 
@@ -159,6 +166,24 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
     templates.find((t) => t.id === textClip.templateId) ??
     (textClip.templateDefinition as any) ??
     (textClip.templateSnapshot as any);
+  const resolveCaptionPresetForClip = (clip: TextClip) =>
+    clip.captionPreset ??
+    (templateDef
+      ? resolveCaptionPreset(templateDef as TemplateDefinition)
+      : CAPTION_PRESET_CLASSIC_SUBTITLE);
+  const withCaptionPreset = (
+    clip: TextClip,
+    updates: Partial<TextClip>,
+  ): Partial<TextClip> => {
+    if (clip.textRole !== "caption") return updates;
+    return {
+      ...updates,
+      captionPreset: updateCaptionPresetFromTextClipPatch(
+        resolveCaptionPresetForClip(clip),
+        updates,
+      ),
+    };
+  };
   const innerTemplate = templateDef
     ? templateDef.templateData || templateDef.lottieData || templateDef
     : ((textClip.templateSnapshot as any) ??
@@ -180,9 +205,9 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
     ? definitions[textClip.styleId]?.font
     : undefined;
 
-  const mode = textClip.templateId
+  const mode = !isCaption && textClip.templateId
     ? "template"
-    : textClip.styleId
+    : !isCaption && textClip.styleId
       ? "effect"
       : "plain";
 
@@ -249,6 +274,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
   }
 
   const handleUpdate = (key: string, value: any) => {
+    const updates = withCaptionPreset(textClip, { [key]: value } as Partial<TextClip>);
     if (
       applyToAll &&
       textClip.textRole === "caption" &&
@@ -262,10 +288,13 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
       const history = useHistoryStore.getState();
       history.beginTransaction("Apply Caption Style to All");
       try {
-        (handleUpdateImmediate ?? originalHandleUpdate)(key, value);
+        (handleUpdateMultipleImmediate ?? originalHandleUpdateMultiple)(updates);
         trackCaptions.forEach((c) => {
           if (c.id !== textClip.id)
-            executeCaptionStyleUpdate(c as TextClip, { [key]: value });
+            executeCaptionStyleUpdate(
+              c as TextClip,
+              withCaptionPreset(c as TextClip, { [key]: value } as Partial<TextClip>),
+            );
         });
         history.commitTransaction();
       } catch (error) {
@@ -273,11 +302,16 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
         throw error;
       }
     } else {
-      originalHandleUpdate(key, value);
+      if (isCaption) {
+        originalHandleUpdateMultiple(updates);
+      } else {
+        originalHandleUpdate(key, value);
+      }
     }
   };
 
   const handleUpdateMultiple = (fields: Record<string, any>) => {
+    const updates = withCaptionPreset(textClip, fields as Partial<TextClip>);
     const hasStyleField = Object.keys(fields).some((k) =>
       CAPTION_STYLE_KEYS.includes(k),
     );
@@ -294,10 +328,13 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
       const history = useHistoryStore.getState();
       history.beginTransaction("Apply Caption Style to All");
       try {
-        (handleUpdateMultipleImmediate ?? originalHandleUpdateMultiple)(fields);
+        (handleUpdateMultipleImmediate ?? originalHandleUpdateMultiple)(updates);
         trackCaptions.forEach((c) => {
           if (c.id !== textClip.id)
-            executeCaptionStyleUpdate(c as TextClip, styleFields);
+            executeCaptionStyleUpdate(
+              c as TextClip,
+              withCaptionPreset(c as TextClip, styleFields as Partial<TextClip>),
+            );
         });
         history.commitTransaction();
       } catch (error) {
@@ -305,7 +342,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
         throw error;
       }
     } else {
-      originalHandleUpdateMultiple(fields);
+      originalHandleUpdateMultiple(updates);
     }
   };
 
@@ -338,7 +375,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
       {mode !== "template" && (
         <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
           <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
-            {(["basic", "bubble"] as const).map((tab) => {
+            {(isCaption ? (["basic"] as const) : (["basic", "bubble"] as const)).map((tab) => {
               const isLocked = false;
               return (
                 <button
@@ -355,7 +392,11 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
                         : "text-text-secondary hover:text-text-primary hover:bg-surface-hover cursor-pointer"
                   }`}
                 >
-                  {tab === "basic" ? t("properties.text.basicTab") : t("properties.text.bubbleTab")}
+                  {isCaption
+                    ? t("properties.tabs.text")
+                    : tab === "basic"
+                      ? t("properties.text.basicTab")
+                      : t("properties.text.bubbleTab")}
                   {isLocked && (
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -397,6 +438,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
         <>
           <TextBasicTab
             textClip={textClip}
+            captionLimited={isCaption}
             newPresetName={newPresetName}
             currentWeight={currentWeight}
             effectiveFontStyle={effectiveFontStyle}
@@ -417,17 +459,21 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
             handleUpdateMultiple={handleUpdateMultiple}
             savePreset={savePreset}
           />
-          <div className="border-t border-border-default my-2" />
-          <TextAdvancedControls
-            textClip={textClip}
-            handleUpdate={handleUpdate}
-            handleUpdateMultiple={handleUpdateMultiple}
-          />
-          <div className="border-t border-border-default my-2" />
-          <TextFinishingSection
-            textClip={textClip}
-            handleUpdate={handleUpdate}
-          />
+          {!isCaption && (
+            <>
+              <div className="border-t border-border-default my-2" />
+              <TextAdvancedControls
+                textClip={textClip}
+                handleUpdate={handleUpdate}
+                handleUpdateMultiple={handleUpdateMultiple}
+              />
+              <div className="border-t border-border-default my-2" />
+              <TextFinishingSection
+                textClip={textClip}
+                handleUpdate={handleUpdate}
+              />
+            </>
+          )}
         </>
       )}
 

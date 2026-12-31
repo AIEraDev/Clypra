@@ -27,6 +27,8 @@ export interface ClipCapabilities {
 export interface ClipCapabilityContext {
   /** Whether the underlying media asset has an embedded audio stream. */
   hasAudioTrack?: boolean;
+  /** Caption clips currently expose only their text editing surface. */
+  isCaption?: boolean;
 }
 
 /**
@@ -274,6 +276,7 @@ export function getVisiblePropertyTabs(
   const caps = getClipCapabilities(clipKind, context);
 
   if (caps.text) {
+    if (context.isCaption) return TEXT_TABS.filter((tab) => tab.id === "text");
     return TEXT_TABS;
   }
   if (clipKind === "audio") {

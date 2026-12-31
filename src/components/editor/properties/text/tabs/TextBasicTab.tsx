@@ -50,6 +50,8 @@ import type { TextStylePreset } from "../../data/textStylePresets";
 
 interface TextBasicTabProps {
   textClip: TextClip;
+  /** Caption presets expose only their editable text, font family, and size. */
+  captionLimited?: boolean;
   newPresetName: string;
   /** Effective font weight resolved from clip + active effect font */
   currentWeight: number;
@@ -77,6 +79,7 @@ interface TextBasicTabProps {
 
 export const TextBasicTab: React.FC<TextBasicTabProps> = ({
   textClip,
+  captionLimited = false,
   newPresetName,
   currentWeight,
   effectiveFontStyle,
@@ -303,6 +306,8 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
         />
       </div>
 
+      {!captionLimited && (
+        <>
       {/* Pattern: Bold / Underline / Italic */}
       <div className="flex items-center gap-3">
         <label className="text-xs text-text-secondary shrink-0 w-20">
@@ -662,6 +667,8 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
           </button>
         </div>
       )} */}
+        </>
+      )}
     </div>
   );
 };
