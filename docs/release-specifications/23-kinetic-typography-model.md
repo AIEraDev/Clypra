@@ -13,6 +13,8 @@
 
 ## 1. Goals, Non-Goals, and Architectural Alignment
 
+Product workflow and Director design are specified in [24 — Kinetic Captions + Kinetic Director](24-kinetic-captions-and-director.md); this document remains the retained typography engine contract.
+
 ### Goals
 Extend the existing **Text Template v4** schema (`@clypra-studio/engine/src/textTemplates/contract.ts`), `capabilityRegistry`, evaluator (`src/core/evaluation/evaluator.ts`), native raster bridge (`src/core/render/nativeRasterBridge.ts`), and `wgpu` compositor (`src-tauri/src/shaders/multi_track_blend.wgsl`) to express flagship big-YouTuber-style kinetic typography:
 - Arbitrary-length sentences deterministically segmented into **beats** (word / phrase / line / sentence).
