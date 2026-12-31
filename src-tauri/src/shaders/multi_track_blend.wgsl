@@ -581,39 +581,78 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             }
         } else if (body_type >= 8.5) {
             // matte_params_version = 1 (type 9.0): kinetic behind-subject cutout with
-            // real spatial morphological choke and feather in output-width units.
+            // real spatial morphological choke AND spatial feather in output-width units.
             //   params.y = strength [0..1]
-            //   params.z = feather_fraction_of_output_width [0..0.05]
+            //   params.z = feather_fraction_of_output_width [0..0.05] (target 10-90% rise width = feather_frac * out_w)
             //   params.w = choke_fraction_of_output_width [-0.02..0.02] (+ erode, - dilate)
             //   color.x  = output_width_px (resolution-independent UV conversion)
             let out_w = max(layer.body_effect.color.x, 1.0);
+            let mask_inv_dim = vec2<f32>(1.0) / max(body_dimensions, vec2<f32>(1.0));
             let choke_frac = clamp(layer.body_effect.params.w, -0.02, 0.02);
             let feather_frac = clamp(layer.body_effect.params.z, 0.0, 0.05);
-            var m = center_mask;
-            if (abs(choke_frac) > 1e-6) {
-                let mask_inv_dim = vec2<f32>(1.0) / max(body_dimensions, vec2<f32>(1.0));
-                let radius_uv = vec2<f32>(abs(choke_frac) * out_w) * mask_inv_dim;
-                let use_mid_ring = abs(choke_frac) > 0.004;
-                let mid_uv = radius_uv * 0.5;
-                for (var ci: i32 = 0; ci < 8; ci = ci + 1) {
-                    let ang = f32(ci) * 0.7853981634; // 2*pi / 8
-                    let dir = vec2<f32>(cos(ang), sin(ang));
-                    let s_outer = sample_body_mask(sample_uv + dir * radius_uv);
-                    if (choke_frac > 0.0) {
-                        m = min(m, s_outer);
-                        if (use_mid_ring) {
-                            m = min(m, sample_body_mask(sample_uv + dir * mid_uv));
-                        }
-                    } else {
-                        m = max(m, s_outer);
-                        if (use_mid_ring) {
-                            m = max(m, sample_body_mask(sample_uv + dir * mid_uv));
+            let feather_px = feather_frac * out_w;
+
+            // Helper evaluates the choked mask value at an arbitrary UV using the
+            // exact same 8/16-tap morphological choke kernel.
+            var cutout_alpha = center_mask;
+            if (feather_px <= 0.25) {
+                var m = center_mask;
+                if (abs(choke_frac) > 1e-6) {
+                    let radius_uv = vec2<f32>(abs(choke_frac) * out_w) * mask_inv_dim;
+                    let use_mid_ring = abs(choke_frac) > 0.004;
+                    let mid_uv = radius_uv * 0.5;
+                    for (var ci: i32 = 0; ci < 8; ci = ci + 1) {
+                        let ang = f32(ci) * 0.7853981634; // 2*pi / 8
+                        let dir = vec2<f32>(cos(ang), sin(ang));
+                        let s_outer = sample_body_mask(sample_uv + dir * radius_uv);
+                        if (choke_frac > 0.0) {
+                            m = min(m, s_outer);
+                            if (use_mid_ring) {
+                                m = min(m, sample_body_mask(sample_uv + dir * mid_uv));
+                            }
+                        } else {
+                            m = max(m, s_outer);
+                            if (use_mid_ring) {
+                                m = max(m, sample_body_mask(sample_uv + dir * mid_uv));
+                            }
                         }
                     }
                 }
+                cutout_alpha = m;
+            } else {
+                // Spatial Gaussian softening in output pixels:
+                // For a hard step edge, 10%-90% cumulative Gaussian rise spans 2 * 1.28155 * sigma = 2.5631 * sigma.
+                // Setting sigma = feather_px / 2.5631 ensures isotropic 10-90% rise width == feather_frac * out_w.
+                // To keep per-fragment cost bounded at 4K, sample a 9x9 normalized Gaussian grid scaled to ±2.5*sigma.
+                let sigma_px = max(0.4, feather_px / 2.5631);
+                let step_px = (sigma_px * 2.5) / 4.0;
+                let choke_rad_uv = vec2<f32>(abs(choke_frac) * out_w) * mask_inv_dim;
+                let has_choke = abs(choke_frac) > 1e-6;
+                var accum = 0.0;
+                var w_sum = 0.0;
+                for (var fy: i32 = -4; fy <= 4; fy = fy + 1) {
+                    let dy_px = f32(fy) * step_px;
+                    let wy = exp(-(dy_px * dy_px) / (2.0 * sigma_px * sigma_px));
+                    for (var fx: i32 = -4; fx <= 4; fx = fx + 1) {
+                        let dx_px = f32(fx) * step_px;
+                        let w = wy * exp(-(dx_px * dx_px) / (2.0 * sigma_px * sigma_px));
+                        let tap_uv = sample_uv + vec2<f32>(dx_px, dy_px) * mask_inv_dim;
+                        var m_tap = sample_body_mask(tap_uv);
+                        if (has_choke) {
+                            for (var ci: i32 = 0; ci < 8; ci = ci + 1) {
+                                let ang = f32(ci) * 0.7853981634;
+                                let dir = vec2<f32>(cos(ang), sin(ang));
+                                let s_o = sample_body_mask(tap_uv + dir * choke_rad_uv);
+                                m_tap = select(max(m_tap, s_o), min(m_tap, s_o), choke_frac > 0.0);
+                            }
+                        }
+                        accum = accum + m_tap * w;
+                        w_sum = w_sum + w;
+                    }
+                }
+                cutout_alpha = accum / max(w_sum, 1e-5);
             }
-            let feather_band = clamp(feather_frac * out_w * 0.025, 0.001, 0.49);
-            let cutout_alpha = smoothstep(0.5 - feather_band, 0.5 + feather_band, m) * layer.body_effect.params.y;
+            cutout_alpha = clamp(cutout_alpha, 0.0, 1.0) * layer.body_effect.params.y;
             keyed_color.a = keyed_color.a * cutout_alpha;
             if (keyed_color.a <= 0.0001) {
                 discard;

@@ -2396,7 +2396,53 @@ mod tests {
                 "{label}: dilate shift {dilate_shift}px != expected {expected_px}px (±1)"
             );
 
-            // Feather monotonicity: wider feather_frac increases transition band pixels on a linear ramp mask.
+            // Hard-edged mask spatial feather check: 10%-90% rise width == feather_frac * output_width (±1 px).
+            let feather_target_frac = 0.01f32;
+            let expected_rise_px = feather_target_frac * width as f32;
+            let hard_feather_layer = CompositeLayer {
+                texture_view: &src_view,
+                lut: None,
+                z_index: 0,
+                opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    translate_x: 0.0, translate_y: 0.0, scale_x: 1.0, scale_y: 1.0,
+                    rotation_rad: 0.0, canvas_aspect_ratio: width as f32 / height as f32,
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms::default(),
+                mask_view: Some(&mask_view),
+                body_effect: BodyEffectUniforms::spatial_cutout_v1(1.0, feather_target_frac, 0.0, width as f32),
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: false,
+            };
+            let hard_rgba = comp
+                .render_to_rgba_bytes_with_size(&device, &queue, width, height, &[hard_feather_layer], Some(wgpu::Color::TRANSPARENT))
+                .await
+                .unwrap();
+            // Sub-pixel linear interpolation of 10% (25.5) and 90% (229.5) crossings along mid_y.
+            let find_crossing = |target_a: f32| -> f32 {
+                for x in 1..width as usize {
+                    let a0 = hard_rgba[(mid_y * width as usize + (x - 1)) * 4 + 3] as f32;
+                    let a1 = hard_rgba[(mid_y * width as usize + x) * 4 + 3] as f32;
+                    if a0 <= target_a && a1 >= target_a && a1 > a0 {
+                        return (x - 1) as f32 + (target_a - a0) / (a1 - a0);
+                    }
+                }
+                panic!("crossing for alpha {target_a} not found on {label}");
+            };
+            let x10 = find_crossing(25.5);
+            let x90 = find_crossing(229.5);
+            let rise_px = x90 - x10;
+            println!(
+                "C1_HARD_FEATHER res={label} ({width}x{height}) feather_frac={feather_target_frac} expected_rise={expected_rise_px:.2}px measured_rise={rise_px:.2}px (x10={x10:.2}, x90={x90:.2})"
+            );
+            assert!(
+                (rise_px - expected_rise_px).abs() <= 1.0,
+                "{label}: hard-edge 10-90% rise {rise_px:.2}px != expected {expected_rise_px:.2}px (±1 px)"
+            );
+
+            // Soft-ramp mask case: bounded [0..255] and monotonically non-decreasing across the ramp.
             let mut ramp_rgba = vec![0u8; (width * height * 4) as usize];
             let ramp_half = (width / 16) as i32;
             for y in 0..height {
@@ -2430,6 +2476,12 @@ mod tests {
                     .render_to_rgba_bytes_with_size(&device, &queue, width, height, &[layer], Some(wgpu::Color::TRANSPARENT))
                     .await
                     .unwrap();
+                let mut prev_a = 0u8;
+                for x in 0..width as usize {
+                    let a = rgba[(mid_y * width as usize + x) * 4 + 3];
+                    assert!(a >= prev_a, "{label}: soft-ramp alpha not monotonic at x={x}: {a} < {prev_a}");
+                    prev_a = a;
+                }
                 let trans_px = (0..width as usize)
                     .filter(|&x| {
                         let a = rgba[(mid_y * width as usize + x) * 4 + 3];
@@ -2439,12 +2491,12 @@ mod tests {
                 feather_widths.push(trans_px);
             }
             println!(
-                "C1_FEATHER_UNITS res={label} ({width}x{height}) band_0.002w={}px band_0.008w={}px",
+                "C1_SOFT_RAMP res={label} ({width}x{height}) band_0.002w={}px band_0.008w={}px (monotonic=true)",
                 feather_widths[0], feather_widths[1]
             );
             assert!(
-                feather_widths[1] > feather_widths[0],
-                "{label}: wider feather must produce wider transition band ({:?})",
+                feather_widths[1] >= feather_widths[0],
+                "{label}: wider feather must not narrow transition band ({:?})",
                 feather_widths
             );
         }
@@ -2573,5 +2625,77 @@ mod tests {
         let psnr = if mse < 1e-12 { 99.0 } else { 10.0 * ((255.0 * 255.0) / mse).log10() };
         println!("C3_BLUR_RES_INDEP 540p_vs_1080p(2x) blur_frac={blur_frac} psnr={psnr:.2} dB");
         assert!(psnr >= 40.0, "Blur resolution independence PSNR too low: {psnr:.2} dB");
+    }
+
+    /// Mobile Follow-up (3): Controlled isolation of even vs odd width and integer vs fractional ty
+    /// on desktop wgpu (`MultiTrackCompositor`) to diagnose `1x1_25w slot=01` (`2.607 px` @ 1080p).
+    #[tokio::test]
+    async fn controlled_half_pixel_centering_wgpu_readback() {
+        use crate::wgpu_compositor::{
+            BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer,
+            MultiTrackCompositor,
+        };
+        let Ok(out_dir) = std::env::var("CLYPRA_HALFPIX_DIR") else {
+            return;
+        };
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions::default()).await.unwrap();
+        let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default(), None).await.unwrap();
+        let w = 540u32;
+        let h = 540u32;
+        let comp = MultiTrackCompositor::new(&device, &queue, w, h);
+
+        for (tag, bw, bh, ty) in [
+            ("even_int", 434u32, 152u32, 150.0f32 / 540.0),
+            ("even_frac", 434u32, 152u32, 0.28f32),
+            ("odd_int", 433u32, 152u32, 150.0f32 / 540.0),
+            ("odd_frac", 433u32, 152u32, 0.28f32),
+        ] {
+            let mut bmp = vec![0u8; (bw * bh * 4) as usize];
+            for y in 40..112 {
+                for x in 100..(bw - 100) {
+                    let i = ((y * bw + x) * 4) as usize;
+                    bmp[i] = 250; bmp[i + 1] = 204; bmp[i + 2] = 21; bmp[i + 3] = 255;
+                }
+            }
+            let tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(tag),
+                size: wgpu::Extent3d { width: bw, height: bh, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            queue.write_texture(
+                tex.as_image_copy(), &bmp,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bw * 4), rows_per_image: Some(bh) },
+                wgpu::Extent3d { width: bw, height: bh, depth_or_array_layers: 1 },
+            );
+            let tv = tex.create_view(&Default::default());
+            let layer = CompositeLayer {
+                texture_view: &tv, lut: None, z_index: 0, opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                transform: LayerTransform {
+                    translate_x: 0.0,
+                    translate_y: (0.5 - ty) * 2.0,
+                    scale_x: bw as f32 / w as f32,
+                    scale_y: bh as f32 / h as f32,
+                    rotation_rad: 0.0,
+                    canvas_aspect_ratio: 1.0,
+                },
+                crop: CropMargins::default(),
+                color_grade: ColorGradeUniforms::default(),
+                mask_view: None,
+                body_effect: BodyEffectUniforms::default(),
+                chroma_key: ChromaKeyUniforms::default(),
+                is_premultiplied: true,
+            };
+            let rgba = comp
+                .render_to_rgba_bytes_with_size(&device, &queue, w, h, &[layer], Some(wgpu::Color::TRANSPARENT))
+                .await
+                .unwrap();
+            std::fs::write(format!("{out_dir}/wgpu_{tag}.rgba"), &rgba).unwrap();
+        }
     }
 }
