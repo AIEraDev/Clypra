@@ -63,29 +63,16 @@ export class TauriPlatformAdapter implements PlatformInterface {
     if (!/^[A-Za-z0-9._-]+$/.test(fileName) || fileName === "." || fileName === "..") {
       throw new Error("Invalid app-local data filename.");
     }
-    const { appLocalDataDir, join } = await import("@tauri-apps/api/path");
-    const { exists, readTextFile } = await import("@tauri-apps/plugin-fs");
-    const path = await join(await appLocalDataDir(), fileName);
-    if (!(await exists(path))) return null;
-    return readTextFile(path);
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string | null>("read_custom_caption_styles", { fileName });
   }
 
   async writeAppLocalDataFile(fileName: string, contents: string): Promise<void> {
     if (!/^[A-Za-z0-9._-]+$/.test(fileName) || fileName === "." || fileName === "..") {
       throw new Error("Invalid app-local data filename.");
     }
-    const { appLocalDataDir, join } = await import("@tauri-apps/api/path");
-    const { exists, readTextFile, remove, rename, writeTextFile } = await import("@tauri-apps/plugin-fs");
-    const localDir = await appLocalDataDir();
-    const path = await join(localDir, fileName);
-    const tempPath = await join(localDir, `${fileName}.tmp`);
-    await writeTextFile(tempPath, contents);
-    if ((await readTextFile(tempPath)) !== contents) {
-      await remove(tempPath).catch(() => undefined);
-      throw new Error("App-local data write verification failed.");
-    }
-    if (await exists(path)) await remove(path);
-    await rename(tempPath, path);
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("write_custom_caption_styles", { fileName, contents });
   }
 
   async openFileDialog(options: { multiple?: boolean; directory?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<SelectedFile[] | null> {

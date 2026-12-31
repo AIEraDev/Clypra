@@ -20,6 +20,114 @@ use crate::commands::whisper::resolve_model_file_path;
 pub const MAX_CAPTION_AUDIO_SECONDS: f64 = 7200.0;
 /// Maximum audio sample count at 16,000 Hz mono PCM (115,200,000 samples).
 pub const MAX_CAPTION_AUDIO_SAMPLES: usize = 16_000 * 7200;
+const CUSTOM_CAPTION_STYLES_FILE: &str = "caption-styles.json";
+const MAX_CUSTOM_CAPTION_STYLES_BYTES: usize = 1_048_576;
+
+fn validate_custom_caption_styles_payload(contents: &str) -> Result<(), String> {
+    if contents.len() > MAX_CUSTOM_CAPTION_STYLES_BYTES {
+        return Err("Caption styles data exceeds the 1 MiB limit.".to_string());
+    }
+    let value: serde_json::Value = serde_json::from_str(contents)
+        .map_err(|_| "Caption styles data must be valid JSON.".to_string())?;
+    if !value.is_array() {
+        return Err("Caption styles data must be a JSON array.".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn read_custom_caption_styles(
+    app: tauri::AppHandle,
+    file_name: String,
+) -> Result<Option<String>, String> {
+    if file_name != CUSTOM_CAPTION_STYLES_FILE {
+        return Err("Unsupported app-local data file.".to_string());
+    }
+    let app_local_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("Unable to resolve app-local data directory: {error}"))?;
+    let path = app_local_dir.join(CUSTOM_CAPTION_STYLES_FILE);
+    let contents = match tokio::fs::read_to_string(&path).await {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Unable to read caption styles: {error}")),
+    };
+    validate_custom_caption_styles_payload(&contents)?;
+    Ok(Some(contents))
+}
+
+#[tauri::command]
+pub async fn write_custom_caption_styles(
+    app: tauri::AppHandle,
+    file_name: String,
+    contents: String,
+) -> Result<(), String> {
+    if file_name != CUSTOM_CAPTION_STYLES_FILE {
+        return Err("Unsupported app-local data file.".to_string());
+    }
+    validate_custom_caption_styles_payload(&contents)?;
+    let app_local_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("Unable to resolve app-local data directory: {error}"))?;
+    tokio::fs::create_dir_all(&app_local_dir)
+        .await
+        .map_err(|error| format!("Unable to create caption styles directory: {error}"))?;
+
+    let path = app_local_dir.join(CUSTOM_CAPTION_STYLES_FILE);
+    let temp_path = app_local_dir.join(format!(
+        "{CUSTOM_CAPTION_STYLES_FILE}.tmp.{}",
+        uuid::Uuid::new_v4()
+    ));
+    #[cfg(windows)]
+    let backup_path = app_local_dir.join(format!("{CUSTOM_CAPTION_STYLES_FILE}.backup"));
+    let mut temp_file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)
+        .await
+        .map_err(|error| format!("Unable to create caption styles temp file: {error}"))?;
+    use tokio::io::AsyncWriteExt;
+    if let Err(error) = temp_file.write_all(contents.as_bytes()).await {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        return Err(format!("Unable to write caption styles: {error}"));
+    }
+    if let Err(error) = temp_file.sync_all().await {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        return Err(format!("Unable to sync caption styles: {error}"));
+    }
+    drop(temp_file);
+
+    #[cfg(windows)]
+    {
+        let had_previous = path.exists();
+        if had_previous {
+            let _ = tokio::fs::remove_file(&backup_path).await;
+            if let Err(error) = tokio::fs::rename(&path, &backup_path).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return Err(format!("Unable to stage previous caption styles: {error}"));
+            }
+        }
+        if let Err(error) = tokio::fs::rename(&temp_path, &path).await {
+            if had_previous {
+                let _ = tokio::fs::rename(&backup_path, &path).await;
+            }
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return Err(format!("Unable to finalize caption styles save: {error}"));
+        }
+        if had_previous {
+            let _ = tokio::fs::remove_file(&backup_path).await;
+        }
+    }
+    #[cfg(not(windows))]
+    if let Err(error) = tokio::fs::rename(&temp_path, &path).await {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        return Err(format!("Unable to finalize caption styles save: {error}"));
+    }
+
+    Ok(())
+}
 
 /// Default pause release threshold in milliseconds for caption renderers.
 /// If gapToNextMs exceeds this threshold, the renderer releases the active highlight
@@ -874,6 +982,19 @@ pub async fn generate_auto_captions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_caption_styles_payload_requires_a_json_array() {
+        assert!(validate_custom_caption_styles_payload("[]").is_ok());
+        assert!(validate_custom_caption_styles_payload("{}").is_err());
+        assert!(validate_custom_caption_styles_payload("not json").is_err());
+    }
+
+    #[test]
+    fn custom_caption_styles_payload_enforces_size_limit() {
+        let oversized = format!("[\"{}\"]", "x".repeat(MAX_CUSTOM_CAPTION_STYLES_BYTES));
+        assert!(validate_custom_caption_styles_payload(&oversized).is_err());
+    }
 
     #[derive(serde::Serialize)]
     struct BenchmarkStats {

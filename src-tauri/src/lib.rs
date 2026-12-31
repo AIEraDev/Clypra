@@ -825,6 +825,8 @@ pub fn run() {
             verify_whisper_model_exists,
             generate_auto_captions,
             cancel_caption_transcription,
+            commands::captions::read_custom_caption_styles,
+            commands::captions::write_custom_caption_styles,
             // Color grading and 3D LUT commands
             load_lut_cube,
             // On-device AI Engine (Silence Detection, Smart Auto-Reframe, MediaPipe Tracking)
