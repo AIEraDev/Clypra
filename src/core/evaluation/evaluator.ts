@@ -798,6 +798,9 @@ export function evaluateTimelineScene(
         templateRevisionId: textClip.templateRevisionId,
         templateContentHash: textClip.templateContentHash,
         templateSnapshot: textClip.templateSnapshot,
+        ...((textClip as { resolvedChoreography?: unknown }).resolvedChoreography
+          ? { resolvedChoreography: (textClip as { resolvedChoreography?: unknown }).resolvedChoreography }
+          : {}),
         templateControlValues: textClip.templateControlValues,
         templateDependencySnapshot: textClip.templateDependencySnapshot,
         templateDependencies: textClip.templateDependencies,

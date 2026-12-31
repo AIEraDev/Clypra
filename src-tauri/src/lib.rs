@@ -340,8 +340,10 @@ pub fn run() {
                     crate::cold_start::record_window_shown();
                 }
                 crate::cold_start::record_window_state(is_vis, is_foc);
-                // Phase 3f Item 2(a/b): Bridge CLYPRA_KINETIC_V1 env var into WebView
-                // so perf arms and dev runs explicitly toggle and log kinetic.path.
+                // Phase 3f/3g Item 5: Bridge CLYPRA_KINETIC_V1 env var into WebView
+                // strictly in debug, perf-driver, or devlog builds. Production release
+                // binaries compile this out completely (verified by verify-no-debug-routes.mjs).
+                #[cfg(any(debug_assertions, feature = "perf-driver", feature = "devlog"))]
                 if let Ok(val) = std::env::var("CLYPRA_KINETIC_V1") {
                     let enabled = val == "1" || val.eq_ignore_ascii_case("true");
                     let _ = window.eval(format!(

@@ -2396,15 +2396,15 @@ mod tests {
                 "{label}: dilate shift {dilate_shift}px != expected {expected_px}px (±1)"
             );
 
-            // Hard-edged mask spatial feather check (separable 2-pass Gaussian): 10%-90% rise width == feather_frac * output_width (±1 px).
+            // Hard-edged mask spatial feather check (separable 2-pass Gaussian at fixed <=960px internal res):
+            // 10%-90% rise width == feather_frac * output_width (±1 px) across 540p, 1080p, 4K.
             let feather_target_frac = 0.01f32;
             let blur_pipe = crate::wgpu_compositor::SeparableBlurPipeline::new(&device, wgpu::TextureFormat::Rgba8Unorm);
             let run_separable_feather = |m_view: &wgpu::TextureView, f_frac: f32, choke: f32| {
-                let feather_px = f_frac * width as f32;
-                let sigma_px = (feather_px / 2.5631).max(0.4);
+                let (iw, ih) = crate::wgpu_compositor::SeparableBlurPipeline::feather_internal_dims(width, height);
                 let tmp = device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("sep_f_tmp"),
-                    size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                    size: wgpu::Extent3d { width: iw, height: ih, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
                     format: wgpu::TextureFormat::Rgba8Unorm,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -2412,18 +2412,18 @@ mod tests {
                 });
                 let dst = device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("sep_f_dst"),
-                    size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                    size: wgpu::Extent3d { width: iw, height: ih, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
                     format: wgpu::TextureFormat::Rgba8Unorm,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 });
                 let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-                blur_pipe.encode_blur_passes_with_sigma(
+                blur_pipe.encode_fixed_res_feather_passes(
                     &device, &mut enc, m_view,
                     &tmp.create_view(&Default::default()),
                     &dst.create_view(&Default::default()),
-                    width, height, sigma_px, sigma_px * (8.0 / 3.0),
+                    iw, ih, f_frac,
                 );
                 queue.submit(Some(enc.finish()));
                 let _ = choke;
@@ -2796,11 +2796,10 @@ mod tests {
         let blur_pipe = crate::wgpu_compositor::SeparableBlurPipeline::new(&device, wgpu::TextureFormat::Rgba8Unorm);
         let feather_frac = 0.01f32;
         let run_feather_and_compose = |cw: u32, ch: u32, choke: f32, sv: &wgpu::TextureView, mv: &wgpu::TextureView| {
-            let feather_px = feather_frac * cw as f32;
-            let sigma_px = (feather_px / 2.5631).max(0.4);
+            let (iw, ih) = crate::wgpu_compositor::SeparableBlurPipeline::feather_internal_dims(cw, ch);
             let tmp = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("f_tmp"),
-                size: wgpu::Extent3d { width: cw, height: ch, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d { width: iw, height: ih, depth_or_array_layers: 1 },
                 mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -2808,18 +2807,18 @@ mod tests {
             });
             let dst = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("f_dst"),
-                size: wgpu::Extent3d { width: cw, height: ch, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d { width: iw, height: ih, depth_or_array_layers: 1 },
                 mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             });
             let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            blur_pipe.encode_blur_passes_with_sigma(
+            blur_pipe.encode_fixed_res_feather_passes(
                 &device, &mut enc, mv,
                 &tmp.create_view(&Default::default()),
                 &dst.create_view(&Default::default()),
-                cw, ch, sigma_px, sigma_px * (8.0 / 3.0),
+                iw, ih, feather_frac,
             );
             queue.submit(Some(enc.finish()));
             let _ = choke;
@@ -2876,15 +2875,16 @@ mod tests {
             }
         }
         // Full-frame 4K GPU-completion timing (feather H+V pass + compose + poll(Wait) + readback)
+        let (iw_4k, ih_4k) = crate::wgpu_compositor::SeparableBlurPipeline::feather_internal_dims(width, height);
         let tmp_4k = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ft4k_tmp"), size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            label: Some("ft4k_tmp"), size: wgpu::Extent3d { width: iw_4k, height: ih_4k, depth_or_array_layers: 1 },
             mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
         let dst_4k = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ft4k_dst"), size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            label: Some("ft4k_dst"), size: wgpu::Extent3d { width: iw_4k, height: ih_4k, depth_or_array_layers: 1 },
             mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -2892,28 +2892,27 @@ mod tests {
         });
         let tmp_4k_v = tmp_4k.create_view(&Default::default());
         let dst_4k_v = dst_4k.create_view(&Default::default());
-        let sigma_4k = (feather_frac * width as f32 / 2.5631).max(0.4);
         let mut sep_pass_us = Vec::new();
         let mut nc_us = Vec::new();
         let mut ch_us = Vec::new();
         for _ in 0..5 {
             let tp = std::time::Instant::now();
             let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc, &mask_view, &tmp_4k_v, &dst_4k_v, width, height, sigma_4k, sigma_4k * (8.0 / 3.0));
+            blur_pipe.encode_fixed_res_feather_passes(&device, &mut enc, &mask_view, &tmp_4k_v, &dst_4k_v, iw_4k, ih_4k, feather_frac);
             queue.submit(Some(enc.finish()));
             device.poll(wgpu::Maintain::Wait);
             sep_pass_us.push(tp.elapsed().as_micros() as u64);
 
             let t0 = std::time::Instant::now();
             let mut enc2 = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc2, &mask_view, &tmp_4k_v, &dst_4k_v, width, height, sigma_4k, sigma_4k * (8.0 / 3.0));
+            blur_pipe.encode_fixed_res_feather_passes(&device, &mut enc2, &mask_view, &tmp_4k_v, &dst_4k_v, iw_4k, ih_4k, feather_frac);
             queue.submit(Some(enc2.finish()));
             let _ = comp.render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(&src_view, &dst_4k_v, width, height, feather_frac, 0.0)], Some(wgpu::Color::TRANSPARENT)).await.unwrap();
             nc_us.push(t0.elapsed().as_micros() as u64);
 
             let t1 = std::time::Instant::now();
             let mut enc3 = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            blur_pipe.encode_blur_passes_with_sigma(&device, &mut enc3, &mask_view, &tmp_4k_v, &dst_4k_v, width, height, sigma_4k, sigma_4k * (8.0 / 3.0));
+            blur_pipe.encode_fixed_res_feather_passes(&device, &mut enc3, &mask_view, &tmp_4k_v, &dst_4k_v, iw_4k, ih_4k, feather_frac);
             queue.submit(Some(enc3.finish()));
             let _ = comp.render_to_rgba_bytes_with_size_timed(&device, &queue, width, height, &[make_layer(&src_view, &dst_4k_v, width, height, feather_frac, 0.002)], Some(wgpu::Color::TRANSPARENT)).await.unwrap();
             ch_us.push(t1.elapsed().as_micros() as u64);

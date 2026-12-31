@@ -73,6 +73,7 @@ import {
   type RetainedKineticBeatEntry,
   type KineticBeatLayerSnapshot,
 } from "@/core/render/kineticBeatLayers";
+import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import type { ResolvedChoreographyPlan } from "@clypra-studio/engine";
 import {
   isBakedBodyEffectRenderer,
@@ -1373,12 +1374,127 @@ export class NativeRasterBridge {
     const scaleKeySuffix =
       safeScale !== 1 ? `:rs=${safeScale.toFixed(3)}` : "";
 
+    // Phase 3g Item 1: When the dev flag is ON, route any text layer carrying
+    // `resolvedChoreography` strictly through `evaluateKineticBeatLayers`
+    // (retained per-beat bitmaps + GPU transform/opacity/blur/layerPlane)
+    // and NEVER through the flattened `templateRasterizerWorkerClient` path.
+    const retainedResults: NativeRasterLayerSnapshot[] = [];
+    const regularLayers: typeof layers = [];
+    const kineticFlagOn = isKineticV1DevEnabled();
+    const hasBakedMatteLayer = scene.visualLayers.some(
+      (vl) => vl.layerType === "media" && Boolean((vl as { bodyEffect?: unknown }).bodyEffect),
+    );
+    for (const layer of layers) {
+      const plan = (layer as { resolvedChoreography?: ResolvedChoreographyPlan })
+        .resolvedChoreography;
+      if (kineticFlagOn && plan && Array.isArray(plan.beats)) {
+        const outW = Math.max(1, (scene as { canvasWidth?: number }).canvasWidth || 1920);
+        const outH = Math.max(1, (scene as { canvasHeight?: number }).canvasHeight || 1080);
+        const tTicks = Math.max(0, Math.round((layer.time ?? 0) * 1_000_000));
+        const fps = plan.fps > 0 ? plan.fps : 30;
+        const beatOut = await this.evaluateKineticBeatLayers({
+          plan,
+          tTicks,
+          fps,
+          outputWidthPx: outW,
+          outputHeightPx: outH,
+          rasterScale: safeScale,
+          hasBakedMatte: hasBakedMatteLayer,
+          rasterizeBeat: async (beat, spec) => {
+            const boxW = Math.max(16, Math.round(beat.placement.maxWidth * spec.outputWidthPx));
+            const boxH = Math.max(16, Math.round(beat.placement.maxHeight * spec.outputHeightPx));
+            const totalW = boxW + spec.padPx * 2;
+            const totalH = boxH + spec.padPx * 2;
+            const beatLayer: NativeTextLayer = {
+              ...layer,
+              layerId: `${layer.layerId}:${beat.beatId}`,
+              text: beat.text,
+              width: boxW,
+              height: boxH,
+              x: spec.padPx,
+              y: spec.padPx,
+              fontFamily: beat.style.fontFamily,
+              fontSize: Math.max(12, Math.round(beat.style.fontSizeFractionOfHeight * spec.outputHeightPx)),
+              fontWeight: beat.style.fontWeight,
+              color: beat.style.color,
+              templateId: undefined,
+            };
+            const rendered = await rasterizeTextLayerForNative(beatLayer, {
+              phase,
+              rasterScale: 1,
+            });
+            const paddedW = Math.max(totalW, rendered.width + spec.padPx * 2);
+            const paddedH = Math.max(totalH, rendered.height + spec.padPx * 2);
+            const assetId = `native-text:${spec.cacheKey}`;
+            const asset: UploadableNativeRaster = {
+              layerId: `${layer.layerId}:${beat.beatId}`,
+              assetId,
+              rgba: rendered.rgba,
+              width: rendered.width || paddedW,
+              height: rendered.height || paddedH,
+              displayWidth: (rendered.width || paddedW) / spec.rasterScale,
+              displayHeight: (rendered.height || paddedH) / spec.rasterScale,
+              x: 0,
+              y: 0,
+              rotation: 0,
+              opacity: 1,
+              zIndex: layer.zIndex,
+              blendMode: layer.blendMode,
+              isText: true,
+            };
+            await this.register(asset);
+            return {
+              assetId,
+              widthPx: asset.width,
+              heightPx: asset.height,
+              padPx: spec.padPx,
+            };
+          },
+        });
+        for (const snap of beatOut.snapshots) {
+          const dispW = snap.widthPx / safeScale;
+          const dispH = snap.heightPx / safeScale;
+          retainedResults.push({
+            layerId: `${layer.layerId}:${snap.beatId}`,
+            assetId: snap.assetId,
+            width: snap.widthPx,
+            height: snap.heightPx,
+            displayWidth: dispW * snap.transform.scaleX,
+            displayHeight: dispH * snap.transform.scaleY,
+            x: snap.transform.translateX * outW - (dispW * snap.transform.scaleX) / 2,
+            y: snap.transform.translateY * outH - (dispH * snap.transform.scaleY) / 2,
+            rotation: snap.transform.rotateDeg,
+            opacity: snap.opacity * (layer.opacity ?? 1),
+            zIndex: layer.zIndex,
+            blendMode: layer.blendMode || "normal",
+            isText: true,
+            layerPlane: snap.layerPlane,
+            blurParamsVersion: snap.blurRadiusPx > 0.25 ? 1 : 0,
+            blurRadiusPx: snap.blurRadiusPx,
+          });
+        }
+        dlog.info("text", "kinetic.retained.dispatch", {
+          layerId: layer.layerId,
+          beatsVisible: beatOut.snapshots.length,
+          reRasterCount: beatOut.reRasterCount,
+          cacheHitCount: beatOut.cacheHitCount,
+          rasterScale: safeScale,
+          path: "retained",
+        });
+        continue;
+      }
+      regularLayers.push(layer);
+    }
+    if (regularLayers.length === 0) {
+      return retainedResults;
+    }
+
     if (
       nonBlocking &&
       (phase === "visible-playback" || phase === "text-prefetch")
     ) {
-      const results: NativeRasterLayerSnapshot[] = [];
-      for (const layer of layers) {
+      const results: NativeRasterLayerSnapshot[] = [...retainedResults];
+      for (const layer of regularLayers) {
         const key = buildNativeTextRasterKey(layer);
         const previous = this.textSnapshotsByLayerId.get(layer.layerId);
         const hasCurrentSnapshot =
@@ -1588,7 +1704,7 @@ export class NativeRasterBridge {
       return results;
     }
 
-    const pendingAssets = layers.map(async (layer) => {
+    const pendingAssets = regularLayers.map(async (layer) => {
       const key = `${buildNativeTextRasterKey(layer)}${scaleKeySuffix}`;
       this.lastTextRasterDiagnostics[layer.layerId] = this.textCache.has(key)
         ? "hit"
@@ -1765,7 +1881,7 @@ export class NativeRasterBridge {
       }
     }
 
-    return assets.map((asset) => snapshot(asset));
+    return [...retainedResults, ...assets.map((asset) => snapshot(asset))];
   }
 
   private getTextRaster(

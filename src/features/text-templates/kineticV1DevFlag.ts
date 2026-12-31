@@ -1,4 +1,10 @@
-import { createIntroPopV1Template } from "@clypra-studio/engine";
+import {
+  KINETIC_TICKS_PER_SECOND,
+  createIntroPopV1Template,
+  solveKineticChoreography,
+  type BeatOverrideDelta,
+  type ResolvedChoreographyPlan,
+} from "@clypra-studio/engine";
 import { dlog } from "@/lib/devLog";
 import type { TemplateDefinition } from "./types";
 
@@ -59,4 +65,64 @@ export function buildDevIntroPopV1TemplateEntry(): TemplateDefinition {
     revisionId: artifact.revision.revisionId,
     rendererVersion: artifact.revision.rendererVersion,
   } as TemplateDefinition;
+}
+
+/**
+ * Re-solves a kinetic clip when text, duration, speed, or accent color changes,
+ * preserving existing per-beat overrides keyed by stable `beatId`.
+ */
+export function reSolveKineticClip<T extends Record<string, any>>(
+  clip: T,
+  patch: {
+    text?: string;
+    duration?: number;
+    speed?: number;
+    accentColor?: string;
+    canvasWidth?: number;
+    canvasHeight?: number;
+    fps?: number;
+    behindSubjectEnabled?: boolean;
+    overrides?: Record<string, BeatOverrideDelta>;
+  },
+): T & { resolvedChoreography: ResolvedChoreographyPlan; kineticOverrides: Record<string, BeatOverrideDelta> } {
+  const artifact = clip.templateSnapshot ?? createIntroPopV1Template();
+  const spec = artifact.document?.choreography ?? createIntroPopV1Template().document.choreography!;
+  const mergedOverrides: Record<string, BeatOverrideDelta> = {
+    ...(clip.kineticOverrides ?? {}),
+    ...(patch.overrides ?? {}),
+  };
+  const nextText = patch.text ?? clip.text ?? "";
+  const nextDurSec = Math.max(0.1, patch.duration ?? clip.duration ?? artifact.timing?.duration ?? 5);
+  const nextControls = {
+    ...(clip.templateControlValues ?? {}),
+    ...(patch.speed !== undefined ? { speed: patch.speed } : {}),
+    ...(patch.accentColor !== undefined ? { accentColor: patch.accentColor } : {}),
+  };
+  const plan = solveKineticChoreography(
+    spec,
+    {
+      text: nextText,
+      targetDurationTicks: Math.round(nextDurSec * KINETIC_TICKS_PER_SECOND),
+      canvasWidth: patch.canvasWidth ?? clip.resolvedChoreography?.aspectWidth ?? clip.width ?? 1920,
+      canvasHeight: patch.canvasHeight ?? clip.resolvedChoreography?.aspectHeight ?? clip.height ?? 1080,
+      fps: patch.fps ?? clip.resolvedChoreography?.fps ?? 30,
+      speed: typeof nextControls.speed === "number" ? nextControls.speed : undefined,
+      accentColor: typeof nextControls.accentColor === "string" ? nextControls.accentColor : undefined,
+      behindSubjectEnabled: patch.behindSubjectEnabled,
+      overrides: mergedOverrides,
+    },
+    {
+      templateId: artifact.metadata?.id ?? clip.templateId ?? "kinetic-intro-pop-v1",
+      requiredCapabilities: artifact.document?.requiredCapabilities,
+      optionalCapabilities: artifact.document?.optionalCapabilities,
+    },
+  );
+  return {
+    ...clip,
+    text: nextText,
+    duration: nextDurSec,
+    templateControlValues: nextControls,
+    kineticOverrides: mergedOverrides,
+    resolvedChoreography: plan,
+  };
 }

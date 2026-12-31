@@ -165,6 +165,55 @@ impl SeparableBlurPipeline {
         );
     }
 
+    /// Fixed internal width cap for `matte_params_version = 1` separable mask feather.
+    /// Keeps 540p, 1080p, and 4K feather cost constant (`<= 3 ms` GPU-wait) and identical
+    /// across preview and export; hardware bilinear upsampling yields smooth ramps (`<= 8/255`).
+    pub const FEATHER_INTERNAL_MAX_WIDTH: u32 = 960;
+
+    /// Computes the fixed internal feather texture dimensions preserving aspect ratio.
+    pub fn feather_internal_dims(mask_width: u32, mask_height: u32) -> (u32, u32) {
+        let w = mask_width.max(1);
+        let h = mask_height.max(1);
+        if w <= Self::FEATHER_INTERNAL_MAX_WIDTH {
+            return (w, h);
+        }
+        let scale = Self::FEATHER_INTERNAL_MAX_WIDTH as f32 / w as f32;
+        (
+            Self::FEATHER_INTERNAL_MAX_WIDTH,
+            ((h as f32 * scale).round() as u32).max(1),
+        )
+    }
+
+    /// Encodes a fixed-resolution (`<= 960 px` wide) 2-pass separable Gaussian mask feather.
+    /// `feather_frac` is a fraction of output width; `sigma_int` is scaled directly to the
+    /// internal texture width so the upsampled 10-90% rise matches `feather_frac * out_w`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_fixed_res_feather_passes(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        src_view: &wgpu::TextureView,
+        temp_view: &wgpu::TextureView,
+        dst_view: &wgpu::TextureView,
+        int_width: u32,
+        int_height: u32,
+        feather_frac: f32,
+    ) {
+        let feather_px_int = feather_frac.clamp(0.0, 0.05) * int_width.max(1) as f32;
+        let sigma_int = (feather_px_int / 2.5631).max(0.4);
+        self.encode_blur_passes_with_sigma(
+            device,
+            encoder,
+            src_view,
+            temp_view,
+            dst_view,
+            int_width,
+            int_height,
+            sigma_int,
+            sigma_int * (8.0 / 3.0),
+        );
+    }
+
     /// Encodes a true 2-pass separable Gaussian blur using an explicit `sigma_px`
     /// (used by `matte_params_version = 1` spatial feather: `sigma_px = feather_px / 2.5631`).
     #[allow(clippy::too_many_arguments)]

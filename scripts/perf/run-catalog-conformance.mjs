@@ -320,7 +320,7 @@ export function buildConformanceCells(entry, options = {}) {
       entryId: entry.id,
       entryVersion: entry.version,
       kind: entry.kind,
-      rendererId: entry.renderer.id,
+      rendererId: entry.renderer?.id ?? entry.id,
       ...raw,
     };
     cells.push({ ...scenario, scenarioHash: scenarioHash(scenario) });
@@ -358,6 +358,45 @@ export function buildConformanceCells(entry, options = {}) {
     ];
     for (const mc of matteCases) {
       pushCell({ cellType: "matte-geometry", resLabel: `${mc.w}x${mc.h}`, params: defaults, ...mc });
+    }
+    return cells;
+  }
+
+  if (entry.kind === "kinetic-template") {
+    pushCell({
+      id: "kinetic-preview-export-parity-1080p-30fps",
+      cellType: "preview-export-parity",
+      resLabel: "1080p",
+      aspectRatio: "16:9",
+      w: 1920,
+      h: 1080,
+      fps: 30,
+      params: defaults,
+    });
+    pushCell({
+      id: "kinetic-seek-cold-vs-seq-1080p-30fps",
+      cellType: "seek-independence",
+      resLabel: "1080p",
+      aspectRatio: "16:9",
+      w: 1920,
+      h: 1080,
+      fps: 30,
+      trimInOffset: 0.5,
+      params: defaults,
+    });
+    for (const r of RESOLUTIONS) {
+      for (const fps of FRAME_RATES) {
+        pushCell({
+          id: `kinetic-res-fps-${r.label}-${fps}fps`,
+          cellType: "res-fps-independence",
+          resLabel: r.label,
+          aspectRatio: "16:9",
+          w: r.w,
+          h: r.h,
+          fps,
+          params: defaults,
+        });
+      }
     }
     return cells;
   }
@@ -402,6 +441,44 @@ export function buildConformanceCells(entry, options = {}) {
     });
   }
 
+  if (entry.kind === "kinetic-template") {
+    pushCell({
+      id: "kinetic-preview-export-parity-1080p-30fps",
+      cellType: "preview-export-parity",
+      resLabel: "1080p",
+      aspectRatio: "16:9",
+      w: 1920,
+      h: 1080,
+      fps: 30,
+      params: defaults,
+    });
+    pushCell({
+      id: "kinetic-seek-cold-vs-seq-1080p-30fps",
+      cellType: "seek-independence",
+      resLabel: "1080p",
+      aspectRatio: "16:9",
+      w: 1920,
+      h: 1080,
+      fps: 30,
+      trimInOffset: 0.5,
+      params: defaults,
+    });
+    for (const r of RESOLUTIONS) {
+      for (const fps of FRAME_RATES) {
+        pushCell({
+          id: `kinetic-res-fps-${r.label}-${fps}fps`,
+          cellType: "res-fps-independence",
+          resLabel: r.label,
+          aspectRatio: "16:9",
+          w: r.w,
+          h: r.h,
+          fps,
+          params: defaults,
+        });
+      }
+    }
+    return cells;
+  }
   if (entry.kind === "video-effect" || entry.kind === "filter") {
     pushCell({
       id: "baseline-720p-30fps",

@@ -42,6 +42,7 @@ export interface KineticBeatLayerSnapshot {
   rasterKey: string;
   cacheStatus: "hit" | "miss";
   layerPlane: "front" | "behind";
+  layerPlaneIntent: "front" | "behind";
   requestedLayerPlane: "front" | "behind";
   fallbackReason?: "missing-matte";
   phase: EvaluatedBeatState["phase"];
@@ -200,6 +201,7 @@ export async function resolveKineticBeatLayersAt(
       rasterKey: state.rasterKey,
       cacheStatus,
       layerPlane: resolvedPlane,
+      layerPlaneIntent: state.layerPlaneIntent ?? beat.layerPlaneIntent ?? requestedPlane,
       requestedLayerPlane: requestedPlane,
       fallbackReason,
       phase: state.phase,
