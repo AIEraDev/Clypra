@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import fs from "fs";
+import { execFileSync } from "node:child_process";
 import { devlogVitePlugin } from "./scripts/devlog/devlogVitePlugin";
 
 if (
@@ -73,11 +74,28 @@ const packageJson = JSON.parse(
 export default defineConfig(async ({ command }) => {
   const devlogEnabled =
     command === "serve" || process.env.CLYPRA_DEVLOG_BUILD === "1";
+  const gitValue = (args: string[]) => {
+    try {
+      return execFileSync("git", args, {
+        cwd: __dirname,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      return "unknown";
+    }
+  };
+  const buildGitSha = devlogEnabled ? gitValue(["rev-parse", "--short=12", "HEAD"]) : "release";
+  const buildDirty = devlogEnabled
+    ? gitValue(["status", "--porcelain"]).length > 0
+    : false;
 
   return {
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(packageJson.version),
     __DEVLOG__: JSON.stringify(devlogEnabled),
+    __CLYPRA_BUILD_GIT_SHA__: JSON.stringify(buildGitSha),
+    __CLYPRA_BUILD_DIRTY__: JSON.stringify(buildDirty),
   },
 
   plugins: [devlogVitePlugin(__dirname), react(), tailwindcss()],

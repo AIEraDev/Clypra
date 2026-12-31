@@ -39,6 +39,8 @@ import { FloatingWidget } from "@/components/ui/FloatingWidget";
 import { ScreenRecordingPreviewModal } from "@/components/ui/ScreenRecordingPreviewModal";
 import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 import { Toaster } from "sonner";
+import { dlog } from "@/lib/devLog";
+import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import { ProjectLoadingModal } from "./components/ui/modals/ProjectLoadingModal";
 import { TransferPanel } from "./components/ui/TransferPanel";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -60,9 +62,22 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "@/i18n";
 
+declare const __CLYPRA_BUILD_GIT_SHA__: string;
+declare const __CLYPRA_BUILD_DIRTY__: boolean;
+
 // const isExternalOrDataUrl = (value: string) => value.startsWith("data:") || value.startsWith("http") || value.startsWith("asset://");
 
 const App = () => {
+  useEffect(() => {
+    if (typeof __DEVLOG__ === "undefined" || !__DEVLOG__) return;
+    dlog.info("general", "build.identity", {
+      gitSha: __CLYPRA_BUILD_GIT_SHA__,
+      dirty: __CLYPRA_BUILD_DIRTY__,
+      kineticFlag: isKineticV1DevEnabled(),
+      frontendOrigin: window.location.origin,
+    });
+  }, []);
+
   const { project, createProject, loadProject, setRecentProjects } =
     useProjectStore();
   const [isLoading, setIsLoading] = useState(true);

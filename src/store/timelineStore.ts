@@ -50,6 +50,7 @@ import {
   validateGap,
 } from "@/lib/timeline/gapEngine";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
+import { reSolveKineticClip } from "@/features/text-templates/kineticV1DevFlag";
 import { useUIStore } from "./uiStore";
 import { useProjectStore } from "./projectStore";
 import {
@@ -1240,7 +1241,7 @@ export const useTimelineStore = create<TimelineStore>(
                 const project = useProjectStore.getState().project;
                 const canvasWidth = project?.canvasWidth ?? 1920;
                 const canvasHeight = project?.canvasHeight ?? 1080;
-                return {
+                const updated = {
                   ...c,
                   ...resolveTextClipStyleUpdate(
                     c as TextClip,
@@ -1249,6 +1250,23 @@ export const useTimelineStore = create<TimelineStore>(
                     canvasHeight,
                   ),
                 };
+                if ((c as TextClip & { resolvedChoreography?: unknown }).resolvedChoreography) {
+                  const kinetic = updated as TextClip & {
+                    resolvedChoreography?: unknown;
+                    templateControlValues?: Record<string, unknown>;
+                  };
+                  const controls = kinetic.templateControlValues ?? {};
+                  const textUpdate = (updates as Partial<TextClip>).text;
+                  return reSolveKineticClip(kinetic, {
+                    text: typeof textUpdate === "string" ? textUpdate : kinetic.text,
+                    duration: typeof updates.duration === "number" ? updates.duration : kinetic.duration,
+                    speed: typeof controls.speed === "number" ? controls.speed : undefined,
+                    accentColor: typeof controls.accentColor === "string" ? controls.accentColor : undefined,
+                    canvasWidth,
+                    canvasHeight,
+                  }) as typeof c;
+                }
+                return updated as typeof c;
               } catch (e) {
                 return { ...c, ...updates };
               }

@@ -1381,13 +1381,29 @@ export class NativeRasterBridge {
     const retainedResults: NativeRasterLayerSnapshot[] = [];
     const regularLayers: typeof layers = [];
     const kineticFlagOn = isKineticV1DevEnabled();
-    const hasBakedMatteLayer = scene.visualLayers.some(
-      (vl) => vl.layerType === "media" && Boolean((vl as { bodyEffect?: unknown }).bodyEffect),
+    const hasBakedMatteLayer = scene.visualLayers.some((vl) =>
+      vl.layerType === "media" &&
+      vl.effects?.some((effect) =>
+        effect.renderer === "body_cutout" &&
+        isUsableSubjectMatteStatus(
+          (effect.parameters as { matteArtifact?: { status?: unknown } } | undefined)
+            ?.matteArtifact?.status,
+        ),
+      ),
     );
     for (const layer of layers) {
       const plan = (layer as { resolvedChoreography?: ResolvedChoreographyPlan })
         .resolvedChoreography;
       if (kineticFlagOn && plan && Array.isArray(plan.beats)) {
+        const requestsBehind = plan.beats.some(
+          (beat) => beat.layerPlaneIntent === "behind" || beat.layerPlane === "behind",
+        );
+        if (phase === "export" && requestsBehind && !hasBakedMatteLayer) {
+          throw new Error(
+            `[NativeRasterBridge] Export blocked: behind-subject kinetic text on layer "${layer.layerId}" ` +
+              "requires a baked subject matte (.clymatte). Bake the clip before exporting.",
+          );
+        }
         const outW = Math.max(1, (scene as { canvasWidth?: number }).canvasWidth || 1920);
         const outH = Math.max(1, (scene as { canvasHeight?: number }).canvasHeight || 1080);
         const tTicks = Math.max(0, Math.round((layer.time ?? 0) * 1_000_000));
