@@ -24,7 +24,7 @@ export class LatestTextPreparationScheduler<T> {
      * pressure when an animated layer produces a new key on every frame,
      * while still retaining only the newest requested revision.
      */
-    private readonly options: { cooldownMs?: number } = {},
+    private readonly options: { cooldownMs?: number; taskTimeoutMs?: number } = {},
   ) {}
 
   enqueue(key: string, input: T): void {
@@ -60,13 +60,32 @@ export class LatestTextPreparationScheduler<T> {
     const next = this.pending;
     this.pending = null;
     this.active = next;
+    const timeoutMs = this.options.taskTimeoutMs ?? 12_000;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      if (this.active === next) this.active = null;
+      this.nextEligibleAt =
+        Date.now() + Math.max(0, this.options.cooldownMs ?? 0);
+      this.pump();
+    };
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            if (settled) return;
+            this.onError(
+              new Error(`LatestTextPreparationScheduler task timed out after ${timeoutMs}ms`),
+              next.input,
+            );
+            finish();
+          }, timeoutMs)
+        : null;
     void this.run(next.input)
-      .catch((error) => this.onError(error, next.input))
-      .finally(() => {
-        if (this.active === next) this.active = null;
-        this.nextEligibleAt =
-          Date.now() + Math.max(0, this.options.cooldownMs ?? 0);
-        this.pump();
-      });
+      .catch((error) => {
+        if (!settled) this.onError(error, next.input);
+      })
+      .finally(finish);
   }
 }

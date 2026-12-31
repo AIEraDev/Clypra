@@ -611,6 +611,7 @@ export class TemplateRasterizerWorkerClient {
       | Omit<WorkerRenderEffectMessage, "id">
       | Omit<WorkerRenderCaptionMessage, "id">,
     operation?: string,
+    timeoutMs = 10_000,
   ): Promise<{
     bitmap: ImageBitmap;
     offsetX: number;
@@ -625,11 +626,24 @@ export class TemplateRasterizerWorkerClient {
         return;
       }
       const id = String(++nextRequestId);
+      const op = operation ?? (params as any).type ?? "RENDER";
+      const timer = setTimeout(() => {
+        const pending = this.pending.get(id);
+        if (!pending) return;
+        this.pending.delete(id);
+        reject(new Error(`TemplateRasterizerWorker timed out after ${timeoutMs}ms (${op})`));
+      }, timeoutMs);
       this.pending.set(id, {
-        resolve,
-        reject,
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
         startTime: performance.now(),
-        operation: operation ?? (params as any).type ?? "RENDER",
+        operation: op,
       });
       this.worker!.postMessage({ ...params, id });
     });

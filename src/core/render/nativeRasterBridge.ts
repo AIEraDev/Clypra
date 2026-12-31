@@ -2085,7 +2085,10 @@ export class NativeRasterBridge {
     rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const isTemplate =
-      Boolean(layer.templateId) || layer.clipKind === "text-template";
+      !layer.captionCue &&
+      (layer.clipKind === "text-template" ||
+        Boolean(layer.templateSnapshot) ||
+        Boolean(layer.templateId));
 
     // ── Templates: always off-thread ─────────────────────────────────────────
     if (isTemplate) {
