@@ -596,6 +596,33 @@ Re-evaluate moving text rasterization into a shared Rust crate (**plan only — 
 - **3b Wiring Status:** `kineticBeatLayers.ts`, `SeparableBlurPipeline`, and `BodyEffectUniforms::spatial_cutout_v1` are currently unit/harness-validated modules **not yet invoked by live `native_preview` / `native_export` IPC paths** (explicitly tracked as pending integration).
 
 ### 16.5 Real-`wgpu` Mobile Parity Note
-- Comparing `phase3b-artifacts` real `wgpu` Metal frames (`960×540`, `540×960`, `540×540`) directly against iOS CoreImage / Android Kovesi yielded `16/18` pass (`PSNR 36.07–99.00 dB`), with `2` flagged centroid outliers:
-  - `16x9_5w_behind slot=11`: `36.40 dB`, `1.047 px @ 1080p` — mobile harness did not run desktop's `spatial_cutout_v1` eroded/feathered cutout mask edge (`choke=0.001w, feather=0.002w`), magnified at low out-phase opacity (`0.27`).
-  - `1x1_25w slot=01`: `46.59 dB`, `2.607 px @ 1080p` — `540×540` odd-width beat (`433×152`) at fractional `ty=0.28` (`151.2 px`) scaled `3.556×` to 1080p reference amplifies sub-pixel rounding. (Even-dimension snapping / snapping `tx, ty` to output pixel centres is an open follow-up.)
+- Comparing `phase3b-artifacts` real `wgpu` Metal frames (`960×540`, `540×960`, `540×540`) directly against iOS CoreImage / Android Kovesi yielded `16/18` pass (`PSNR 36.07–99.00 dB`), with `2` flagged centroid outliers (superseded by §17.4 controlled diagnosis and front-forced/width-scaled re-run).
+
+---
+
+## 17. Phase 3d Additions (Revision 6 — Forced Changes Only)
+
+### 17.1 Spatial Feather Fix (`matte_params_version = 1`, `clypra-kinetic-v1@5e1b9e8d`)
+- Replaced the quadratic `feather_band = feather_frac * out_w * 0.025` formula with a **9×9 normalized spatial Gaussian softening kernel** in output pixels (`sigma_px = max(0.4, feather_px / 2.5631)`, reusing the 8-tap morphological choke kernel inside taps when `|choke_frac| > 1e-6`). Legacy `body_cutout` (`params.x = 4..8`) is completely untouched.
+- **Measured on Apple M1 Metal (`spatial_cutout_v1_units_540p_1080p_4k`):**
+  - `540p (960×540)`: `choke=±0.004w` exact `4/4 px`; hard-edge `feather_frac=0.01` expected `9.60 px`, measured `9.85 px` (`err=0.25 px <= 1 px`); soft-ramp monotonic `true`.
+  - `1080p (1920×1080)`: `choke=±0.004w` exact `8/8 px`; hard-edge expected `19.20 px`, measured `18.84 px` (`err=0.36 px <= 1 px`); soft-ramp monotonic `true`.
+  - `4K (3840×2160)`: `choke=±0.004w` exact `15/15 px`; hard-edge expected `38.40 px`, measured `37.90 px` (`err=0.50 px <= 1 px`); soft-ramp monotonic `true`.
+  - Legacy regression (`spatial_cutout_v1_choke_is_monotonic_and_legacy_body_cutout_unchanged`): `erode=3456 < neutral=4200 < dilate=4996`, legacy bit-identical.
+
+### 17.2 Default-`info` Text Telemetry & Sustained Fixtures (`clypra-kinetic-v1@dcb48d5b`)
+- Added default-level-3 (`info`) devlog events in `src/core/render/nativeRasterBridge.ts` (behaviour-neutral): `text.raster.job` (`durationMs`, `width`, `height`, `bitmapBytes`, `outcome`), `text.upload` (`uploadBytes`), and throttled `1 s` `text.freshness.window` (`cacheHits`, `cacheMisses`, `uploadJobs`, `uploadBytes`, `distinctPresented`, `distinctPerSec`, `ageMsP50/P95/Max`).
+- Added 9 sustained/realistic fixtures registered in `scripts/perf/perf-cycle.mjs`: `project-kinetic-sustained-{1,5,10,25}-{1080p,4k}` and `project-kinetic-intro-pop-25w-1080p`.
+- Baseline binary `A'` (`merge-base d063d69b` + telemetry commit ONLY, no 3b/3d-1/wiring) is built separately; `>= 5` interleaved runs await `"Machine is quiet"`.
+
+### 17.3 Solver Additions (`clypra-packages-kinetic-v1@1d49128`)
+- **Pause-aware DP break rule:** `KINETIC_PAUSE_BREAK_MIN_MS = 200` (`KINETIC_PAUSE_BREAK_MIN_TICKS = 200_000`) adds a `-8.0` break reward when adjacent word timings have gap `>= 200 ms`.
+- **Keep-together phrases:** `ENGLISH_KEEP_TOGETHER_PHRASES` in `englishFunctionWords.ts` (incl. `"right away"`, `"right now"`) adds a `+60.0` penalty against splitting inside the phrase. Verified on synthetic `350 ms` pause input: `['Start right away', 'with crisp motion', 'and clear timing']`.
+- **`64×36` alpha-grid occlusion sampling:** `SubjectAlphaGrid` replaces bbox-corner over-estimation inside `evaluateBeatOcclusion()`. Measured on centred oval subject (`16x9_5w_behind` beat 1 `"and watch this"`): `watch` visible fraction improved from **`0.5149` (bbox)** → **`0.7263` (64×36 grid)** (`+21.1%` accuracy; still `< 0.85` emphasis budget, so fallback to `"front"` holds). On off-centre left subject (`x=0.04..0.22`), `layerPlane === "behind"` **SUCCEEDS** (`and: 0.7167`, `watch: 1.0`, `this: 1.0`, `fallbackReason: none`).
+- **Golden diff re-run (`WKWebView`, `engine-3d-bundle.js` @ `1d49128` vs `1.6.0`):** `51` public templates × `5` frames = **`255/255` bit-identical (`0` diffs, `0` errors)**; positive control (`1.6.0` vs `1.7.0` `spans`) changed **`6,251 px`**.
+
+### 17.4 Mobile Parity Diagnosis & Canonical Raster-Padding Proposal
+- **Controlled half-pixel test (`wgpu` Metal vs CoreImage sRGB `NSNull`):** All 4 cases (`even_int`, `even_frac`, `odd_int`, `odd_frac`, `bw=434/433`, `ty=150/540 | 0.28`) returned **`PSNR = 99.00 dB`, `dx = 0.000 px`, `dy = 0.000 px`**. `wgpu` and CoreImage share the identical pixel-centre convention.
+- **Root cause of `1x1_25w slot=01` (`46.59 dB`, `0.733 px` native / `1.467 px @ 2×`):** Exactly **40 pixels at `x = 53`** differ between `wgpu` (`255,255,255`) and CoreImage (`135,140,154`); `x = 54..485` are bit-identical. `beat_1x1_25w_kb_0d9c051c.rgba` had **zero horizontal padding** (opaque pixels directly on column `x = 0`). At `bw = 433, tx = 0.5`, the quad left edge lands at `53.5`; `wgpu` **`ClampToEdge`** repeats opaque white, while CoreImage **`ClampToZero`** blends against transparent black.
+- **Proposed canonical rule (awaiting approval; does NOT change `evaluatePlanAt`):** Every retained beat bitmap MUST include **`>= 2 px` transparent border padding** minimum (in addition to `ceil(1.25 * maxBlurRadius)` when blurred). Even-dimension padding alone only hides unrotated `tx=0.5`; `>= 2 px` transparent padding eliminates `ClampToEdge` vs `ClampToZero` divergence for all odd/even widths, fractional offsets, scales, and rotations.
+- **Updated 18-case parity matrix (`mobile-vs-real-wgpu-parity-3d.json`, `SHA-256: 4b48dcae…`):** With `16x9_5w_behind` compared against front-forced `wgpu` (no matte, matching mobile gating) and output-width 1080-class scaling (`×2.0` for all three `0.5×` sequences): **`17/18` PASS** (`16x9_5w_behind` & `9x16_1w` **`12/12` pass** at `80.36–99.00 dB`, `<= 0.005 px @ 2×`; only zero-padded `1x1_25w slot=01` remains). Android remains explicitly **`simulation only`** pending device/emulator run.
