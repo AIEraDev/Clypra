@@ -1,18 +1,26 @@
 # 24 — Kinetic Captions + Kinetic Director
 
-> **Revision:** 2.1
+> **Revision:** 2.2
 > **Status:** DRAFT  
 > **Scope:** Product and architecture specification only. No implementation or benchmark is included.  
-> **Related engine contract:** [23 — Kinetic Typography Choreography Model](23-kinetic-typography-model.md)
+> **Related engine contract:** [23 — Kinetic Typography Choreography Model](23-kinetic-typography-model.md)<br>
+> **UX stories and interaction flows:** [25 — Kinetic Captions UX and User Stories](25-kinetic-captions-ux-and-stories.md)
 
 ### Rev 2.1 patch changelog
 
 - Verified the Rust rename serializer drops `caption_tracks` and `transcripts` using a temporary probe over the real `Project` model; proposed a separate master-based fix branch.
 - Recomputed the v0 score example without loudness, specified cue-window enumeration, overlap resolution, sparsity reporting, and percentile-floor alternative.
-- Defined mobile per-clip extras mapping and a proposed continuous-only mobile v2 scope; clarified that no current desktop-to-mobile handoff makes this a present-day loss path.
+- Defined mobile per-clip extras mapping and the then-proposed limited mobile v2 scope; superseded by Rev 2.2.
 - Declared beat-ID derivation an engine change with solver-version, golden, mobile-bundle, and synchronous-hash requirements.
 - Split slice 1 into 1a/1b/1c with exit criteria and retargeted AC-02/AC-03 to the caption path.
 - Marked prior UI decisions as recommendations awaiting user confirmation; A7 remains open for the legacy Template-tab repro.
+
+### Rev 2.2 amendment
+
+- Mobile v2 is in the kinetic-captions product track on both platforms: create typed and segment-transcribed kinetic captions; support continuous and hero presets; read/render valid baked `.clymatte` artifacts when a hero preset requires them. Mobile does not generate mattes or run Director. A missing or invalid required matte is explicitly unavailable; no silent renderer/plane fallback.
+- S12 extends the mobile-to-desktop LocalSend manifest with the versioned caption group/plan payload: cue IDs/ticks/timing source, group membership/order, preset and renderer versions, resolved plan, overrides, and opaque decision metadata. Desktop reconstructs editable groups/plans.
+- The source-backed cross-platform UX flows, stories, states, accessibility, copy, and validation script are in [25 — Kinetic Captions UX and User Stories](25-kinetic-captions-ux-and-stories.md).
+- Rev 2.1 remains the historical baseline; its narrower mobile scope recommendation is superseded by this amendment.
 
 ## A. Evidence-based audit
 
@@ -265,12 +273,12 @@ Add manifest kind `kinetic-director` to the existing `scripts/perf/run-catalog-c
 | Feature | iOS/Android v1 | Required behavior |
 |---|---|---|
 | Play stored plain captions | Supported | Identical segment timing/style where capability exists |
-| Play stored continuous kinetic plan | Supported only after parity test | Otherwise explicit renderer placeholder; retain raw data |
-| Play hero full-frame plan | Gated until parity proven | Placeholder; no silent downgrade |
-| Behind-subject / `.clymatte` | Gated unless baked matte read/render path verified | Explicit placeholder; never regenerate matte |
+| Play stored continuous kinetic plan | Required in mobile v2 via shared `evaluatePlanAt`; parity test required | If runtime is unavailable, explicit renderer placeholder; retain raw data |
+| Play hero plan | Required in mobile v2 via shared `evaluatePlanAt`; parity test required | Explicit unsupported-renderer state; no silent downgrade |
+| Behind-subject / `.clymatte` | Required in mobile v2 when a baked artifact is valid | Explicit unavailable state when absent/invalid; never regenerate or silently use another plane |
 | Generate speech transcript | Existing mobile on-device Whisper path; kinetic Director use gated | Mobile has shared Rust transcription code (`mobile/crates/clypra-engine/src/transcribe.rs:1-3,190,253`) and caption UI; availability/model timing parity for submitted 1.0 binaries is not established |
 | Run Director | Gated | Desktop only in v1 |
-| Edit text, move/trim, plain/continuous choice | Supported only for renderable segments | Lossless plan/override preservation; invalidate/re-solve only when capability exists |
+| Edit text, move/trim, plain/continuous/hero choice | Required for renderable segments in mobile v2 | Lossless plan/override preservation; invalidate/re-solve only when capability exists |
 | Edit per-beat overrides | Placeholder/gated until parity verified | Keep opaque fields unchanged |
 | Save project with unknown renderer/preset | No project-level caption tracks today | iOS `Project: Codable` has no caption-track collection (`mobile/ios-prototype/Sources/ProjectModels.swift:517-532`); Android project encoder/decoder handles known fields (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/persistence/ProjectPersistence.kt:179-235`). Both have per-clip extras for unknown fields. |
 
@@ -281,11 +289,11 @@ The mobile project models do not have desktop `CaptionTrack`, kinetic group, or 
 Project movement today is a one-way, user-triggered LocalSend v2 LAN handoff from mobile to desktop, not live sync: iOS collects media plus a lightweight `clypra-mobile-handoff` manifest (`mobile/ios-prototype/Sources/Engine/LocalSendClient.swift:388-449`); Android does so at `mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/LocalSendClient.kt:355-406`; desktop exposes an inbound receiver (`src/components/ui/TransferPanel.tsx:14`, `src-tauri/src/transfer/device.rs:15`). The handoff manifest serializes clip basics, not caption track/group/decision fields. The LocalSend handoff path is source-verified; no desktop-to-mobile project sync path was found. This is a source search result, not a claim about external file-sharing workflows.
 
 
-**Proposed mobile v2 mapping and scope (recommendation awaiting user):** mobile has caption clips but no `CaptionTrack`; iOS `Clip.extraFieldsJson` captures unknown clip keys (`mobile/ios-prototype/Sources/ProjectModels.swift:179-181,312-324,363-369`) and Android `extraFieldsJson` captures/merges them (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/persistence/ProjectPersistence.kt:451-476`, clip encode at `:293-320`). Store a namespaced `clypraKineticCaption` object in each participating caption clip’s extras: schema version, canonical cue ID/text/bounds/timing source, group ID and cue order/list, preset/pack/renderer version, full resolved plan, beat overrides, and opaque Director decision metadata when imported. Duplicate the complete group payload on each member clip so any surviving member can reconstruct it; on save/export deduplicate by group ID and require identical payload hashes. Update all member extras atomically for a group edit. Keep Director execution desktop-only; mobile preserves imported decision data without interpreting it.
+**Mobile v2 mapping:** mobile has caption clips but no `CaptionTrack`; iOS `Clip.extraFieldsJson` captures unknown clip keys (`mobile/ios-prototype/Sources/ProjectModels.swift:179-181,312-324,363-369`) and Android `extraFieldsJson` captures/merges them (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/persistence/ProjectPersistence.kt:451-476`, clip encode at `:293-320`). Store a namespaced `clypraKineticCaption` object in each participating caption clip’s extras: schema version, canonical cue ID/text/bounds/timing source, group ID and cue order/list, preset/pack/renderer version, full resolved plan, beat overrides, and opaque Director decision metadata when imported. Duplicate the complete group payload on each member clip so any surviving member can reconstruct it; on save/export deduplicate by group ID and require identical payload hashes. Update all member extras atomically for a group edit. Keep Director execution desktop-only; mobile preserves imported decision data without interpreting it.
 
-Mobile v2 recommendation: create kinetic captions from typed text and segment-timed Whisper output; continuous presets only; no Director, hero, or matte-dependent preset. Whisper produces segment start/end/text, not word times. Tokenize each segment into N words and evenly divide its existing interval into N explicit synthetic word ticks; set cue `timingSource:"typed"` because the word boundaries are estimates, and keep `origin:"whisper-segment"` in the extras envelope. This mapping and scope are **recommended, awaiting user confirmation**. It does not imply a current desktop→mobile transfer path.
+Mobile v2 creates kinetic captions from typed text and segment-timed Whisper output, and supports continuous and hero presets. Mobile Director stays desktop-only. Whisper produces segment start/end/text, not word times. Tokenize each segment into N words and evenly divide its existing interval into N explicit synthetic word ticks; set cue `timingSource:"typed"` because the word boundaries are estimates, and keep `origin:"whisper-segment"` in the extras envelope. A hero preset that requires behind-subject compositing is available only when this clip has a valid baked `.clymatte`; otherwise show an explicit unavailable state and offer another style or cancel. Never silently change plane or renderer. Mobile reads/renders baked mattes and does not generate them. This does not imply a current desktop→mobile project sync path.
 
-Mobile kinetic evaluation uses the existing shared `evaluatePlanAt` / `solveAndEvaluateBatch` implementation in `mobile/shared/text-effect-engine/studio-text-engine-1.7.0.js` (bundle export at line 2); iOS consumes the shared batch envelope (`mobile/ios-prototype/Sources/Engine/KineticChoreographyRuntime.swift:231-260`), and Android builds batch requests for that same runtime (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/KineticChoreographyRuntime.kt:104-133`). Android explicitly reports `text.behindSubject.clymatte=false` and `text.wordTimingsCanonical=false` (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/KineticChoreographyRuntime.kt:27-37`). Mobile Whisper supplies segment boundaries, not canonical word timings. Parity tolerance remains **TBD** pending same-frame comparisons on declared devices. `.clymatte` decode/render support is not established in this audit.
+Mobile kinetic evaluation uses the existing shared `evaluatePlanAt` / `solveAndEvaluateBatch` implementation in `mobile/shared/text-effect-engine/studio-text-engine-1.7.0.js` (bundle export at line 2); iOS consumes the shared batch envelope (`mobile/ios-prototype/Sources/Engine/KineticChoreographyRuntime.swift:231-260`), and Android builds batch requests for that same runtime (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/KineticChoreographyRuntime.kt:104-133`). Android explicitly reports `text.behindSubject.clymatte=false` and `text.wordTimingsCanonical=false` (`mobile/android-prototype/app/src/main/java/com/clypra/mobile/prototype/engine/KineticChoreographyRuntime.kt:27-37`). Mobile Whisper supplies segment boundaries, not canonical word timings. Parity tolerance remains **TBD** pending same-frame comparisons on declared devices. `.clymatte` decode/render support is not established in this audit and is a required mobile v2 capability; the user-visible state remains explicitly unavailable until verified.
 
 ### B8. Performance and telemetry
 
@@ -310,7 +318,7 @@ Use bundled open-license fonts only (OFL-1.1/Apache-2.0 with recorded licenses).
    - **User-flow tests:** apply continuous preset from Captions; inspect at 0.2 s, 0.5 s, 31 s, and 35 s; export and compare same frames; decline/confirm plain fallback.
 4. **2 — Director v0.** Add deterministic candidate generation/scoring, proposal markers/reasons, accept/reject/lock/rerun, and one-transaction range acceptance. No runtime AI or audio dependency.
 5. **3 — Tune on references.** Blocked until the user supplies private videos and labels; report proposal count versus budget and evaluate absolute versus percentile floor.
-6. **4 — Mobile v2 parity.** If approved, ship continuous-only kinetic creation/playback using the shared runtime, preserve group payloads in per-clip extras, and certify supported device parity. Director remains desktop-only in the proposed scope.
+6. **4 — Mobile v2 parity.** Ship kinetic creation and playback for continuous and hero presets using the existing shared `evaluatePlanAt` runtime; add baked `.clymatte` read/render and validity checks; preserve group/plan payloads in per-clip extras and the LocalSend manifest; certify supported device parity. Do not generate mattes. Director remains desktop-only.
 
 ### B11. Risks, unknowns and open decisions
 
