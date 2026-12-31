@@ -597,6 +597,32 @@ fun main() {
     expect(!kt.supportsRequiredCapabilities(listOf("text.retainedLayers"), 0.02), "Android gates blur above 0.012w")
     expectNear(kt.sigmaPx(0.008, 1920.0), 5.76, 0.001, "Android sigmaPx 0.008w @ 1080p")
     expectNear(kt.sigmaPx(0.025, 1920.0), 8.64, 0.001, "Android sigmaPx clamped to 0.012w @ 1080p")
+
+    val matte = ByteArray(124)
+    "CLYMATTE".toByteArray(Charsets.US_ASCII).copyInto(matte, 0)
+    fun put16(offset: Int, value: Int) { matte[offset] = value.toByte(); matte[offset + 1] = (value shr 8).toByte() }
+    fun put32(offset: Int, value: Int) { repeat(4) { matte[offset + it] = (value ushr (it * 8)).toByte() } }
+    fun put64(offset: Int, value: Long) { repeat(8) { matte[offset + it] = (value ushr (it * 8)).toByte() } }
+    put16(8, 1); put16(10, 0); put16(12, 2); put16(14, 2)
+    put32(16, 1); put32(20, 30); put32(24, 1)
+    byteArrayOf(0, 32, -128, -1).copyInto(matte, 96)
+    put64(100, 0); put64(108, 96); put32(116, 4)
+    val matteFile = java.io.File.createTempFile("clypra-matte-test", ".clymatte")
+    try {
+        matteFile.writeBytes(matte)
+        com.clypra.mobile.prototype.engine.ClymatteFileReader(matteFile).use { reader ->
+            val frame = reader.frame(0)
+            expect(frame?.width == 2 && frame.height == 2 && frame.alpha.contentEquals(byteArrayOf(0, 32, -128, -1)), "Android reads raw R8 .clymatte frame")
+            try {
+                com.clypra.mobile.prototype.engine.ClymatteFileReader(matteFile, ByteArray(32) { 1 })
+                expect(false, "Android rejects stale .clymatte source hash")
+            } catch (_: IllegalArgumentException) {
+                expect(true, "Android rejects stale .clymatte source hash")
+            }
+        }
+    } finally {
+        matteFile.delete()
+    }
     expect(kt.requiredPaddingPx(0.012, 1920.0) == 29, "Android requiredPaddingPx 0.012w @ 1080p == 29")
     val blend = kt.resolveFallbackBlurBlend(0.006, 1920.0) // 11.52px between 8px (idx 1) and 16px (idx 2)
     expect(blend.lowerLevelIndex == 1 && blend.upperLevelIndex == 2, "Android fallback blur picks [8, 16] levels")

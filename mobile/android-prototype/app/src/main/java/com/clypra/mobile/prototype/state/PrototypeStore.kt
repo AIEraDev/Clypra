@@ -1389,7 +1389,8 @@ class PrototypeStore {
         styleJson: String?,
         revisionId: String? = null,
         contentHash: String? = null,
-        replaceExisting: Boolean = false
+        replaceExisting: Boolean = false,
+        kineticTemplateJson: String? = null
     ) {
         if (cues.isEmpty()) return
         executeCommand(if (replaceExisting) "Replace Captions" else "Import Captions") { tracks, clips ->
@@ -1421,6 +1422,9 @@ class PrototypeStore {
                         textContent = txt,
                         textStyle = styleLabel,
                         captionStyleJson = styleJson,
+                        textTemplateId = if (kineticTemplateJson == null) null else "kinetic-intro-pop-v1",
+                        textTemplateSpecJson = kineticTemplateJson,
+                        textTemplateControlsJson = if (kineticTemplateJson == null) null else "{}",
                         catalogRevisionId = revisionId,
                         catalogContentHash = contentHash
                     )
@@ -1439,7 +1443,8 @@ class PrototypeStore {
         styleJson: String?,
         applyStyleToAll: Boolean,
         revisionId: String? = null,
-        contentHash: String? = null
+        contentHash: String? = null,
+        kineticTemplateJson: String? = null
     ) {
         executeCommand(if (applyStyleToAll) "Style All Captions" else "Edit Caption") { tracks, clips ->
             tracks to clips.map { c ->
@@ -1453,6 +1458,9 @@ class PrototypeStore {
                     next = next.copy(
                         textStyle = styleLabel ?: next.textStyle,
                         captionStyleJson = styleJson ?: next.captionStyleJson,
+                        textTemplateSpecJson = kineticTemplateJson,
+                        textTemplateId = if (kineticTemplateJson == null) next.textTemplateId else "kinetic-intro-pop-v1",
+                        textTemplateControlsJson = if (kineticTemplateJson == null) next.textTemplateControlsJson else "{}",
                         catalogRevisionId = revisionId ?: next.catalogRevisionId,
                         catalogContentHash = contentHash ?: next.catalogContentHash
                     )

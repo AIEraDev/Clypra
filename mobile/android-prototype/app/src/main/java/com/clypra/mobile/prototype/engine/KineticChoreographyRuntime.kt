@@ -25,10 +25,10 @@ object KineticChoreographyRuntime {
     val FALLBACK_BLUR_LEVELS_1080P: DoubleArray = doubleArrayOf(0.0, 8.0, 16.0, 24.0)
 
     /** Mirrors desktop `getClientKineticCapabilities()` shape exactly. */
-    fun clientCapabilities(): Map<String, Any> = mapOf(
+    fun clientCapabilities(clymatteAvailable: Boolean = false): Map<String, Any> = mapOf(
         "text.retainedLayers" to true,
         "text.gpuBlur" to true,
-        "text.behindSubject.clymatte" to false,
+        "text.behindSubject.clymatte" to clymatteAvailable,
         "text.springBezier" to true,
         "text.graphemeTracking" to true,
         "text.spans" to true,
@@ -38,9 +38,10 @@ object KineticChoreographyRuntime {
 
     fun supportsRequiredCapabilities(
         required: List<String>,
-        maxBlurFraction: Double? = null
+        maxBlurFraction: Double? = null,
+        clymatteAvailable: Boolean = false
     ): Boolean {
-        val caps = clientCapabilities()
+        val caps = clientCapabilities(clymatteAvailable)
         for (key in required) {
             if (caps[key] != true) return false
         }

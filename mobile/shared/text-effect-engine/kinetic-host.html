@@ -28,6 +28,30 @@
         } catch (_e) {}
       }
 
+      window.exportClypraIntroPopTemplate = function (reqId) {
+        try {
+          var bridge = globalThis.ClypraKineticBridge;
+          if (!bridge || typeof bridge.createIntroPopV1Template !== "function") {
+            throw new Error("ClypraKineticBridge.createIntroPopV1Template unavailable");
+          }
+          var payload = JSON.stringify(bridge.createIntroPopV1Template());
+          try {
+            if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onTemplateExported === "function") {
+              window.ClypraKineticHost.onTemplateExported(reqId, payload, "");
+            }
+          } catch (_e) {}
+          postIos({ kind: "template", id: reqId, payload: payload, error: "" });
+        } catch (err) {
+          var msg = String((err && err.message) || err);
+          try {
+            if (window.ClypraKineticHost && typeof window.ClypraKineticHost.onTemplateExported === "function") {
+              window.ClypraKineticHost.onTemplateExported(reqId, "", msg);
+            }
+          } catch (_e) {}
+          postIos({ kind: "template", id: reqId, payload: "", error: msg });
+        }
+      };
+
       window.solveClypraKineticBatch = function (reqId, requestJson) {
         try {
           var bridge = globalThis.ClypraKineticBridge;

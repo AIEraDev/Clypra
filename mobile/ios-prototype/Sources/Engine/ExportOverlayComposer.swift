@@ -149,6 +149,58 @@ enum ExportOverlayComposer {
             case .caption:
                 let raw = clip.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !raw.isEmpty else { continue }
+                let kineticJson = (clip.textTemplateSpecJson ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !kineticJson.isEmpty && KineticChoreographyRuntime.isKineticTemplate(rawJson: kineticJson) {
+                    let dur = max(0.5, clip.durationSec)
+                    let controls = clip.textTemplateControlsJson ?? "{}"
+                    if let requestJson = KineticChoreographyRuntime.buildBatchRequestJson(
+                        templateRawJson: kineticJson,
+                        controlsJson: controls,
+                        text: raw,
+                        durationSec: dur,
+                        canvasWidth: Int(renderSize.width.rounded()),
+                        canvasHeight: Int(renderSize.height.rounded()),
+                        fps: 30.0
+                    ), let plan = await awaitKineticBatch(requestJson: requestJson) {
+                        var beatImages: [String: CIImage] = [:]
+                        let outW = Int(renderSize.width.rounded())
+                        let outH = Int(renderSize.height.rounded())
+                        for beat in KineticChoreographyRuntime.uniqueBeats(in: plan) {
+                            if let image = await awaitKineticBeat(
+                                beatJson: beat.rawJson,
+                                rasterKey: beat.rasterKey,
+                                outputWidthPx: outW,
+                                outputHeightPx: outH
+                            ), let cgImage = image.cgImage {
+                                beatImages[beat.rasterKey] = CIImage(cgImage: cgImage)
+                            }
+                        }
+                        if !beatImages.isEmpty {
+                            result.append(PreparedOverlay(
+                                startSec: start,
+                                endSec: end,
+                                image: CIImage.empty(),
+                                blendMode: clip.blendMode,
+                                baseCGImage: nil,
+                                targetSize: renderSize,
+                                clip: clip,
+                                inPreset: nil,
+                                outPreset: nil,
+                                loopPreset: nil,
+                                hasAnimation: true,
+                                kineticPlan: plan,
+                                kineticBeatImages: beatImages
+                            ))
+                            continue
+                        }
+                    }
+                    let message = "Kinetic caption failed to render on v\(TemplateRendererCompatibility.bundledRendererVersion)"
+                    if let placeholder = renderUnsupportedTemplatePlaceholder(message: message, renderSize: renderSize),
+                       let overlay = makePrepared(startSec: start, endSec: end, image: placeholder, targetSize: placeholder.size, clip: clip, renderSize: renderSize) {
+                        result.append(overlay)
+                    }
+                    continue
+                }
                 let styleJson = clip.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
                 let dur = max(0.4, clip.durationSec)
                 let words = raw.split { $0.isWhitespace }.map(String.init)

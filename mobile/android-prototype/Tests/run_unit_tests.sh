@@ -33,6 +33,7 @@ java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$APP_JAVA/ui/editor/TimelineRules.kt" \
   "$APP_JAVA/engine/ExportPreflight.kt" \
   "$APP_JAVA/engine/KineticChoreographyRuntime.kt" \
+  "$APP_JAVA/engine/ClymatteFileReader.kt" \
   "$APP_JAVA/persistence/DiagnosticsExporter.kt" \
   "$SCRIPT_DIR/UnitTests.kt"
 java -cp "$OUT_JAR:$STDLIB_JAR" com.clypra.mobile.prototype.tests.UnitTestsKt

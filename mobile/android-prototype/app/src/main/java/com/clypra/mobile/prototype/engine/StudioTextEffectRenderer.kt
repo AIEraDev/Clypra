@@ -47,6 +47,7 @@ object StudioTextEffectRenderer {
     private val kineticBatchCache = ConcurrentHashMap<String, KineticChoreographyRuntime.BatchPlanEnvelope>()
     private val kineticBatchInFlight = ConcurrentHashMap<String, MutableList<(KineticChoreographyRuntime.BatchPlanEnvelope?) -> Unit>>()
     private val kineticBatchPending = ConcurrentHashMap<Int, String>()
+    private val kineticTemplatePending = ConcurrentHashMap<Int, (String?) -> Unit>()
     private val kineticBeatCache = LruCache<String, Bitmap>(64)
     private val kineticBeatInFlight = ConcurrentHashMap<String, MutableList<(Bitmap?) -> Unit>>()
     private val kineticBeatPending = ConcurrentHashMap<Int, String>()
@@ -210,6 +211,17 @@ object StudioTextEffectRenderer {
     fun getCachedKineticBatch(requestJson: String): KineticChoreographyRuntime.BatchPlanEnvelope? =
         kineticBatchCache[kineticRequestKey(requestJson)]
 
+    fun exportIntroPopTemplate(context: Context, completion: (String?) -> Unit) {
+        val reqId = reqSeq.getAndIncrement()
+        kineticTemplatePending[reqId] = completion
+        ensureKineticWebView(context)
+        val script = "window.exportClypraIntroPopTemplate && window.exportClypraIntroPopTemplate($reqId);"
+        mainHandler.post {
+            if (isKineticReady) kineticWebView?.evaluateJavascript(script, null)
+            else synchronized(kineticQueue) { kineticQueue.add(reqId to script) }
+        }
+    }
+
     fun getCachedKineticBeat(rasterKey: String, outputWidthPx: Int, outputHeightPx: Int): Bitmap? =
         kineticBeatCache.get(kineticBeatCacheKey(rasterKey, outputWidthPx, outputHeightPx))
 
@@ -350,6 +362,12 @@ object StudioTextEffectRenderer {
             val cbs = kineticBatchInFlight.remove(key) ?: return
             val copy = synchronized(cbs) { cbs.toList() }
             mainHandler.post { copy.forEach { it(parsed) } }
+        }
+
+        @JavascriptInterface
+        fun onTemplateExported(reqId: Int, payloadJson: String, error: String) {
+            val callback = kineticTemplatePending.remove(reqId) ?: return
+            mainHandler.post { callback(payloadJson.takeIf { error.isEmpty() && it.isNotEmpty() }) }
         }
 
         @JavascriptInterface

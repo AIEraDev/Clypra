@@ -824,6 +824,37 @@ struct MobileUnitTests {
         } else {
             expect(false, "iOS failed to decode batch JSON")
         }
+
+        var matteBytes = Data(repeating: 0, count: 124)
+        matteBytes.replaceSubrange(0..<8, with: Data("CLYMATTE".utf8))
+        func put16(_ offset: Int, _ value: UInt16) {
+            matteBytes[offset] = UInt8(value & 0xff)
+            matteBytes[offset + 1] = UInt8(value >> 8)
+        }
+        func put32(_ offset: Int, _ value: UInt32) {
+            for index in 0..<4 { matteBytes[offset + index] = UInt8((value >> UInt32(index * 8)) & 0xff) }
+        }
+        func put64(_ offset: Int, _ value: UInt64) {
+            for index in 0..<8 { matteBytes[offset + index] = UInt8((value >> UInt64(index * 8)) & 0xff) }
+        }
+        put16(8, 1); put16(10, 0); put16(12, 2); put16(14, 2)
+        put32(16, 1); put32(20, 30); put32(24, 1)
+        matteBytes.replaceSubrange(96..<100, with: Data([0, 32, 128, 255]))
+        put64(100, 0); put64(108, 96); put32(116, 4)
+        do {
+            let reader = try ClymatteFileReader(data: matteBytes)
+            let frame = try reader.frame(at: 0)
+            expect(frame?.alpha == Data([0, 32, 128, 255]), "iOS reads raw R8 .clymatte frame")
+            expect(frame?.width == 2 && frame?.height == 2, "iOS reads .clymatte dimensions")
+            do {
+                _ = try ClymatteFileReader(data: matteBytes, expectedSourceClipHash: Data(repeating: 1, count: 32))
+                expect(false, "iOS rejects stale .clymatte source hash")
+            } catch {
+                expect(true, "iOS rejects stale .clymatte source hash")
+            }
+        } catch {
+            expect(false, "iOS decodes valid .clymatte fixture", String(describing: error))
+        }
         // > 1.7.0 stays gated to explicit unsupported placeholder.
         let future180 = "{\"revision\":{\"rendererVersion\":\"1.8.0\"},\"document\":{\"nodes\":[]}}"
         switch TemplateRendererCompatibility.resolveTemplateExportAction(rawJson: future180, supportedVersion: KineticChoreographyRuntime.bundleRendererVersion) {

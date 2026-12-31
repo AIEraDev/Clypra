@@ -637,14 +637,27 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                         scaleY = sc
                     }
             ) {
-                StudioCaptionFrame(
-                    text = cap.textContent,
-                    styleJson = styleJson,
-                    activeWordIdx = activeWordIdx,
-                    durationMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0),
-                    maxWidthDp = canvasWidthDp.floatValue * 0.88f,
-                    maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
-                )
+                val kineticJson = cap.textTemplateSpecJson.orEmpty()
+                if (KineticChoreographyRuntime.isKineticTemplate(kineticJson)) {
+                    KineticChoreographyPreviewFrame(
+                        rawJson = kineticJson,
+                        controlsJson = cap.textTemplateControlsJson.orEmpty().ifBlank { "{}" },
+                        text = cap.textContent,
+                        localTimeSec = localSec,
+                        durationSec = cap.durationSec.coerceAtLeast(0.5),
+                        canvasWidthDp = canvasWidthDp.floatValue,
+                        canvasHeightDp = canvasHeightDp.floatValue
+                    )
+                } else {
+                    StudioCaptionFrame(
+                        text = cap.textContent,
+                        styleJson = styleJson,
+                        activeWordIdx = activeWordIdx,
+                        durationMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0),
+                        maxWidthDp = canvasWidthDp.floatValue * 0.88f,
+                        maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
+                    )
+                }
             }
         }
 

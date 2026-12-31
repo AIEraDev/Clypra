@@ -37,6 +37,8 @@ struct CaptionsStudioSheetView: View {
     @State private var isUpper: Bool = true
     @State private var fontSizePx: Double = 54
     @State private var applyToAll: Bool = true
+    @State private var kineticTemplateJson: String? = nil
+    @State private var isBuildingKineticStyle: Bool = false
 
     @State private var cueInput: String = ""
     @State private var scriptInput: String = ""
@@ -76,7 +78,8 @@ struct CaptionsStudioSheetView: View {
     }
 
     private var resolvedStyleLabel: String {
-        selectedApiItem?.title ?? selectedBuiltIn?.name ?? "Karaoke Pop"
+        if kineticTemplateJson != nil { return "Kinetic Intro Pop" }
+        return selectedApiItem?.title ?? selectedBuiltIn?.name ?? "Karaoke Pop"
     }
 
     private var previewSampleText: String {
@@ -161,6 +164,7 @@ struct CaptionsStudioSheetView: View {
                     selectedBuiltIn = SubtitleTools.builtInStyles.first
                     selectedApiItem = nil
                     selectedApiRawJson = nil
+                    kineticTemplateJson = nil
                     selectedFont = "Outfit"
                     activeHex = "#FACC15"
                     inactiveHex = "#FFFFFF"
@@ -240,7 +244,8 @@ struct CaptionsStudioSheetView: View {
                 styleJson: resolvedStyleJson,
                 revisionId: selectedApiItem?.revisionId,
                 contentHash: selectedApiItem?.contentHash,
-                replaceExisting: replaceExisting
+                replaceExisting: replaceExisting,
+                kineticTemplateJson: kineticTemplateJson
             )
             statusBanner = "Imported \(parsed.count) cues from \(url.lastPathComponent)."
             tab = .cues
@@ -299,7 +304,7 @@ struct CaptionsStudioSheetView: View {
                     maxCharsPerCue: maxChars
                 )
                 if !cues.isEmpty {
-                    store.importCaptionCues(cues, styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: replaceExisting)
+                    store.importCaptionCues(cues, styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: replaceExisting, kineticTemplateJson: kineticTemplateJson)
                     scriptInput = ""
                     tab = .cues
                 }
@@ -308,7 +313,7 @@ struct CaptionsStudioSheetView: View {
             let single = cueInput.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !single.isEmpty else { store.activeSheet = nil; return }
             let cue = SubtitleCue(id: "manual", startSec: store.playheadSec, endSec: store.playheadSec + 2.8, text: single)
-            store.importCaptionCues([cue], styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: false)
+            store.importCaptionCues([cue], styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: false, kineticTemplateJson: kineticTemplateJson)
             cueInput = ""
             store.activeSheet = nil
             return
@@ -322,7 +327,8 @@ struct CaptionsStudioSheetView: View {
                 styleJson: resolvedStyleJson,
                 applyStyleToAll: applyToAll,
                 revisionId: selectedApiItem?.revisionId,
-                contentHash: selectedApiItem?.contentHash
+                contentHash: selectedApiItem?.contentHash,
+                kineticTemplateJson: kineticTemplateJson
             )
             store.activeSheet = nil
             return
@@ -336,7 +342,8 @@ struct CaptionsStudioSheetView: View {
                 styleJson: resolvedStyleJson,
                 applyStyleToAll: true,
                 revisionId: selectedApiItem?.revisionId,
-                contentHash: selectedApiItem?.contentHash
+                contentHash: selectedApiItem?.contentHash,
+                kineticTemplateJson: kineticTemplateJson
             )
             store.activeSheet = nil
             return
@@ -345,7 +352,7 @@ struct CaptionsStudioSheetView: View {
         let single = cueInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if !single.isEmpty {
             let cue = SubtitleCue(id: "manual", startSec: store.playheadSec, endSec: store.playheadSec + 2.8, text: single)
-            store.importCaptionCues([cue], styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: false)
+            store.importCaptionCues([cue], styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: false, kineticTemplateJson: kineticTemplateJson)
         }
         store.activeSheet = nil
     }
@@ -379,6 +386,38 @@ struct CaptionsStudioSheetView: View {
         }
 
         return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                guard !isBuildingKineticStyle else { return }
+                isBuildingKineticStyle = true
+                StudioTextEffectRenderer.shared.exportIntroPopTemplate { json in
+                    DispatchQueue.main.async {
+                        isBuildingKineticStyle = false
+                        if let json, !json.isEmpty {
+                            kineticTemplateJson = json
+                            selectedApiItem = nil
+                            selectedBuiltIn = nil
+                            selectedApiRawJson = nil
+                        } else {
+                            statusBanner = "Kinetic style is unavailable right now."
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                    Text(isBuildingKineticStyle ? "Preparing Kinetic Intro Pop…" : "Use Kinetic Intro Pop")
+                    Spacer()
+                    if kineticTemplateJson != nil { Image(systemName: "checkmark.circle.fill") }
+                }
+                .font(ClypraFont.sans(12, weight: .semibold))
+                .foregroundColor(p.accentPrimary)
+                .padding(.horizontal, 11).frame(height: 34)
+                .background(p.accentPrimary.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+            }
+            .buttonStyle(.plain)
+            .disabled(isBuildingKineticStyle)
+
             // Search bar (scales seamlessly to 100+ API + built-in styles)
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
@@ -466,6 +505,7 @@ struct CaptionsStudioSheetView: View {
                         selectedBuiltIn = style
                         selectedApiItem = nil
                         selectedApiRawJson = nil
+                        kineticTemplateJson = nil
                         selectedFont = style.fontFamily
                         activeHex = style.activeHex
                         inactiveHex = style.inactiveHex
@@ -503,6 +543,7 @@ struct CaptionsStudioSheetView: View {
                     Button {
                         selectedApiItem = item
                         selectedBuiltIn = nil
+                        kineticTemplateJson = nil
                         store.haptic(0)
                         Task {
                             if let raw = await RemoteCatalogClient.fetchCaptionStyleSpec(id: item.id, revisionId: item.revisionId) {

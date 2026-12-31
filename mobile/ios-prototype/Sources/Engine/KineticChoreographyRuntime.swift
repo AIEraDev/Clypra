@@ -18,11 +18,11 @@ enum KineticChoreographyRuntime {
     static let ticksPerSecond: Double = 1_000_000.0
 
     /// Mirrors desktop `getClientKineticCapabilities()` shape exactly.
-    static func clientCapabilities() -> [String: Any] {
+    static func clientCapabilities(clymatteAvailable: Bool = false) -> [String: Any] {
         [
             "text.retainedLayers": true,
             "text.gpuBlur": true,
-            "text.behindSubject.clymatte": false,
+            "text.behindSubject.clymatte": clymatteAvailable,
             "text.springBezier": true,
             "text.graphemeTracking": true,
             "text.spans": true,
@@ -31,8 +31,12 @@ enum KineticChoreographyRuntime {
         ]
     }
 
-    static func supportsRequiredCapabilities(_ required: [String], maxBlurFraction: Double? = nil) -> Bool {
-        let caps = clientCapabilities()
+    static func supportsRequiredCapabilities(
+        _ required: [String],
+        maxBlurFraction: Double? = nil,
+        clymatteAvailable: Bool = false
+    ) -> Bool {
+        let caps = clientCapabilities(clymatteAvailable: clymatteAvailable)
         for key in required {
             if (caps[key] as? Bool) != true {
                 return false

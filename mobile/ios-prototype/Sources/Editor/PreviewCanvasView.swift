@@ -313,14 +313,29 @@ struct PreviewCanvasView: View {
                 let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
                 let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
                 let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
-                StudioCaptionFrameView(
-                    text: cap.textContent,
-                    styleJson: styleJson,
-                    activeWordIdx: activeWordIdx,
-                    durationMs: max(400.0, cap.durationSec * 1000.0),
-                    maxWidth: canvasSize.width * 0.88,
-                    maxHeight: max(44, canvasSize.height * 0.28)
-                )
+                Group {
+                    if let kineticJson = cap.textTemplateSpecJson,
+                       KineticChoreographyRuntime.isKineticTemplate(rawJson: kineticJson) {
+                        KineticChoreographyPreviewView(
+                            rawJson: kineticJson,
+                            controlsJson: cap.textTemplateControlsJson ?? "{}",
+                            text: cap.textContent,
+                            localTimeSec: localSec,
+                            durationSec: max(0.5, cap.durationSec),
+                            canvasSize: canvasSize,
+                            accent: p.accentPrimary
+                        )
+                    } else {
+                        StudioCaptionFrameView(
+                            text: cap.textContent,
+                            styleJson: styleJson,
+                            activeWordIdx: activeWordIdx,
+                            durationMs: max(400.0, cap.durationSec * 1000.0),
+                            maxWidth: canvasSize.width * 0.88,
+                            maxHeight: max(44, canvasSize.height * 0.28)
+                        )
+                    }
+                }
                 .scaleEffect(sc)
                 .rotationEffect(.degrees(rot))
                 .opacity(Double(kf.opacity) * max(0, min(1, anim.opacityMul)))

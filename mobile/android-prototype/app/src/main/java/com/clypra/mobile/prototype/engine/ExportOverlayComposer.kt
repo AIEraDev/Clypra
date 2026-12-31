@@ -115,6 +115,53 @@ object ExportOverlayComposer {
                 ClipKind.CAPTION -> {
                     val raw = clip.textContent.trim()
                     if (raw.isEmpty()) continue
+                    val kineticJson = clip.textTemplateSpecJson?.trim().orEmpty()
+                    if (kineticJson.isNotEmpty() && KineticChoreographyRuntime.isKineticTemplate(kineticJson)) {
+                        val dur = clip.durationSec.coerceAtLeast(0.5)
+                        val controls = clip.textTemplateControlsJson.orEmpty().ifBlank { "{}" }
+                        val reqJson = KineticChoreographyRuntime.buildBatchRequestJson(
+                            templateRawJson = kineticJson,
+                            controlsJson = controls,
+                            text = raw,
+                            durationSec = dur,
+                            canvasWidth = outW,
+                            canvasHeight = outH,
+                            fps = 30.0
+                        )
+                        val plan = if (reqJson != null) awaitKineticBatch(appCtx, reqJson) else null
+                        if (plan != null) {
+                            val beatBitmaps = LinkedHashMap<String, Bitmap>()
+                            val blurLevels = LinkedHashMap<String, List<Bitmap>>()
+                            for (beat in KineticChoreographyRuntime.uniqueBeats(plan)) {
+                                val bitmap = awaitKineticBeat(appCtx, beat.rawJson, beat.rasterKey, outW, outH)
+                                if (bitmap != null) {
+                                    beatBitmaps[beat.rasterKey] = bitmap
+                                    blurLevels[beat.rasterKey] = buildFallbackBlurLevels(bitmap, outW)
+                                }
+                            }
+                            if (beatBitmaps.isNotEmpty()) {
+                                result.add(PreparedLayer(
+                                    startSec = start,
+                                    endSec = end,
+                                    clip = clip,
+                                    bitmap = beatBitmaps.values.first(),
+                                    targetW = outW.toFloat(),
+                                    targetH = outH.toFloat(),
+                                    kineticPlan = plan,
+                                    kineticBeatBitmaps = beatBitmaps,
+                                    kineticBlurLevels = blurLevels
+                                ))
+                                continue
+                            }
+                        }
+                        val placeholder = renderUnsupportedTemplatePlaceholder(
+                            "Kinetic caption failed to render on v${TemplateRendererCompatibility.BUNDLED_RENDERER_VERSION}",
+                            outW,
+                            outH
+                        )
+                        result.add(PreparedLayer(start, end, clip, placeholder, placeholder.width.toFloat(), placeholder.height.toFloat()))
+                        continue
+                    }
                     val styleJson = clip.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
                     val dur = clip.durationSec.coerceAtLeast(0.4)
                     val words = raw.split(Regex("\\s+")).filter { it.isNotEmpty() }

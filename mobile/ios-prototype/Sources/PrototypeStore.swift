@@ -1460,7 +1460,8 @@ final class PrototypeStore: ObservableObject {
         styleJson: String?,
         revisionId: String? = nil,
         contentHash: String? = nil,
-        replaceExisting: Bool = false
+        replaceExisting: Bool = false,
+        kineticTemplateJson: String? = nil
     ) {
         guard !cues.isEmpty else { return }
         executeCommand(replaceExisting ? "Replace Captions" : "Import Captions") { tracks, clips in
@@ -1490,6 +1491,9 @@ final class PrototypeStore: ObservableObject {
                     colorSeedHex: 0x3A2E5C,
                     textContent: txt, textStyle: styleLabel,
                     captionStyleJson: styleJson,
+                    textTemplateId: kineticTemplateJson == nil ? nil : "kinetic-intro-pop-v1",
+                    textTemplateSpecJson: kineticTemplateJson,
+                    textTemplateControlsJson: kineticTemplateJson == nil ? nil : "{}",
                     catalogRevisionId: revisionId, catalogContentHash: contentHash
                 )
                 nextClips.append(clip)
@@ -1508,7 +1512,8 @@ final class PrototypeStore: ObservableObject {
         styleJson: String?,
         applyStyleToAll: Bool,
         revisionId: String? = nil,
-        contentHash: String? = nil
+        contentHash: String? = nil,
+        kineticTemplateJson: String? = nil
     ) {
         guard let proj = activeProject else { return }
         if !applyStyleToAll, let cid = clipId, let target = proj.clips.first(where: { $0.id == cid }) {
@@ -1529,6 +1534,9 @@ final class PrototypeStore: ObservableObject {
                 if c.id == clipId || applyStyleToAll {
                     if let lbl = styleLabel { copy.textStyle = lbl }
                     if let sj = styleJson { copy.captionStyleJson = sj }
+                    copy.textTemplateSpecJson = kineticTemplateJson
+                    copy.textTemplateId = kineticTemplateJson == nil ? nil : "kinetic-intro-pop-v1"
+                    copy.textTemplateControlsJson = kineticTemplateJson == nil ? nil : "{}"
                     if let r = revisionId { copy.catalogRevisionId = r }
                     if let h = contentHash { copy.catalogContentHash = h }
                 }

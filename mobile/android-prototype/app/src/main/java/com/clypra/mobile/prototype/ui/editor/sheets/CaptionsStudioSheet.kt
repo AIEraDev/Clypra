@@ -99,6 +99,8 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
     var selectedApiRawJson by remember { mutableStateOf<String?>(null) }
     var apiItems by remember { mutableStateOf(RemoteCatalogClient.loadCache(CatalogKind.CAPTION_STYLE)) }
     var isLoadingApi by remember { mutableStateOf(false) }
+    var kineticTemplateJson by remember { mutableStateOf<String?>(null) }
+    var isBuildingKineticStyle by remember { mutableStateOf(false) }
 
     var selectedFont by remember { mutableStateOf("Outfit") }
     var activeHex by remember { mutableStateOf("#FACC15") }
@@ -137,7 +139,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
             fontSizePx = 54.0
         )
     }
-    val resolvedStyleLabel = selectedApiItem?.title ?: selectedBuiltIn?.name ?: "Karaoke Pop"
+    val resolvedStyleLabel = if (kineticTemplateJson != null) "Kinetic Intro Pop" else selectedApiItem?.title ?: selectedBuiltIn?.name ?: "Karaoke Pop"
     val previewSampleText = cueInput.trim().ifEmpty {
         editingCaption?.textContent?.takeIf { it.isNotBlank() }
             ?: captionClips.firstOrNull()?.textContent?.takeIf { it.isNotBlank() }
@@ -179,7 +181,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
             } else {
                 store.importCaptionCues(
                     parsed, resolvedStyleLabel, resolvedStyleJson,
-                    selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting
+                    selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting, kineticTemplateJson
                 )
                 statusBanner = "Imported ${parsed.size} cues."
                 tab = CaptionStudioTab.CUES
@@ -264,6 +266,33 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                         }
                         val dynamicTags = remember(apiItems) {
                             SubtitleTools.deriveFilterTags(SubtitleTools.builtInStyles, apiItems, limit = 12)
+                        }
+
+                        Surface(
+                            color = palette.accentPrimary.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp)).clickable {
+                                if (!isBuildingKineticStyle) {
+                                    isBuildingKineticStyle = true
+                                    StudioTextEffectRenderer.exportIntroPopTemplate(ctx) { json ->
+                                        kineticTemplateJson = json
+                                        if (json != null) {
+                                            selectedApiItem = null
+                                            selectedBuiltIn = null
+                                            selectedApiRawJson = null
+                                        }
+                                        isBuildingKineticStyle = false
+                                        if (json == null) statusBanner = "Kinetic style is unavailable right now."
+                                    }
+                                }
+                            }
+                        ) {
+                            Box(Modifier.fillMaxSize().padding(horizontal = 11.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(
+                                    if (isBuildingKineticStyle) "Preparing Kinetic Intro Pop…" else if (kineticTemplateJson != null) "✓ Kinetic Intro Pop selected" else "✦ Use Kinetic Intro Pop",
+                                    color = palette.accentPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         // Search bar (scales cleanly to 100+ API + built-in styles)
@@ -394,6 +423,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                                             selectedBuiltIn = style
                                             selectedApiItem = null
                                             selectedApiRawJson = null
+                                            kineticTemplateJson = null
                                             selectedFont = style.fontFamily
                                             activeHex = style.activeHex
                                             inactiveHex = style.inactiveHex
@@ -433,6 +463,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                                         .clickable {
                                             selectedApiItem = item
                                             selectedBuiltIn = null
+                                            kineticTemplateJson = null
                                             scope.launch {
                                                 val raw = withContext(Dispatchers.IO) {
                                                     RemoteCatalogClient.fetchCaptionStyleSpecBlocking(item.id, item.revisionId)
@@ -673,7 +704,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                                                 val res = WhisperModelManager.transcribe(ctx, whisperModelId, target)
                                                 whisperTranscribing = false
                                                 res.onSuccess { cues ->
-                                                    store.importCaptionCues(cues, resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting)
+                                                    store.importCaptionCues(cues, resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting, kineticTemplateJson)
                                                     statusBanner = "Generated ${cues.size} cues from ${target.name}."
                                                     tab = CaptionStudioTab.CUES
                                                 }.onFailure { err ->
@@ -859,7 +890,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                                     wordsPerCue = cueWordsPerCue, maxCharsPerCue = maxChars
                                 )
                                 if (cues.isNotEmpty()) {
-                                    store.importCaptionCues(cues, resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting)
+                                    store.importCaptionCues(cues, resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting, kineticTemplateJson)
                                     scriptInput = ""
                                     tab = CaptionStudioTab.CUES
                                 }
@@ -867,23 +898,23 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                             tab == CaptionStudioTab.IMPORT -> {
                                 val single = cueInput.trim()
                                 if (single.isNotEmpty()) {
-                                    store.importCaptionCues(listOf(SubtitleCue("m", store.playheadSec, store.playheadSec + 2.8, single)), resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, false)
+                                    store.importCaptionCues(listOf(SubtitleCue("m", store.playheadSec, store.playheadSec + 2.8, single)), resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, false, kineticTemplateJson)
                                     cueInput = ""
                                 }
                                 store.activeSheet = EditorSheet.NONE
                             }
                             editingCaption != null -> {
-                                store.updateCaptionCue(editingCaption.id, cueInput.trim().ifEmpty { null }, resolvedStyleLabel, resolvedStyleJson, applyToAll, selectedApiItem?.revisionId, selectedApiItem?.contentHash)
+                                store.updateCaptionCue(editingCaption.id, cueInput.trim().ifEmpty { null }, resolvedStyleLabel, resolvedStyleJson, applyToAll, selectedApiItem?.revisionId, selectedApiItem?.contentHash, kineticTemplateJson)
                                 store.activeSheet = EditorSheet.NONE
                             }
                             captionClips.isNotEmpty() && applyToAll -> {
-                                store.updateCaptionCue(null, null, resolvedStyleLabel, resolvedStyleJson, applyStyleToAll = true, selectedApiItem?.revisionId, selectedApiItem?.contentHash)
+                                store.updateCaptionCue(null, null, resolvedStyleLabel, resolvedStyleJson, applyStyleToAll = true, selectedApiItem?.revisionId, selectedApiItem?.contentHash, kineticTemplateJson)
                                 store.activeSheet = EditorSheet.NONE
                             }
                             else -> {
                                 val single = cueInput.trim()
                                 if (single.isNotEmpty()) {
-                                    store.importCaptionCues(listOf(SubtitleCue("m", store.playheadSec, store.playheadSec + 2.8, single)), resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, false)
+                                    store.importCaptionCues(listOf(SubtitleCue("m", store.playheadSec, store.playheadSec + 2.8, single)), resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, false, kineticTemplateJson)
                                 }
                                 store.activeSheet = EditorSheet.NONE
                             }

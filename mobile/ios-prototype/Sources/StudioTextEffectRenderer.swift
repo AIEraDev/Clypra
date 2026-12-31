@@ -39,6 +39,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
     private var kineticQueue: [(Int, String)] = []
     private var kineticBatchCache: [String: KineticChoreographyRuntime.BatchPlanEnvelope] = [:]
     private var kineticBatchCallbacks: [Int: (String, [(KineticChoreographyRuntime.BatchPlanEnvelope?) -> Void])] = [:]
+    private var kineticTemplateCallbacks: [Int: (String?) -> Void] = [:]
     private var kineticBatchInFlight: [String: [(KineticChoreographyRuntime.BatchPlanEnvelope?) -> Void]] = [:]
     private let kineticBeatCache = NSCache<NSString, UIImage>()
     private var kineticBeatCallbacks: [Int: (String, [(UIImage?) -> Void])] = [:]
@@ -83,6 +84,19 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
 
     func cachedKineticBatch(requestJson: String) -> KineticChoreographyRuntime.BatchPlanEnvelope? {
         kineticBatchCache[kineticRequestKey(requestJson)]
+    }
+
+    func exportIntroPopTemplate(completion: @escaping (String?) -> Void) {
+        let reqId = reqSeq
+        reqSeq += 1
+        kineticTemplateCallbacks[reqId] = completion
+        ensureKineticWebView()
+        let script = "window.exportClypraIntroPopTemplate && window.exportClypraIntroPopTemplate(\(reqId));"
+        if isKineticReady {
+            kineticWebView?.evaluateJavaScript(script, completionHandler: nil)
+        } else {
+            kineticQueue.append((reqId, script))
+        }
     }
 
     func cachedKineticBeat(rasterKey: String, outputWidthPx: Int, outputHeightPx: Int) -> UIImage? {
@@ -485,6 +499,10 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
             let kind = (dict["kind"] as? String) ?? ""
             guard let reqId = dict["id"] as? Int else { return }
             let err = (dict["error"] as? String) ?? ""
+            if kind == "template", let callback = kineticTemplateCallbacks.removeValue(forKey: reqId) {
+                callback(err.isEmpty ? dict["payload"] as? String : nil)
+                return
+            }
             if kind == "batch", let (key, _) = kineticBatchCallbacks.removeValue(forKey: reqId) {
                 var parsed: KineticChoreographyRuntime.BatchPlanEnvelope? = nil
                 if err.isEmpty, let payload = dict["payload"] as? String,
