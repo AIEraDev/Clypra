@@ -1396,5 +1396,12 @@
   "commandPalette.openTransfer": "Передача с телефона (LAN)",
   "commandPalette.toggleTheme": "Переключить светлую / тёмную тему",
   "commandPalette.undo": "Отменить",
-  "commandPalette.redo": "Повторить"
+  "commandPalette.redo": "Повторить",
+  "captions.director.title": "Кинетический режиссёр",
+  "captions.director.intensity": "Интенсивность бюджета Director",
+  "captions.director.subtle": "Мягкая",
+  "captions.director.balanced": "Сбалансированная",
+  "captions.director.heavy": "Высокая",
+  "captions.director.suggest": "Предложить моменты",
+  "captions.director.acceptAll": "Принять все"
 }

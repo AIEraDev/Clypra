@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "Telefonübertragung (LAN)",
   "commandPalette.toggleTheme": "Helles / dunkles Design umschalten",
   "commandPalette.undo": "Rückgängig",
-  "commandPalette.redo": "Wiederholen"
+  "commandPalette.redo": "Wiederholen",
+  "captions.director.title": "Kinetic Director",
+  "captions.director.intensity": "Director-Budgetintensität",
+  "captions.director.subtle": "Dezent",
+  "captions.director.balanced": "Ausgewogen",
+  "captions.director.heavy": "Stark",
+  "captions.director.suggest": "Momente vorschlagen",
+  "captions.director.acceptAll": "Alle übernehmen"
 }

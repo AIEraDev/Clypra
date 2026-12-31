@@ -7,8 +7,13 @@ import {
   type KineticCaptionStyle,
 } from "@/features/subtitles/kineticCaptions";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useUIStore } from "@/store/uiStore";
+import { useProjectStore } from "@/store/projectStore";
 import { useHistoryStore } from "@/store/historyStore";
-import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
+import { AddClipCommand, DeleteClipCommand } from "@/core/history/commands";
+import { UpdateCaptionTrackCommand } from "@/core/history/commands/CaptionCommands";
+import { createTextClip } from "@/lib/text/textClip";
+import { createKineticCaptionRun, ticksToGroupDurationSeconds } from "@/features/subtitles/kineticCaptionGroups";
 import type { TextClip } from "@/types";
 import type { CaptionStylePickerProps } from "./types";
 
@@ -36,26 +41,100 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
     (style: KineticCaptionStyle) => {
       const effective = applyReduceMotionToCaptionStyle(style, reduceMotion);
       setSelectedKineticId(style.id);
-      const captionClips = useTimelineStore
-        .getState()
-        .clips.filter(
+      const timeline = useTimelineStore.getState();
+      const project = useProjectStore.getState().project;
+      const selectedIds = new Set(useUIStore.getState().selectedClipIds);
+      const captionClips = timeline.clips.filter(
           (c): c is TextClip =>
             c.kind === "text" && (c as TextClip).textRole === "caption",
         );
-      for (const clip of captionClips) {
-        useHistoryStore.getState().execute(
-          new UpdateClipCommand(
-            clip.id,
-            {
-              fontFamily: clip.fontFamily,
-              wordTiming: clip.wordTiming,
-            } as Partial<TextClip>,
-            {
-              fontFamily: effective.fontFamily,
-              wordTiming: { ...effective.wordTiming, enabled: true },
-            } as Partial<TextClip>,
+      const selectedCaptionClips = captionClips.filter((clip) => selectedIds.has(clip.id));
+      const clipsToStyle = selectedCaptionClips.length > 0 ? selectedCaptionClips : captionClips;
+      const captionTrack = timeline.captionTracks.find((track) =>
+        clipsToStyle.some((clip) =>
+          [clip.captionCueId, ...(clip.captionCueIds ?? [])].some(
+            (cueId) => cueId && track.cues.some((cue) => cue.id === cueId),
           ),
+        ),
+      );
+      if (!captionTrack || clipsToStyle.length === 0) return;
+
+      const clipByCueId = new Map(
+        clipsToStyle.flatMap((clip) =>
+          [clip.captionCueId, ...(clip.captionCueIds ?? [])]
+            .filter((cueId): cueId is string => Boolean(cueId))
+            .map((cueId) => [cueId, clip] as const),
+        ),
+      );
+      const selectedCueIds = captionTrack.cues
+        .filter((cue) => clipByCueId.has(cue.id))
+        .map((cue) => cue.id);
+      if (selectedCueIds.length === 0) return;
+
+      const runs: string[][] = [];
+      for (const cueId of selectedCueIds) {
+        const sourceIndex = captionTrack.cues.findIndex((cue) => cue.id === cueId);
+        const current = runs[runs.length - 1];
+        const previousIndex = current
+          ? captionTrack.cues.findIndex((cue) => cue.id === current[current.length - 1])
+          : -2;
+        if (!current || sourceIndex !== previousIndex + 1) runs.push([cueId]);
+        else current.push(cueId);
+      }
+
+      const history = useHistoryStore.getState();
+      const updatedTrack = { ...captionTrack };
+      const groupRuns = runs.map((cueIds) => {
+        const run = createKineticCaptionRun(
+          updatedTrack,
+          cueIds,
+          effective,
+          project?.canvasWidth ?? 1920,
+          project?.canvasHeight ?? 1080,
+          project?.frameRate ?? 30,
         );
+        Object.assign(updatedTrack, run.track);
+        return run;
+      });
+      const newProjections = groupRuns.map((run) => {
+        const firstClip = clipByCueId.get(run.cueIds[0]);
+        if (!firstClip) throw new Error("Caption projection is missing for a selected cue.");
+        const duration = ticksToGroupDurationSeconds(run.startTicks, run.endTicks);
+        const projection = createTextClip({
+          trackId: firstClip.trackId,
+          startTime: run.startTicks / 1_000_000,
+          duration,
+          text: run.text,
+          canvasWidth: project?.canvasWidth ?? 1920,
+          canvasHeight: project?.canvasHeight ?? 1080,
+          fontFamily: effective.fontFamily,
+          fontSize: firstClip.fontSize,
+          fontWeight: firstClip.fontWeight,
+          color: firstClip.color,
+          position: "bottom",
+          textRole: "caption",
+        });
+        projection.captionGroupId = run.group.id;
+        projection.captionCueIds = run.cueIds;
+        projection.wordTiming = { ...effective.wordTiming, enabled: true };
+        projection.templateId = run.templateSnapshot.metadata.id;
+        projection.templateSnapshot = run.templateSnapshot;
+        projection.resolvedChoreography = run.group.resolvedChoreography;
+        projection.kineticOverrides = run.group.kineticOverrides;
+        return projection;
+      });
+
+      const replacedClipIds = new Set(clipsToStyle.map((clip) => clip.id));
+      history.beginTransaction("Apply Kinetic Caption Style");
+      try {
+        history.execute(new UpdateCaptionTrackCommand(captionTrack, updatedTrack, "Apply Kinetic Caption Style"));
+        for (const clipId of replacedClipIds) history.execute(new DeleteClipCommand(clipId));
+        for (const projection of newProjections) history.execute(new AddClipCommand(projection));
+        history.commitTransaction();
+        useUIStore.setState({ selectedClipIds: newProjections.map((projection) => projection.id) });
+      } catch (error) {
+        history.rollbackTransaction();
+        throw error;
       }
     },
     [reduceMotion],

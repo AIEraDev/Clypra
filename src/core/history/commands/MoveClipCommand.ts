@@ -12,6 +12,9 @@
 
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
+import { syncCaptionProjection } from "@/core/captions/captionProjection";
+import type { CaptionTrack } from "@/types/captions";
+import type { TextClip } from "@/types";
 
 /**
  * Timeline state interface (minimal - only what we need).
@@ -23,6 +26,7 @@ interface TimelineState {
     startTime: number;
     [key: string]: any;
   }>;
+  captionTracks?: CaptionTrack[];
   epoch: number;
 }
 
@@ -48,9 +52,18 @@ export class MoveClipCommand implements Command {
   }
 
   apply(state: TimelineState): TimelineState {
+    let movedClip: (typeof state.clips)[number] | undefined;
+    const clips = state.clips.map((clip) => {
+      if (clip.id !== this.clipId) return clip;
+      movedClip = { ...clip, trackId: this.toTrackId, startTime: this.toTime };
+      return movedClip;
+    });
     return {
       ...state,
-      clips: state.clips.map((clip) => (clip.id === this.clipId ? { ...clip, trackId: this.toTrackId, startTime: this.toTime } : clip)),
+      clips,
+      captionTracks: movedClip
+        ? syncCaptionProjection(state.captionTracks, movedClip as TextClip)
+        : state.captionTracks,
       epoch: state.epoch + 1, // ✅ Epoch increment inside command
     };
   }

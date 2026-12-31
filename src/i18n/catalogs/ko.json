@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "휴대폰 전송 (LAN)",
   "commandPalette.toggleTheme": "라이트 / 다크 테마 전환",
   "commandPalette.undo": "실행 취소",
-  "commandPalette.redo": "다시 실행"
+  "commandPalette.redo": "다시 실행",
+  "captions.director.title": "키네틱 디렉터",
+  "captions.director.intensity": "Director 예산 강도",
+  "captions.director.subtle": "은은하게",
+  "captions.director.balanced": "균형",
+  "captions.director.heavy": "강하게",
+  "captions.director.suggest": "장면 제안",
+  "captions.director.acceptAll": "모두 수락"
 }

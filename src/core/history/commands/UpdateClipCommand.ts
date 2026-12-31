@@ -8,9 +8,12 @@ import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Clip } from "@/types";
 import { synchronizeClipAudioProperties } from "@/types/audio";
+import type { TextClip } from "@/types";
+import { syncCaptionProjection } from "@/core/captions/captionProjection";
 
 interface TimelineState {
   clips: Clip[];
+  captionTracks?: import("@/types/captions").CaptionTrack[];
   epoch: number;
 }
 
@@ -82,6 +85,10 @@ export class UpdateClipCommand implements Command {
         if (clip.id !== this.clipId) return clip;
         return cloneClipSnapshot(this.afterSnapshot!);
       }),
+      captionTracks: syncCaptionProjection(
+        state.captionTracks,
+        this.afterSnapshot as TextClip,
+      ),
       epoch: state.epoch + 1, // ✅ Epoch increment inside command
     };
   }

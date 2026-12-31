@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "手机传输 (LAN)",
   "commandPalette.toggleTheme": "切换浅色 / 深色主题",
   "commandPalette.undo": "撤销",
-  "commandPalette.redo": "重做"
+  "commandPalette.redo": "重做",
+  "captions.director.title": "动态导演",
+  "captions.director.intensity": "Director 预算强度",
+  "captions.director.subtle": "轻柔",
+  "captions.director.balanced": "均衡",
+  "captions.director.heavy": "强烈",
+  "captions.director.suggest": "建议片段",
+  "captions.director.acceptAll": "全部接受"
 }

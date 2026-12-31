@@ -992,6 +992,13 @@ export interface TextClip extends Clip {
   customization?: any;
   /** Role of the text clip: caption for subtitles, title for decorative text/graphics */
   textRole?: "caption" | "title";
+  /** Canonical CaptionCue projected by this timeline clip. */
+  captionCueId?: string;
+  /** Canonical kinetic group projected by this timeline clip. */
+  captionGroupId?: string;
+  captionCueIds?: string[];
+  resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan;
+  kineticOverrides?: Record<string, import("@clypra-studio/engine").BeatOverrideDelta>;
   /** ID of the source media clip on the timeline linked to this caption */
   linkedClipId?: string;
   /** ID of the canonical media transcript in project.transcripts */

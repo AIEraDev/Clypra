@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "Phone Transfer (LAN)",
   "commandPalette.toggleTheme": "Toggle Light / Dark Theme",
   "commandPalette.undo": "Undo",
-  "commandPalette.redo": "Redo"
+  "commandPalette.redo": "Redo",
+  "captions.director.title": "Kinetic Director",
+  "captions.director.intensity": "Director budget intensity",
+  "captions.director.subtle": "Subtle",
+  "captions.director.balanced": "Balanced",
+  "captions.director.heavy": "Heavy",
+  "captions.director.suggest": "Suggest moments",
+  "captions.director.acceptAll": "Accept all"
 }
