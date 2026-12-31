@@ -5,7 +5,7 @@ import { NativeInteractionOverlay } from "../NativeInteractionOverlay";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import { useHistoryStore } from "@/store/historyStore";
-import { resetTransformController } from "@/core/interactions";
+import { getTransformController, resetTransformController } from "@/core/interactions";
 import {
   registerPreviewRepaintHandler,
   resetPreviewRepaintCoordinator,
@@ -152,6 +152,7 @@ describe("NativeInteractionOverlay preview selection and drag", () => {
     });
 
     expect(useUIStore.getState().selectedClipIds).toEqual(["text-1"]);
+    expect(getTransformController().getActiveTransform()).toBeNull();
     expect(
       container.querySelector('[data-transform-handle="move"]'),
     ).not.toBeNull();
@@ -279,6 +280,71 @@ describe("NativeInteractionOverlay preview selection and drag", () => {
       .clips.find((c) => c.id === "text-1");
     expect(updated?.x).toBeCloseTo(150, 0);
     expect(updated?.y).toBeCloseTo(130, 0);
+  });
+
+  it("does not start a caption transform or resize its preview on pointer-down alone", () => {
+    const caption = makeTextClip({
+      textRole: "caption",
+      text: "A caption that is fitted to its visible text",
+      baseWidth: undefined,
+      baseHeight: undefined,
+      width: 900,
+      height: 260,
+      fontSize: 72,
+    });
+    useTimelineStore.setState({
+      tracks: makeTracks(),
+      clips: [caption],
+    });
+    useUIStore.getState().selectClip(caption.id);
+
+    const { container } = render(
+      <NativeInteractionOverlay
+        canvasWidth={1920}
+        canvasHeight={1080}
+        scale={1}
+        zoom={1}
+        displayWidth={1920}
+        displayHeight={1080}
+        currentTime={1}
+        visible={true}
+      />,
+    );
+    const overlay = container.querySelector(
+      '[data-transform-overlay="native-interaction"]',
+    );
+    const moveBox = container.querySelector('[data-transform-handle="move"]');
+    expect(overlay).not.toBeNull();
+    expect(moveBox).not.toBeNull();
+    mockOverlayRect(overlay!);
+    mockOverlayRect(moveBox!);
+    const initialSize = {
+      width: (moveBox as HTMLElement).style.width,
+      height: (moveBox as HTMLElement).style.height,
+    };
+
+    fireEvent.pointerDown(moveBox!, {
+      button: 0,
+      pointerId: 22,
+      clientX: 400,
+      clientY: 300,
+    });
+
+    expect(getTransformController().getActiveTransform()).toBeNull();
+    expect((moveBox as HTMLElement).style.width).toBe(initialSize.width);
+    expect((moveBox as HTMLElement).style.height).toBe(initialSize.height);
+    expect(useTimelineStore.getState().clips.find((clip) => clip.id === caption.id))
+      .toMatchObject({ width: 900, height: 260, fontSize: 72 });
+
+    fireEvent.pointerUp(overlay!, {
+      button: 0,
+      pointerId: 22,
+      clientX: 400,
+      clientY: 300,
+    });
+    expect(getTransformController().getActiveTransform()).toBeNull();
+    expect(useTimelineStore.getState().clips.find((clip) => clip.id === caption.id))
+      .toMatchObject({ width: 900, height: 260, fontSize: 72 });
   });
 
   it("selects a foreground text clip when clicking on top of a selected background video clip", () => {

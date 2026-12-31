@@ -215,6 +215,7 @@ export const NativeInteractionOverlay: React.FC<
   } | null>(null);
   const pendingPressRef = useRef<{
     pointerId: number;
+    handle: TransformHandle;
     clip: Clip;
     geometry: ResolvedClipGeometry;
     start: { x: number; y: number };
@@ -462,6 +463,29 @@ export const NativeInteractionOverlay: React.FC<
     [controller, disabled, previewInteractionCoordinator, toCanvasPoint, visible],
   );
 
+  const queueBegin = useCallback(
+    (
+      event: React.PointerEvent,
+      handle: TransformHandle,
+      targetClip: Clip,
+      targetGeometry: ResolvedClipGeometry,
+    ) => {
+      if (!visible || disabled) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pendingPressRef.current = {
+        pointerId: event.pointerId,
+        handle,
+        clip: targetClip,
+        geometry: targetGeometry,
+        start: toCanvasPoint(event),
+      };
+      safeSetPointerCapture(overlayRef.current, event.pointerId);
+    },
+    [disabled, toCanvasPoint, visible],
+  );
+
   const handleSurfacePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       if (!visible || disabled) return;
@@ -489,7 +513,7 @@ export const NativeInteractionOverlay: React.FC<
 
       if (candidates.length === 0) {
         if (clickedSelectedMoveBox && clip && geometry) {
-          begin(event, "move", clip, geometry);
+          queueBegin(event, "move", clip, geometry);
           return;
         }
         clearSelection();
@@ -527,6 +551,7 @@ export const NativeInteractionOverlay: React.FC<
             );
       pendingPressRef.current = {
         pointerId: event.pointerId,
+        handle: "move",
         clip: hitClip,
         geometry: hitGeometry,
         start: point,
@@ -536,7 +561,6 @@ export const NativeInteractionOverlay: React.FC<
     [
       activeClips,
       activePresenter,
-      begin,
       canvasHeight,
       canvasWidth,
       clearSelection,
@@ -544,6 +568,7 @@ export const NativeInteractionOverlay: React.FC<
       currentTime,
       disabled,
       geometry,
+      queueBegin,
       selectClip,
       selectedClipId,
       toCanvasPoint,
@@ -567,7 +592,7 @@ export const NativeInteractionOverlay: React.FC<
             pendingPressRef.current = null;
             begin(
               event,
-              "move",
+              pending.handle,
               pending.clip,
               pending.geometry,
               pending.start,
@@ -898,7 +923,7 @@ export const NativeInteractionOverlay: React.FC<
               className={`absolute pointer-events-auto z-10 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent ${handle.cursorClass}`}
               style={{ left: handle.x, top: handle.y }}
               onPointerDown={(event) =>
-                begin(event, handle.name, clip, geometry ?? liveGeometry)
+                queueBegin(event, handle.name, clip, geometry ?? liveGeometry)
               }
             >
               <span

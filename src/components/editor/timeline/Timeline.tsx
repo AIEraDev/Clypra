@@ -730,12 +730,12 @@ export const Timeline: React.FC = () => {
 
       const container = containerRef.current;
       const containerRect = container?.getBoundingClientRect();
-      const trackLane = target.closest("[data-track-id]");
       const startedInTrackContent = Boolean(
         containerRect &&
-          trackLane &&
           !target.closest("[data-track-label]") &&
-          event.clientX >= containerRect.left + TIMELINE_TRACK_LABEL_WIDTH_PX &&
+          event.clientX >=
+            containerRect.left +
+              (hasClips ? TIMELINE_TRACK_LABEL_WIDTH_PX : 0) &&
           event.clientY >= containerRect.top + TIMELINE_RULER_HEIGHT,
       );
 
@@ -759,7 +759,7 @@ export const Timeline: React.FC = () => {
       getPreviewInteractionCoordinator().requestPause();
       useUIStore.getState().clearSelection();
     },
-    [dragState],
+    [dragState, hasClips],
   );
 
   const handleTimelinePointerMove = useCallback(

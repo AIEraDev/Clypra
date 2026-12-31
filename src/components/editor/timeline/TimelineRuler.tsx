@@ -433,7 +433,10 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({
     const startTime = Math.max(0, (contentScrollLeft - padPx) / validPPS);
     const rawEndTime =
       (contentScrollLeft + validViewportWidth + padPx) / validPPS;
-    const endTime = Math.min(canvasDuration, rawEndTime);
+    // Keep the editing space after the sequence, but label only actual content.
+    // An empty timeline still needs its introductory ruler.
+    const rulerEnd = (sequenceDuration ?? 0) > 0 ? sequenceDuration! : canvasDuration;
+    const endTime = Math.min(rulerEnd, rawEndTime);
 
     const result: { time: number; isMajor: boolean; x: number }[] = [];
     const divisions = Math.max(1, Math.round(majorInterval / minorInterval));
@@ -456,6 +459,7 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({
         const time = isFrameMode
           ? (step * minorFrames) / frameRate
           : step * minorInterval;
+        if (time > endTime + 1e-9) break;
         const x = isFrameMode
           ? Math.round((step * minorFrames * validPPS) / frameRate) +
             startOffset

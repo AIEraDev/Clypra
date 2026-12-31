@@ -30,6 +30,12 @@ describe("TimelineRuler coordinate mapping", () => {
     });
   });
 
+  it("keeps ruler labels within the sequence despite trailing editing space", () => {
+    render(<TimelineRuler pixelsPerSecond={50} scrollLeft={0} sequenceDuration={12.4} viewportWidthPx={900} />);
+    expect(screen.getByText("00:12")).toBeInTheDocument();
+    expect(screen.queryByText("00:14")).not.toBeInTheDocument();
+  });
+
   it("positions tick labels in content coordinates without subtracting scroll twice", () => {
     render(<TimelineRuler pixelsPerSecond={100} scrollLeft={100} sequenceDuration={20} />);
 

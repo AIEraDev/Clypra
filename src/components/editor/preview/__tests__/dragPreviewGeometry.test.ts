@@ -24,6 +24,16 @@ const textClip = {
 } as TextClip;
 
 describe("drag preview geometry", () => {
+  it("retains the starting caption raster size when resizing an unauthored box", () => {
+    const clip = { ...textClip, textRole: "caption" as const, baseWidth: undefined, baseHeight: undefined, color: "#3B82F6" };
+    const resized = applyDragPreviewGeometry(clip, {
+      x: 100, y: 80, width: 960, height: 360, rotation: 0,
+    }, { x: 100, y: 80, width: 640, height: 240, rotation: 0 }) as TextClip;
+    expect(resized).toMatchObject({
+      width: 960, height: 360, baseWidth: 640, baseHeight: 240,
+      fontSize: 96, color: "#3B82F6",
+    });
+  });
   it("CLY-TEXT-039: scales a text resize from one frozen raster layout during the drag", () => {
     const resized = applyDragPreviewGeometry(textClip, {
       x: 100,

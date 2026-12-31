@@ -111,7 +111,7 @@ export function resolveDragPreviewRenderClips(
 
   const previewClips = baseClips.map((clip) =>
     clip.id === previewClipId
-      ? applyDragPreviewGeometry(clip, previewGeometry)
+      ? applyDragPreviewGeometry(clip, previewGeometry, state.startGeometry)
       : clip,
   );
   return { clips: previewClips, previewRevision };
@@ -131,6 +131,7 @@ export function resolveDragPreviewRenderClips(
 export function applyDragPreviewGeometry(
   clip: Clip,
   geometry: DragGeometry,
+  baseline?: DragPreviewBaseline | null,
 ): Clip {
   const transformed: Clip = {
     ...clip,
@@ -151,5 +152,7 @@ export function applyDragPreviewGeometry(
   // those values against this unchanged authored base rectangle.
   return {
     ...transformed,
+    baseWidth: clip.baseWidth ?? baseline?.width ?? clip.width,
+    baseHeight: clip.baseHeight ?? baseline?.height ?? clip.height,
   } as TextClip;
 }

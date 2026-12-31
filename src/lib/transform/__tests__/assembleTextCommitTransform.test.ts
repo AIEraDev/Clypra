@@ -12,6 +12,7 @@
  * clip with empty space below/beside the text.
  */
 import { describe, it, expect } from "vitest";
+import { CAPTION_PRESET_CLASSIC_SUBTITLE } from "@clypra-studio/engine";
 import { assembleTextCommitTransform } from "../transformUtils";
 import type { TextClip } from "@/types";
 
@@ -104,6 +105,63 @@ describe("assembleTextCommitTransform", () => {
     // baseWidth === width ensures width/baseWidth === 1.0 (crisp raster, no drift)
     expect(newTransform.baseWidth).toBe(newTransform.width);
     expect(newTransform.baseHeight).toBe(newTransform.height);
+  });
+
+  it("scales the caption renderer preset with the committed text font size", () => {
+    const captionPreset = {
+      ...CAPTION_PRESET_CLASSIC_SUBTITLE,
+      fontSize: 40,
+    };
+    const clip = makeTextClip({
+      textRole: "caption",
+      captionPreset,
+      fontSize: 40,
+      width: 300,
+      height: 60,
+    });
+    const finalGeometry = { x: 50, y: 70, width: 600, height: 120, rotation: 0 };
+    const oldTransform: Record<string, any> = {
+      x: clip.x,
+      y: clip.y,
+      width: clip.width,
+      height: clip.height,
+      rotation: clip.rotation,
+      fontSize: 40,
+    };
+    const newTransform: Record<string, any> = {
+      ...finalGeometry,
+      fontSize: 80,
+    };
+
+    assembleTextCommitTransform(
+      clip,
+      CANVAS_WIDTH,
+      finalGeometry,
+      oldTransform,
+      newTransform,
+    );
+
+    expect(newTransform.captionPreset.fontSize).toBe(80);
+    expect(oldTransform.captionPreset).toEqual(captionPreset);
+  });
+
+  it("preserves a custom caption fill and pill when resizing without a preset", () => {
+    const clip = makeTextClip({
+      textRole: "caption",
+      color: "#3B82F6",
+      fontSize: 40,
+      background: { color: "#123456", padding: 12, borderRadius: 8 },
+      width: 300,
+      height: 60,
+    });
+    const geometry = { x: 50, y: 70, width: 600, height: 120, rotation: 0 };
+    const before = { ...geometry } as Record<string, unknown>;
+    const after = { ...geometry, fontSize: 80 } as Record<string, unknown>;
+    assembleTextCommitTransform(clip, CANVAS_WIDTH, geometry, before, after);
+    expect(after.captionPreset).toMatchObject({
+      inactiveColor: "#3B82F6", activeColor: "#3B82F6", fontSize: 80,
+      backgroundEnabled: true, backgroundColor: "#123456",
+    });
   });
 
   it("centers committed position on the drag center", () => {

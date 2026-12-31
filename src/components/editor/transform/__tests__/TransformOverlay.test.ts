@@ -19,8 +19,47 @@ import {
 } from "@/lib/transform/transformUtils";
 import { getCursorForHandle } from "../calculator";
 import type { TextClip, TransformHandle, TransformState } from "@/types";
+import { createTextClip, resolveTextClipContentTransform } from "@/lib/text/textClip";
 
 describe("TransformOverlay resize policy", () => {
+  it("fits legacy caption preset clips to measured caption content", () => {
+    const caption = {
+      ...createTextClip({
+        trackId: "captions",
+        startTime: 0,
+        duration: 2,
+        text: "A short caption",
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        fontSize: 48,
+        textRole: "caption",
+        position: "bottom",
+        templateId: "classic-subtitle",
+      }),
+      x: 510,
+      y: 700,
+      width: 900,
+      height: 300,
+    } as TextClip;
+    const expected = resolveTextClipContentTransform(
+      caption,
+      1920,
+      1080,
+      "caption-selection-test",
+    );
+
+    const bounds = resolveClipVisualBounds(caption, 1920, 1080);
+
+    expect(bounds).toMatchObject({
+      x: expected.x,
+      y: expected.y,
+      width: expected.width,
+      height: expected.height,
+    });
+    expect(bounds.width).toBeLessThan(caption.width);
+    expect(bounds.height).toBeLessThan(caption.height);
+  });
+
   it("keeps expanded point-text raster bounds visual while dragging authored geometry", () => {
     const authoredStart = {
       x: 400,
