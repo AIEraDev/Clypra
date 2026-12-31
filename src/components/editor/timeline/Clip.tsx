@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Gauge, Sparkles, User } from "lucide-react";
-import { StickersTabIcon, LayersIcon, EditIcon } from "@/components/ui/icons";
+import {
+  StickersTabIcon,
+  LayersIcon,
+  EditIcon,
+  TrackCaptionIcon,
+  TrackFiltersIcon,
+} from "@/components/ui/icons";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import {
@@ -834,7 +840,10 @@ const ClipInner: React.FC<ClipProps> = ({
         });
       }
       if (previewInteractionRef.current) {
-        previewInteractionCoordinator.commit(previewInteractionRef.current, false);
+        previewInteractionCoordinator.commit(
+          previewInteractionRef.current,
+          false,
+        );
         previewInteractionRef.current = null;
       }
     };
@@ -969,21 +978,21 @@ const ClipInner: React.FC<ClipProps> = ({
 
   const hasManualVisualKeyframes = Boolean(
     clip.visualKeyframes &&
-      Object.values(clip.visualKeyframes).some(
-        (kfs) =>
-          Array.isArray(kfs) &&
-          kfs.some(
-            (kf) =>
-              typeof kf?.id !== "string" ||
-              (!kf.id.startsWith("api-in-") &&
-                !kf.id.startsWith("api-out-") &&
-                !kf.id.startsWith("api-loop-")),
-          ),
-      ),
+    Object.values(clip.visualKeyframes).some(
+      (kfs) =>
+        Array.isArray(kfs) &&
+        kfs.some(
+          (kf) =>
+            typeof kf?.id !== "string" ||
+            (!kf.id.startsWith("api-in-") &&
+              !kf.id.startsWith("api-out-") &&
+              !kf.id.startsWith("api-loop-")),
+        ),
+    ),
   );
   const hasKeyframes = Boolean(
     hasManualVisualKeyframes ||
-      (clip.volumeKeyframes && clip.volumeKeyframes.length > 0),
+    (clip.volumeKeyframes && clip.volumeKeyframes.length > 0),
   );
 
   // Check if text clip is a caption or title
@@ -1154,14 +1163,18 @@ const ClipInner: React.FC<ClipProps> = ({
             </span>
           </div>
         ) : isClipText ? (
-          <div className="relative flex h-full w-full items-center px-3">
+          <div className="relative flex h-full w-full items-center px-1 gap-1">
             {/* Icon badge for text role differentiation */}
             {(isCaption || isTitle || inferredKind === "text-template") && (
-              <div className="absolute left-1 top-1/2 -translate-y-1/2 flex items-center justify-center rounded bg-clypra-clip-badge-bg px-1.5 py-0.5 text-[9px] font-semibold text-clypra-clip-fg backdrop-blur-sm">
-                {isCaption ? "CC" : "T"}
+              <div className="flex items-center justify-center text-[9px] font-semibold text-clypra-clip-fg backdrop-blur-sm">
+                {isCaption ? (
+                  <TrackCaptionIcon className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  "T"
+                )}
               </div>
             )}
-            <div className="relative z-20 text-[12px] text-clypra-clip-fg font-medium tracking-[0.01em] truncate max-w-full select-none pointer-events-none pl-4 flex items-center gap-1.5">
+            <div className="relative z-20 text-[12px] text-clypra-clip-fg font-medium tracking-[0.01em] truncate max-w-full select-none pointer-events-none flex items-center gap-1.5">
               <span className="truncate">{getClipDisplayText(clip)}</span>
               {isBehindSubjectEffectivelyActive({
                 behindSubject: (clip as any).behindSubject,
@@ -1219,9 +1232,9 @@ const ClipInner: React.FC<ClipProps> = ({
             )}
           </div>
         ) : isClipFilter ? (
-          <div className="relative flex h-full w-full items-center px-2 select-none pointer-events-none gap-2">
-            <div className="w-5 h-5 rounded bg-clypra-clip-effect/80 border border-clypra-clip-fg/15 flex items-center justify-center backdrop-blur-sm">
-              <Sparkles className="w-3.5 h-3.5 text-clypra-clip-fg" />
+          <div className="relative flex h-full w-full items-center px-1 select-none pointer-events-none gap-1">
+            <div className="flex items-center justify-center backdrop-blur-sm">
+              <TrackFiltersIcon className="w-3.5 h-3.5 text-clypra-clip-fg" />
             </div>
             <span className="text-[10px] font-bold text-clypra-clip-fg/90 truncate">
               {clip.name || "Filter"}
@@ -1639,8 +1652,12 @@ const ClipInner: React.FC<ClipProps> = ({
              Out are active, they scale proportionally if needed so they never
              overlap. ── */}
         {(() => {
-          const { hasIn: hasInArrow, hasOut: hasOutArrow, inDuration, outDuration } =
-            resolveMotionPhaseDurations(clip.motion, clip.duration);
+          const {
+            hasIn: hasInArrow,
+            hasOut: hasOutArrow,
+            inDuration,
+            outDuration,
+          } = resolveMotionPhaseDurations(clip.motion, clip.duration);
           if (!hasInArrow && !hasOutArrow) return null;
 
           const usableWidth = Math.max(8, width - 4);

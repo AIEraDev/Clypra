@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import React, { useState, useCallback, useMemo } from "react";
+import { AlertCircle, Check, Plus, RefreshCw } from "lucide-react";
 import { resolveCaptionPreview } from "@/features/subtitles/captionStyles";
 import {
   KINETIC_CAPTION_PACK,
@@ -16,6 +16,7 @@ import { createTextClip } from "@/lib/text/textClip";
 import { createKineticCaptionRun, ticksToGroupDurationSeconds } from "@/features/subtitles/kineticCaptionGroups";
 import type { TextClip } from "@/types";
 import type { CaptionStylePickerProps } from "./types";
+import { useI18n } from "@/i18n";
 
 /**
  * Section A — API catalog style picker and apply-scope toggle.
@@ -25,31 +26,85 @@ import type { CaptionStylePickerProps } from "./types";
  * empty state.
  */
 export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
+  collection,
   templates,
   catalogStatus,
   catalogError,
   selectedTemplateId,
   isApplyingTemplate,
   onApplyTemplate,
-  onRefresh,
+  onKineticStyleApplied,
 }) => {
-  const isLoading = catalogStatus === "loading";
+  const isLoading = catalogStatus === "loading" && templates.length === 0;
+  const { t } = useI18n();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [selectedKineticId, setSelectedKineticId] = useState<string | null>(null);
+  const selectedClipIds = useUIStore((state) => state.selectedClipIds);
+  const clips = useTimelineStore((state) => state.clips);
+  const captionClips = useMemo(
+    () =>
+      clips.filter(
+        (clip): clip is TextClip =>
+          clip.kind === "text" && (clip as TextClip).textRole === "caption",
+      ),
+    [clips],
+  );
+  const selectedCaptionClips = captionClips.filter((clip) =>
+    selectedClipIds.includes(clip.id),
+  );
+  const selectedMediaIds = useMemo(
+    () =>
+      new Set(
+        clips
+          .filter(
+            (clip) =>
+              selectedClipIds.includes(clip.id) &&
+              (clip.kind === "video" || clip.kind === "audio"),
+          )
+          .map((clip) => clip.id),
+      ),
+    [clips, selectedClipIds],
+  );
+  const mediaScopedCaptionClips = captionClips.filter(
+    (clip) => clip.linkedClipId && selectedMediaIds.has(clip.linkedClipId),
+  );
+  const hasKineticTarget =
+    selectedCaptionClips.length > 0 || mediaScopedCaptionClips.length > 0;
 
   const handleApplyKinetic = useCallback(
     (style: KineticCaptionStyle) => {
+      if (selectedKineticId === style.id) {
+        setSelectedKineticId(null);
+        onKineticStyleApplied(null);
+        return;
+      }
       const effective = applyReduceMotionToCaptionStyle(style, reduceMotion);
-      setSelectedKineticId(style.id);
       const timeline = useTimelineStore.getState();
       const project = useProjectStore.getState().project;
       const selectedIds = new Set(useUIStore.getState().selectedClipIds);
       const captionClips = timeline.clips.filter(
-          (c): c is TextClip =>
-            c.kind === "text" && (c as TextClip).textRole === "caption",
-        );
-      const selectedCaptionClips = captionClips.filter((clip) => selectedIds.has(clip.id));
-      const clipsToStyle = selectedCaptionClips.length > 0 ? selectedCaptionClips : captionClips;
+        (clip): clip is TextClip =>
+          clip.kind === "text" && (clip as TextClip).textRole === "caption",
+      );
+      const selectedCaptionClips = captionClips.filter((clip) =>
+        selectedIds.has(clip.id),
+      );
+      const selectedMediaIds = new Set(
+        timeline.clips
+          .filter(
+            (clip) =>
+              selectedIds.has(clip.id) &&
+              (clip.kind === "video" || clip.kind === "audio"),
+          )
+          .map((clip) => clip.id),
+      );
+      const mediaScopedCaptionClips = captionClips.filter(
+        (clip) => clip.linkedClipId && selectedMediaIds.has(clip.linkedClipId),
+      );
+      const clipsToStyle =
+        selectedCaptionClips.length > 0
+          ? selectedCaptionClips
+          : mediaScopedCaptionClips;
       const captionTrack = timeline.captionTracks.find((track) =>
         clipsToStyle.some((clip) =>
           [clip.captionCueId, ...(clip.captionCueIds ?? [])].some(
@@ -114,6 +169,7 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
           position: "bottom",
           textRole: "caption",
         });
+        projection.linkedClipId = firstClip.linkedClipId;
         projection.captionGroupId = run.group.id;
         projection.captionCueIds = run.cueIds;
         projection.wordTiming = { ...effective.wordTiming, enabled: true };
@@ -132,70 +188,71 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
         for (const projection of newProjections) history.execute(new AddClipCommand(projection));
         history.commitTransaction();
         useUIStore.setState({ selectedClipIds: newProjections.map((projection) => projection.id) });
+        setSelectedKineticId(style.id);
+        onKineticStyleApplied(style.id);
       } catch (error) {
         history.rollbackTransaction();
         throw error;
       }
     },
-    [reduceMotion],
+    [onKineticStyleApplied, reduceMotion, selectedKineticId],
   );
 
   return (
-    <div className="space-y-1.5 p-2 rounded-md bg-surface-raised/40 border border-border-subtle">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-text-muted/70">
-            Style
-          </span>
-          {catalogStatus === "stale" && (
-            <span className="text-[9px] text-status-warning">
-              Offline cache
-            </span>
-          )}
+    <div className="space-y-1.5">
+      {collection === "kinetic" && (
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold text-text-primary">
+            {t("captions.stylePicker.kineticTitle", {
+              count: String(KINETIC_CAPTION_PACK.length),
+            })}
+          </h2>
+          <label className="flex items-center gap-1.5 rounded px-2 py-1 text-[10px] text-text-muted hover:bg-surface-hover cursor-pointer">
+            <input
+              type="checkbox"
+              checked={reduceMotion}
+              onChange={(event) => setReduceMotion(event.target.checked)}
+              className="h-3.5 w-3.5 accent-cyan-400 cursor-pointer"
+            />
+            <span>{t("captions.stylePicker.reduceMotion")}</span>
+          </label>
         </div>
-        <button
-          type="button"
-          onClick={() => onRefresh(true)}
-          disabled={isLoading}
-          className="flex items-center gap-1 text-[10px] text-text-muted hover:text-accent disabled:opacity-50 cursor-pointer"
-          title="Refresh styles from the published caption catalog"
-        >
-          <RefreshCw className={`w-3 h-3 ${isLoading ? "animate-spin" : ""}`} />{" "}
-          Refresh
-        </button>
-      </div>
+      )}
 
-      {/* Loading */}
-      {isLoading && (
+      {collection === "catalog" && isLoading && (
         <div className="flex items-center gap-2 py-5 justify-center text-xs text-text-muted">
-          <RefreshCw className="w-4 h-4 text-accent animate-spin" /> Loading
-          published styles…
+          <RefreshCw className="w-4 h-4 text-accent animate-spin" />
+          {t("captions.stylePicker.loading")}
         </div>
       )}
 
       {/* Error */}
-      {!isLoading && catalogError && (
+      {collection === "catalog" && !isLoading && catalogError && (
         <div className="flex items-start gap-2 p-2 rounded-lg bg-status-warning/8 border border-status-warning/20 text-[11px] text-status-warning">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>
             {catalogStatus === "offline"
-              ? "You are offline. Built-in caption styles remain available; published styles will appear after refresh."
-              : `${catalogError}. Built-in styles remain available while you reconnect and refresh.`}
+              ? t("captions.stylePicker.offline")
+              : t("captions.stylePicker.loadError", {
+                  message: catalogError ?? "",
+                })}
           </span>
         </div>
       )}
 
       {/* Empty */}
-      {!isLoading && !catalogError && templates.length === 0 && (
-        <div className="py-5 text-center rounded-lg border border-dashed border-border-default text-xs text-text-muted">
-          No published caption styles are available yet.
-        </div>
+      {collection === "catalog" &&
+        !isLoading &&
+        !catalogError &&
+        templates.length === 0 && (
+          <div className="py-5 text-center rounded-lg border border-dashed border-border-default text-xs text-text-muted">
+            {t("captions.stylePicker.empty")}
+          </div>
       )}
 
       {/* Template grid */}
-      {!isLoading && templates.length > 0 && (
-        <div className="grid grid-cols-3 gap-2">
+      {collection === "catalog" && !isLoading && templates.length > 0 && (
+        <div className="grid grid-cols-3 gap-1.5">
           {templates.map((template) => {
             const preview = resolveCaptionPreview(template);
             const selected = selectedTemplateId === template.id;
@@ -203,29 +260,52 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
               <button
                 key={template.id}
                 type="button"
-                onClick={() => onApplyTemplate(template)}
+                onClick={() => {
+                  if (selected) {
+                    onApplyTemplate(null);
+                  } else {
+                    onApplyTemplate(template);
+                  }
+                }}
                 disabled={isApplyingTemplate}
-                className={`relative min-h-14.5 cursor-pointer rounded-md border p-1 px-2 text-left transition-all ${
+                aria-pressed={selected}
+                className={`group relative flex aspect-square cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-1 text-left shadow-md transition-all disabled:cursor-wait disabled:opacity-60 ${
                   selected
-                    ? "border-accent-primary bg-accent-primary/10"
-                    : "border-border-default hover:border-accent/50"
+                    ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/40"
+                    : "border-border-default/70 bg-surface-raised/40 hover:border-accent-primary/50 hover:bg-surface-hover"
                 }`}
               >
-                <span
-                  className="mb-1 inline-flex max-w-full items-center rounded px-1.5 py-0.5 text-[10px] font-bold"
-                  style={{
-                    color: preview.textColor,
-                    backgroundColor: preview.bgColor || "transparent",
-                    border: preview.strokeColor
-                      ? `1px solid ${preview.strokeColor}`
-                      : undefined,
-                    fontWeight: preview.fontWeight || 700,
-                  }}
-                >
-                  {template.previewText}
+                <span className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1 text-center transition-transform duration-200 group-hover:scale-[1.04]">
+                  <span
+                    className="line-clamp-3 max-w-full rounded px-1.5 py-1 text-[clamp(10px,2.5vw,18px)] leading-tight"
+                    style={{
+                      color: preview.textColor,
+                      backgroundColor: preview.bgColor || "transparent",
+                      borderRadius: preview.bgBorderRadius,
+                      border: preview.strokeColor
+                        ? `${preview.strokeWidth || 1}px solid ${preview.strokeColor}`
+                        : undefined,
+                      fontFamily: preview.fontFamily,
+                      fontWeight: preview.fontWeight || 700,
+                    }}
+                  >
+                    {template.previewText || "Aa"}
+                  </span>
                 </span>
-                <span className="block truncate text-[10px] font-semibold text-text-primary">
-                  {template.name}
+                <span className="flex w-full items-center justify-between gap-1 px-0.5">
+                  <span className="min-w-0 truncate text-[9px] font-medium text-text-muted transition-colors group-hover:text-text-primary">
+                    {template.name}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                      selected
+                        ? "border-accent-primary bg-accent-primary text-white"
+                        : "border-border-default bg-surface/50 text-text-muted group-hover:border-accent-primary/60 group-hover:text-text-primary"
+                    }`}
+                  >
+                    {selected ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                  </span>
                 </span>
               </button>
             );
@@ -233,46 +313,70 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
         </div>
       )}
 
-      {/* Release 12k/12l: Kinetic Captions Pack + Reduce Motion */}
-      <div className="pt-2 border-t border-border-subtle space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-text-muted/70">
-            Kinetic Captions (12)
-          </span>
-          <label className="flex items-center gap-1 text-[10px] text-text-muted cursor-pointer">
-            <input
-              type="checkbox"
-              checked={reduceMotion}
-              onChange={(e) => setReduceMotion(e.target.checked)}
-              className="w-3 h-3 accent-cyan-400 cursor-pointer"
-            />
-            <span>Reduce motion</span>
-          </label>
+      {collection === "kinetic" && (
+        <div className="space-y-1.5">
+          {!hasKineticTarget && (
+            <p className="rounded-md border border-border-subtle bg-background/50 px-2.5 py-2 text-[11px] text-text-muted">
+              {t("captions.stylePicker.selectCaptionClips")}
+            </p>
+          )}
+          <div className="grid grid-cols-3 gap-1.5">
+            {KINETIC_CAPTION_PACK.map((style) => {
+              const active = selectedKineticId === style.id;
+              return (
+                <button
+                  key={style.id}
+                  type="button"
+                  onClick={() => handleApplyKinetic(style)}
+                  disabled={!hasKineticTarget}
+                  aria-pressed={active}
+                  title={`${style.inMotion} → ${style.activeWordMotion} → ${style.outMotion}`}
+                  className={`group relative flex aspect-square cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-1 text-left shadow-md transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                    active
+                      ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/40 text-white"
+                      : "border-border-default/70 bg-surface-raised/40 text-text-secondary hover:border-accent-primary/50 hover:bg-surface-hover hover:text-text-primary"
+                  }`}
+                >
+                  <span className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1 text-center transition-transform duration-200 group-hover:scale-[1.04]">
+                    <span
+                      className="line-clamp-2 text-[clamp(10px,2.5vw,18px)] font-extrabold leading-tight"
+                      style={{
+                        fontFamily: style.fontFamily,
+                        color:
+                          style.highlightColor ??
+                          style.wordTiming.active?.color ??
+                          "#FFFFFF",
+                        textShadow: "0 2px 8px rgb(0 0 0 / 45%)",
+                      }}
+                    >
+                      {style.name === "Editorial Key-Word Hit"
+                        ? "KEY WORD HIT"
+                        : style.name === "Sliding Highlight"
+                          ? "SLIDING HIGHLIGHT"
+                          : "KINETIC CAPTION"}
+                    </span>
+                  </span>
+                  <span className="flex w-full items-center justify-between gap-1 px-0.5">
+                    <span className="min-w-0 truncate text-[9px] font-medium text-text-muted transition-colors group-hover:text-text-primary">
+                      {style.name}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        active
+                          ? "border-accent-primary bg-accent-primary text-white"
+                          : "border-border-default bg-surface/50 text-text-muted group-hover:border-accent-primary/60 group-hover:text-text-primary"
+                      }`}
+                    >
+                      {active ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-
-        <div className="grid grid-cols-2 gap-1">
-          {KINETIC_CAPTION_PACK.map((style) => {
-            const active = selectedKineticId === style.id;
-            return (
-              <button
-                key={style.id}
-                type="button"
-                onClick={() => handleApplyKinetic(style)}
-                title={`${style.inMotion} → ${style.activeWordMotion} → ${style.outMotion}`}
-                className={`px-2 py-1 rounded border text-left transition-colors cursor-pointer ${
-                  active
-                    ? "border-cyan-400 bg-cyan-500/15 text-white"
-                    : "border-border-default bg-surface-elevated/60 text-text-secondary hover:text-text-primary hover:border-cyan-400/50"
-                }`}
-              >
-                <span className="block truncate text-[10px] font-semibold">
-                  {style.name}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      )}
     </div>
   );
 };

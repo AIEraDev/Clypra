@@ -247,7 +247,7 @@ Look for issues labeled `good first issue`:
 ### High-Impact Areas
 
 - **Performance**: Optimize decoder pool, filmstrip generation, export pipeline
-- **Mobile**: iOS/Android Capacitor integration and mobile UI
+- **Mobile**: native iOS/Android work lives under `mobile/`
 - **Effects**: New video effects, transitions, filters
 - **Accessibility**: Keyboard shortcuts, screen reader support, high contrast themes
 - **i18n**: Internationalization and localization

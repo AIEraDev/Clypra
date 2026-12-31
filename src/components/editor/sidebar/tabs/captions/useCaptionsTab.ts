@@ -56,9 +56,10 @@ import type { Transcript, TranscriptWord } from "@/types/captions";
 import { useTranscriptStore } from "@/store/transcriptStore";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { platform } from "@/core/platform";
+import { useI18n } from "@/i18n";
 import type { TypographyState } from "./types";
 import { BUNDLED_FONT_FAMILIES } from "@/core/fonts/bundledFontAssets";
+import { dlog, nextFlowId } from "@/lib/devLog";
 
 // ─── Defaults ────────────────────────────────────────────────────────────────
 
@@ -88,6 +89,7 @@ export const FONT_OPTIONS = [...BUNDLED_FONT_FAMILIES];
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useCaptionsTab() {
+  const { t } = useI18n();
   // ── Store subscriptions ────────────────────────────────────────────────────
   const {
     captionTracks,
@@ -151,8 +153,9 @@ export function useCaptionsTab() {
       clip.duration > 0,
   );
 
-  const selectedModel = captionSettings.activeModel || "tiny";
+  const selectedModel = captionSettings.activeModel;
   const isModelDownloaded =
+    !!selectedModel &&
     captionSettings.models[selectedModel]?.status === "downloaded";
 
   const isLoadingTemplates = captionCatalogStatus === "loading";
@@ -224,16 +227,12 @@ export function useCaptionsTab() {
 
   // Synchronize selected template ID with loaded cloud templates
   useEffect(() => {
-    if (captionTemplates.length > 0) {
-      if (
-        !selectedTemplateId ||
-        !captionTemplates.some((t) => t.id === selectedTemplateId)
-      ) {
-        setSelectedTemplateId(captionTemplates[0].id);
-        selectStyle(captionTemplates[0].id);
-      }
-    } else {
+    if (
+      selectedTemplateId &&
+      !captionTemplates.some((template) => template.id === selectedTemplateId)
+    ) {
       setSelectedTemplateId(null);
+      selectStyle(null);
     }
   }, [captionTemplates, selectedTemplateId, selectStyle]);
 
@@ -378,6 +377,11 @@ export function useCaptionsTab() {
   };
 
   // ── Template application ───────────────────────────────────────────────────
+
+  const handleClearCaptionTemplateSelection = () => {
+    setSelectedTemplateId(null);
+    selectStyle(null);
+  };
 
   const handleApplyCaptionTemplate = async (template: TemplateDefinition) => {
     setSelectedTemplateId(template.id);
@@ -839,10 +843,10 @@ export function useCaptionsTab() {
     const language = captionSettings.language || "auto";
     const t = typography;
 
-    if (
-      !selectedTemplateId ||
-      !captionTemplates.some((template) => template.id === selectedTemplateId)
-    ) {
+    const hasPublishedStyle =
+      !!selectedTemplateId &&
+      captionTemplates.some((template) => template.id === selectedTemplateId);
+    if (!hasPublishedStyle && pacingPreset !== "kinetic") {
       setErrorMsg(
         "Choose a published caption style before generating captions.",
       );
@@ -865,11 +869,20 @@ export function useCaptionsTab() {
       return;
     }
 
-    if (platform.isCapacitor()) {
-      setErrorMsg("Local auto-captions are only supported on Clypra Desktop.");
-      return;
-    }
-
+    const generationFlow = nextFlowId();
+    const generationStartedAt = performance.now();
+    dlog.info(
+      "text",
+      "caption.generate.started",
+      {
+        sourceClipCount: selectedMediaClips.length,
+        model,
+        language,
+        pacingPreset,
+        hasPublishedStyle,
+      },
+      generationFlow,
+    );
     setErrorMsg(null);
     progressSetter("Extracting timeline audio & running Whisper…");
 
@@ -891,9 +904,9 @@ export function useCaptionsTab() {
       const captionTrack = activeTrack ?? pendingCaptionTrack;
       const timelineTrackId =
         timelineCaptionTrack?.id ?? `caption-timeline-${Date.now()}`;
-      const activeTemplate =
-        captionTemplates.find((tmpl) => tmpl.id === selectedTemplateId) ||
-        captionTemplates[0];
+      const activeTemplate = hasPublishedStyle
+        ? captionTemplates.find((tmpl) => tmpl.id === selectedTemplateId)
+        : undefined;
       const isEffect = !!(activeTemplate as any)?.isTextEffect;
       const generatedCues: CaptionCue[] = [];
       const generatedTimelineClips: TextClip[] = [];
@@ -978,6 +991,12 @@ export function useCaptionsTab() {
             }
           });
           transcribedWordCount += allWords.length;
+          dlog.info(
+            "text",
+            "caption.generate.transcription_complete",
+            { segmentCount: rawSegments.length, wordCount: allWords.length },
+            generationFlow,
+          );
 
           // Build canonical Transcript and store in transcriptStore
           const transcriptId = `transcript-${asset.id}`;
@@ -1112,6 +1131,16 @@ export function useCaptionsTab() {
             }
           });
         } catch (clipErr: any) {
+          dlog.error(
+            "text",
+            "caption.generate.source_failed",
+            {
+              errorName:
+                clipErr instanceof Error ? clipErr.name : typeof clipErr,
+              cancelled: clipErr?.type === "Cancelled",
+            },
+            generationFlow,
+          );
           if (clipErr?.type === "Cancelled") {
             wasCancelled = true;
             toast.info("Transcription cancelled");
@@ -1139,6 +1168,20 @@ export function useCaptionsTab() {
 
       if (generatedCues.length > 0) {
         const history = useHistoryStore.getState();
+        dlog.info(
+          "text",
+          "caption.generate.timeline_apply_started",
+          {
+            cueCount: generatedCues.length,
+            projectionCount: generatedTimelineClips.length,
+            linkedProjectionCount: generatedTimelineClips.filter(
+              (clip) => Boolean(clip.captionCueId),
+            ).length,
+            addedCaptionTrack: !activeTrack,
+            addedTimelineTrack: !timelineCaptionTrack,
+          },
+          generationFlow,
+        );
         history.beginTransaction("Auto-Generate Captions");
         try {
           if (!activeTrack) {
@@ -1167,6 +1210,18 @@ export function useCaptionsTab() {
           );
           history.execute(new BatchAddClipsCommand(generatedTimelineClips));
           history.commitTransaction();
+          dlog.info(
+            "text",
+            "caption.generate.timeline_apply_completed",
+            {
+              cueCount: generatedCues.length,
+              projectionCount: generatedTimelineClips.length,
+              durationMs: Number(
+                (performance.now() - generationStartedAt).toFixed(1),
+              ),
+            },
+            generationFlow,
+          );
         } catch (genErr) {
           history.rollbackTransaction();
           throw genErr;
@@ -1181,6 +1236,17 @@ export function useCaptionsTab() {
           "Selected media is still loading or missing a local file path. Please wait a moment and try again.",
         );
       } else {
+        dlog.warn(
+          "text",
+          "caption.generate.no_cues",
+          {
+            transcribedWordCount,
+            cuesOutsideSelectedRange,
+            skippedUnreadyAssets,
+            wasCancelled,
+          },
+          generationFlow,
+        );
         setErrorMsg(
           transcribedWordCount > 0 && cuesOutsideSelectedRange > 0
             ? "Speech was detected, but it falls outside the selected clip's trimmed range. Check the clip trim or select the full clip."
@@ -1190,30 +1256,20 @@ export function useCaptionsTab() {
         );
       }
     } catch (err: any) {
+      dlog.error(
+        "text",
+        "caption.generate.failed",
+        {
+          errorName: err instanceof Error ? err.name : typeof err,
+          durationMs: Number(
+            (performance.now() - generationStartedAt).toFixed(1),
+          ),
+        },
+        generationFlow,
+      );
       setErrorMsg(err.message || "Failed to generate captions.");
     } finally {
       progressSetter(null);
-    }
-  };
-
-  // ── Model download ─────────────────────────────────────────────────────────
-
-  const handleDownloadModel = async () => {
-    updateModelDownloadState(selectedModel as any, {
-      status: "downloading",
-      errorMessage: undefined,
-    });
-    try {
-      await invoke("download_whisper_model", { size: selectedModel });
-      updateModelDownloadState(selectedModel as any, { status: "downloaded" });
-    } catch (error) {
-      updateModelDownloadState(selectedModel as any, {
-        status: "error",
-        errorMessage: String(error),
-      });
-      setErrorMsg(
-        `Could not download the ${selectedModel} model: ${String(error)}`,
-      );
     }
   };
 
@@ -1393,11 +1449,25 @@ export function useCaptionsTab() {
   };
 
   const handleRunDirector = () => {
-    if (!activeTrack || selectedMediaClips.length === 0) {
-      setDirectorMessage("Select a media clip to set the Director range.");
+    const selectedCaptionClip = timelineCaptionClips.find((clip) =>
+      selectedClipIds.includes(clip.id),
+    );
+    const associatedMediaClip = selectedCaptionClip?.linkedClipId
+      ? clips.find((clip) => clip.id === selectedCaptionClip.linkedClipId)
+      : undefined;
+    const rangeClip =
+      selectedMediaClips[0] ??
+      (associatedMediaClip?.kind === "video" || associatedMediaClip?.kind === "audio"
+        ? associatedMediaClip
+        : undefined);
+    if (!rangeClip) {
+      setDirectorMessage(t("captions.director.reasonSelectMedia"));
       return;
     }
-    const rangeClip = selectedMediaClips[0];
+    if (!activeTrack || activeTrack.cues.length === 0) {
+      setDirectorMessage(t("captions.director.reasonNoCaptions"));
+      return;
+    }
     const rangeStartTicks = secondsToTicks(rangeClip.startTime);
     const rangeEndTicks = secondsToTicks(rangeClip.startTime + rangeClip.duration);
     const result = runKineticDirector(
@@ -1413,9 +1483,14 @@ export function useCaptionsTab() {
     );
   };
 
-  const handleAcceptDirectorProposals = (accepted: DirectorProposal[]) => {
+  const handleAcceptDirectorProposals = (
+    accepted: DirectorProposal[],
+    kineticPresetId?: string,
+  ) => {
     if (!activeTrack || accepted.length === 0) return;
-    const style = KINETIC_CAPTION_PACK[0];
+    const style =
+      KINETIC_CAPTION_PACK.find((preset) => preset.id === kineticPresetId) ??
+      KINETIC_CAPTION_PACK[0];
     const history = useHistoryStore.getState();
     let nextTrack = activeTrack;
     const newProjectionClips: TextClip[] = [];
@@ -1517,7 +1592,7 @@ export function useCaptionsTab() {
     // Callbacks
     seek,
     toggleSettingsModal: () => openSettingsModal("captions"),
-    loadCaptionTemplates,
+    handleClearCaptionTemplateSelection,
     handleApplyCaptionTemplate,
     handleTypographyChange,
     handleResetToDefault,
@@ -1525,7 +1600,6 @@ export function useCaptionsTab() {
     handleExport,
     handleAddManualCaption,
     handleAutoGenerate,
-    handleDownloadModel,
     handleCueTextChange,
     handleCueDelete,
     directorIntensity,

@@ -10,8 +10,6 @@
  * - Adaptive: Adjusts based on battery/thermal state
  */
 
-import { Capacitor } from "@capacitor/core";
-
 export interface DeviceCapabilities {
   /** Device type */
   platform: "desktop" | "mobile";
@@ -61,25 +59,18 @@ export interface PerformanceProfile {
   cacheSizeMB: number;
 }
 
-/**
- * Detect if running on mobile device (iOS or Android via Capacitor).
- */
+/** Detect mobile hardware from the browser user agent for shared UI utilities. */
 export function isMobile(): boolean {
-  if (!Capacitor.isNativePlatform()) {
-    return false;
-  }
-
-  const platform = Capacitor.getPlatform();
-  return platform === "ios" || platform === "android";
+  return typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
 /**
  * Get device capabilities.
- * Uses browser APIs and Capacitor to detect hardware characteristics.
+ * Uses browser APIs to detect hardware characteristics.
  */
 export async function getDeviceCapabilities(): Promise<DeviceCapabilities> {
-  const platformName = Capacitor.getPlatform();
   const platform = isMobile() ? "mobile" : "desktop";
+  const platformName = platform === "mobile" ? "mobile-web" : "desktop";
 
   // CPU cores
   const cpuCores = navigator.hardwareConcurrency || 4;

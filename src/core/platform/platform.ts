@@ -1,6 +1,6 @@
 import type { Project } from "@/types";
 
-export type PlatformType = "tauri" | "capacitor";
+export type PlatformType = "tauri";
 
 export interface VideoMetadata {
   duration: number;
@@ -49,17 +49,16 @@ export type RecentProjectEntry =
 export interface PlatformInterface {
   type: PlatformType;
   isTauri(): boolean;
-  isCapacitor(): boolean;
 
   convertFileSrc(path: string): string;
-
-  saveAndShareVideo(blob: Blob, filename: string): Promise<string>;
 
   // File System & Paths
   appDataDir(): Promise<string>;
   appCacheDir(): Promise<string>;
   joinPaths(...paths: string[]): Promise<string>;
   fileExists(path: string): Promise<boolean>;
+  readAppLocalDataFile(fileName: string): Promise<string | null>;
+  writeAppLocalDataFile(fileName: string, contents: string): Promise<void>;
 
   // Dialogs
   openFileDialog(options: { multiple?: boolean; directory?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<SelectedFile[] | null>;
@@ -84,13 +83,10 @@ export interface PlatformInterface {
 // ─── Environment Detection ───────────────────────────────────────────────────
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-export const isCapacitor = typeof window !== "undefined" && (window as any).Capacitor !== undefined;
-
 export const getPlatformType = (): PlatformType => {
   if (isTauri) return "tauri";
-  if (isCapacitor) return "capacitor";
   if (typeof (globalThis as any).process !== "undefined" && (globalThis as any).process.env?.NODE_ENV === "test") {
     return "tauri";
   }
-  throw new Error("Unsupported platform: Clypra is built only for Tauri Desktop and Mobile/Capacitor.");
+  throw new Error("Unsupported platform: Clypra requires the Tauri desktop runtime.");
 };

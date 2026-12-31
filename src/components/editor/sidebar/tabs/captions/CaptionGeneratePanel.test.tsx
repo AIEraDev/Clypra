@@ -24,16 +24,14 @@ describe("CaptionGeneratePanel generation lifetime", () => {
 
     const rendered = render(
       <CaptionGeneratePanel
+        mode="standard"
         selectedModel="tiny"
         captionLanguage="auto"
         isModelDownloaded
-        modelProgressBytes={0}
-        modelTotalBytes={0}
         hasSelectedTemplate
         hasSelectedMediaClips
         pacingPreset="standard"
         onGenerate={onGenerate}
-        onDownloadModel={vi.fn(async () => {})}
         onPacingChange={vi.fn()}
         onOpenSettings={vi.fn()}
       />,

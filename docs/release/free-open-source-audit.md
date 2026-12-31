@@ -2,7 +2,7 @@
 
 ## Scope and conclusion
 
-This audit reconciles the Clypra product promise across the desktop application, Capacitor mobile source, documentation, application UI, release configuration, API worker, and Studio authoring tool.
+This audit reconciles the Clypra product promise across the desktop application, documentation, application UI, release configuration, API worker, and Studio authoring tool. Native mobile source lives under `mobile/` and follows a separate release process.
 
 The intended product promise is:
 
@@ -10,23 +10,22 @@ The intended product promise is:
 - Core editing, project saving, preview, and desktop local export do not require an account, subscription, payment, or sponsor status.
 - Clypra does not add an automatic export watermark.
 - Sponsorship is voluntary maintenance support and does not unlock product functionality.
-- Desktop and mobile share this promise, but they are not currently feature-identical. Capacitor mobile video rendering is not release-verified.
+- The desktop application is the only release target covered by this audit. Native mobile release status is maintained under `mobile/`.
 
 The repository still contains legacy `isPremium` fields in catalog/API schemas for compatibility. They are metadata, not entitlement enforcement; the Studio authoring controls now always publish them as `false`, and end-user premium badges have been removed.
 
 ## Feature matrix
 
-| Capability | Desktop/Tauri evidence | Capacitor/mobile evidence | Promise status |
+| Capability | Desktop/Tauri evidence | Promise status |
 | --- | --- | --- | --- |
-| Create and manage projects | React/Zustand project and timeline stores; local project persistence | Shared editor stores and Capacitor project/file integrations | Code paths exist; mobile physical-device behavior remains unverified |
-| Import media | Tauri filesystem and native media paths | Capacitor file/media integrations | Code paths exist; target-device verification remains open |
-| Multi-track timeline and trimming | Shared timeline/editor implementation | Shared mobile editor implementation | Available in source; no payment gate found |
-| Text, effects, transitions, and audio | Shared editor features and local rendering contracts | Shared editor features and mobile UI paths | Available in source; metadata does not gate use |
-| Preview/playback | Native desktop preview/compositor path | Web/Capacitor preview paths | Target-specific behavior must be tested on devices |
-| Desktop video export | `src/lib/export/videoExport.ts` invokes Rust; `src-tauri/src/commands/export/mod.rs` uses bundled FFmpeg/FFprobe and atomically finalizes output | Not applicable to Capacitor local rendering | Desktop local export has no payment, subscription, account, or watermark entitlement check |
-| Mobile video export | N/A | `src/lib/export/videoExport.ts` explicitly rejects Capacitor local video export; `cloudExport.ts` reports cloud rendering unavailable; `ExportDialog.tsx` offers project-file export fallback | Not yet a rendered-video capability; do not advertise mobile video export as verified |
-| Export quality/resolution | Desktop export presets and dimensions are implemented in the export dialog and export pipeline | Mobile UI shares preset/project-file paths, but no local renderer is available | Desktop code path is present; mobile rendered-output quality is unresolved |
-| Save/reopen/share | Local stores and platform file/share integrations | Capacitor integrations and project-file path | No account requirement for core local editing; device testing remains open |
+| Create and manage projects | React/Zustand project and timeline stores; local project persistence | Available locally without an account |
+| Import media | Tauri filesystem and native media paths | Available on the supported desktop targets |
+| Multi-track timeline and trimming | Shared timeline/editor implementation | Available locally; no payment gate found |
+| Text, effects, transitions, and audio | Shared editor features and local rendering contracts | Available locally; metadata does not gate use |
+| Preview/playback | Native desktop preview/compositor path | Desktop runtime behavior is covered by release validation |
+| Video export | `src/lib/export/videoExport.ts` invokes Rust; `src-tauri/src/commands/export/mod.rs` uses bundled FFmpeg/FFprobe and atomically finalizes output | Desktop local export has no payment, subscription, account, or watermark entitlement check |
+| Export quality/resolution | Desktop export presets and dimensions are implemented in the export dialog and export pipeline | Desktop code path is present |
+| Save/reopen/share | Local stores and Tauri application data | No account requirement for core local editing |
 
 ## Monetization and access-control audit
 
@@ -96,8 +95,8 @@ The product-promise checker and its tests passed after the consistency edits. Th
 
 ## Unresolved release discrepancies
 
-1. Capacitor mobile local video rendering is unavailable in source and cloud rendering is disabled. The mobile release promise must remain “free and open source” without claiming production-verified rendered-video export until a local renderer or independently justified service is implemented and tested.
-2. No iOS or Android production/store workflow was found in the inspected release workflows; current release automation focuses on desktop artifacts. Physical-device, signing, store, and end-to-end mobile validation remain open.
+1. Native mobile builds and store workflows use `mobile/` and are outside this desktop audit's scope.
+2. Physical-device, signing, store, and end-to-end mobile validation belong to the separate mobile release process.
 3. Shared package licensing needs a package-by-package SPDX/license-file review, especially where package metadata says MIT but a package-level LICENSE is absent.
 4. FFmpeg/FFprobe provenance and GPL/nonfree build obligations need human/legal review before redistribution claims are finalized.
 5. Legacy `isPremium` fields remain in API/catalog schemas for compatibility. They are currently forced false by Studio and not enforced by the editor, but should be removed or renamed through a versioned migration.

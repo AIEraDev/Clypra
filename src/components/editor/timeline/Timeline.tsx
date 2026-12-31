@@ -113,6 +113,21 @@ export const Timeline: React.FC = () => {
   const { isPlaying, duration } = usePlaybackStatus();
   const { seek: transportSeek } = useTransportControls();
   const containerRef = useRef<HTMLDivElement>(null);
+  const marqueeStartRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    additive: boolean;
+    moved: boolean;
+    baseSelection: string[];
+  } | null>(null);
+  const suppressTimelineClickRef = useRef(false);
+  const [marqueeRect, setMarqueeRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const initialFitRevisionRef = useRef<number | null>(null);
   const wasPlayingRef = useRef(false);
   const runtime = useRenderRuntime();
@@ -712,10 +727,143 @@ export const Timeline: React.FC = () => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (target.closest('[data-timeline-interactive="true"]')) return;
+
+      const container = containerRef.current;
+      const containerRect = container?.getBoundingClientRect();
+      const trackLane = target.closest("[data-track-id]");
+      const startedInTrackContent = Boolean(
+        containerRect &&
+          trackLane &&
+          !target.closest("[data-track-label]") &&
+          event.clientX >= containerRect.left + TIMELINE_TRACK_LABEL_WIDTH_PX &&
+          event.clientY >= containerRect.top + TIMELINE_RULER_HEIGHT,
+      );
+
+      if (startedInTrackContent && container) {
+        getPreviewInteractionCoordinator().requestPause();
+        const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+        marqueeStartRef.current = {
+          pointerId: event.pointerId,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          additive,
+          moved: false,
+          baseSelection: additive
+            ? [...useUIStore.getState().selectedClipIds]
+            : [],
+        };
+        container.setPointerCapture(event.pointerId);
+        return;
+      }
+
       getPreviewInteractionCoordinator().requestPause();
       useUIStore.getState().clearSelection();
     },
     [dragState],
+  );
+
+  const handleTimelinePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const start = marqueeStartRef.current;
+      const container = containerRef.current;
+      if (!start || !container || start.pointerId !== event.pointerId) return;
+      const deltaX = event.clientX - start.clientX;
+      const deltaY = event.clientY - start.clientY;
+      if (!start.moved && Math.hypot(deltaX, deltaY) < 4) return;
+      start.moved = true;
+      event.preventDefault();
+      const containerRect = container.getBoundingClientRect();
+      const selectionBounds = {
+        left: Math.min(start.clientX, event.clientX),
+        right: Math.max(start.clientX, event.clientX),
+        top: Math.min(start.clientY, event.clientY),
+        bottom: Math.max(start.clientY, event.clientY),
+      };
+      setMarqueeRect({
+        left: Math.min(start.clientX, event.clientX) - containerRect.left + container.scrollLeft,
+        top: Math.min(start.clientY, event.clientY) - containerRect.top + container.scrollTop,
+        width: Math.abs(deltaX),
+        height: Math.abs(deltaY),
+      });
+
+      const intersectingClipIds = Array.from(
+        container.querySelectorAll<HTMLElement>("[data-clip-id]"),
+      )
+        .filter((clipElement) => {
+          if (clipElement.dataset.clipDisabled === "true") return false;
+          const rect = clipElement.getBoundingClientRect();
+          return (
+            rect.right >= selectionBounds.left &&
+            rect.left <= selectionBounds.right &&
+            rect.bottom >= selectionBounds.top &&
+            rect.top <= selectionBounds.bottom
+          );
+        })
+        .map((clipElement) => clipElement.dataset.clipId)
+        .filter((clipId): clipId is string => Boolean(clipId));
+      const nextSelection = [
+        ...new Set([...start.baseSelection, ...intersectingClipIds]),
+      ];
+      const currentSelection = useUIStore.getState().selectedClipIds;
+      if (
+        currentSelection.length !== nextSelection.length ||
+        currentSelection.some((clipId) => !nextSelection.includes(clipId))
+      ) {
+        useUIStore.setState({
+          selectedClipIds: nextSelection,
+          selectedGapId: null,
+          selectedTransitionId: null,
+        });
+      }
+    },
+    [],
+  );
+
+  const finishTimelineMarquee = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+      const start = marqueeStartRef.current;
+      const container = containerRef.current;
+      if (!start || !container || start.pointerId !== event.pointerId) return;
+      marqueeStartRef.current = null;
+      setMarqueeRect(null);
+      if (container.hasPointerCapture(event.pointerId)) {
+        container.releasePointerCapture(event.pointerId);
+      }
+      if (cancelled || !start.moved) return;
+
+      event.preventDefault();
+      suppressTimelineClickRef.current = true;
+      requestAnimationFrame(() => {
+        suppressTimelineClickRef.current = false;
+      });
+      const selectionBounds = {
+        left: Math.min(start.clientX, event.clientX),
+        right: Math.max(start.clientX, event.clientX),
+        top: Math.min(start.clientY, event.clientY),
+        bottom: Math.max(start.clientY, event.clientY),
+      };
+      const intersectingClipIds = Array.from(
+        container.querySelectorAll<HTMLElement>("[data-clip-id]"),
+      )
+        .filter((clipElement) => {
+          if (clipElement.dataset.clipDisabled === "true") return false;
+          const rect = clipElement.getBoundingClientRect();
+          return (
+            rect.right >= selectionBounds.left &&
+            rect.left <= selectionBounds.right &&
+            rect.bottom >= selectionBounds.top &&
+            rect.top <= selectionBounds.bottom
+          );
+        })
+        .map((clipElement) => clipElement.dataset.clipId)
+        .filter((clipId): clipId is string => Boolean(clipId));
+      useUIStore.setState({
+        selectedClipIds: [...new Set([...start.baseSelection, ...intersectingClipIds])],
+        selectedGapId: null,
+        selectedTransitionId: null,
+      });
+    },
+    [],
   );
 
   // A source preview can leave the shared playback clock with a duration,
@@ -745,6 +893,10 @@ export const Timeline: React.FC = () => {
 
   const seekFromPointer = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
+      if (suppressTimelineClickRef.current) {
+        event.preventDefault();
+        return;
+      }
       const target = event.target as HTMLElement;
       if (target.closest('[data-timeline-interactive="true"]')) return;
       // Don't seek when clicking on track labels (sticky left column)
@@ -902,6 +1054,9 @@ export const Timeline: React.FC = () => {
           ref={containerRef}
           onScroll={handleScroll}
           onPointerDownCapture={handleTimelinePointerDownCapture}
+          onPointerMove={handleTimelinePointerMove}
+          onPointerUp={(event) => finishTimelineMarquee(event, false)}
+          onPointerCancel={(event) => finishTimelineMarquee(event, true)}
           onClick={seekFromPointer}
           onContextMenu={handleTimelineContextMenu}
           id="timeline-tracks-container"
@@ -923,6 +1078,19 @@ export const Timeline: React.FC = () => {
             rowGap: 0,
           }}
         >
+          {marqueeRect && (
+            <div
+              data-testid="timeline-selection-marquee"
+              aria-hidden="true"
+              className="pointer-events-none absolute z-[200] border border-accent-primary bg-accent-primary/15"
+              style={{
+                left: marqueeRect.left,
+                top: marqueeRect.top,
+                width: marqueeRect.width,
+                height: marqueeRect.height,
+              }}
+            />
+          )}
           {/* ── Row 1: Header + Ruler (both sticky top) ──────────────── */}
           {hasClips && (
             <div

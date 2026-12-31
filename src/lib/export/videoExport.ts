@@ -176,11 +176,6 @@ export function isWebCodecsSupported(): boolean {
 export async function exportVideo(
   config: VideoExportConfig,
 ): Promise<VideoExportResult> {
-  if (platform.isCapacitor()) {
-    throw new Error(
-      "[videoExport] Native video export is not available in the Capacitor runtime",
-    );
-  }
   if (!isTauriRuntime()) {
     throw new Error(
       "[videoExport] Native video export requires the desktop runtime",

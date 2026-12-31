@@ -20,8 +20,8 @@ they must have an owner and a deletion gate.
 - [x] Tauri filmstrip requests use the versioned native frame service.
 - [ ] Duplicate decoder commands are removed after the native service covers
       every thumbnail/source-still caller.
-- [ ] Web and Capacitor adapters remain frozen and are not used to judge the
-      desktop native migration.
+- [ ] Browser adapters remain frozen and are not used to judge the desktop
+      native migration.
 
 ## Playback and export
 

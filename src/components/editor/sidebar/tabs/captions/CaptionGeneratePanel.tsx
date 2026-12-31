@@ -1,6 +1,6 @@
 import React, { useCallback } from "react";
-import { AlertCircle } from "lucide-react";
 import { SpinnerIcon, SettingsIcon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/Button";
 import { ClypraProgressBar } from "@/components/ui/primitives";
 import { useI18n } from "@/i18n";
 import { toast } from "@/lib/toast";
@@ -16,16 +16,15 @@ import type { CaptionGeneratePanelProps } from "./types";
  * invoked via the `onGenerate` callback.
  */
 export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
+  mode,
   selectedModel,
   captionLanguage,
   isModelDownloaded,
-  modelProgressBytes,
-  modelTotalBytes,
   hasSelectedTemplate,
   hasSelectedMediaClips,
   pacingPreset,
+  pacingOptions = ["standard", "kinetic", "phrase"],
   onGenerate,
-  onDownloadModel,
   onPacingChange,
   onOpenSettings,
 }) => {
@@ -41,7 +40,6 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
   } = useCaptionGenerationStore();
   const isGenerating =
     generationStatus === "running" || generationStatus === "cancelling";
-  const [isDownloadingModel, setIsDownloadingModel] = React.useState(false);
   const handleCancelGeneration = useCallback(async () => {
     // The panel owns the current job ID (the hook's handleAutoGenerate drives
     // it via the activeJobIdSetter passed into onGenerate). Cancel the
@@ -57,133 +55,103 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
       finishGeneration();
     }
   };
-  const handleDownload = async () => {
-    setIsDownloadingModel(true);
-    try {
-      await onDownloadModel();
-    } finally {
-      setIsDownloadingModel(false);
-    }
-  };
   const disabledReason = !isModelDownloaded
-    ? t("captions.generate.reasonModelMissing", { model: selectedModel })
+    ? selectedModel
+      ? t("captions.generate.reasonModelMissing", { model: selectedModel })
+      : t("captions.generate.reasonNoActiveModel")
     : !hasSelectedMediaClips
       ? t("captions.generate.reasonSelectClip")
       : !hasSelectedTemplate
         ? t("captions.generate.reasonSelectStyle")
         : null;
   const isButtonDisabled = isGenerating || Boolean(disabledReason);
+  const modelLabel = selectedModel
+    ? isModelDownloaded
+      ? `${selectedModel} (${captionLanguage})`
+      : t("captions.generate.modelUnavailable")
+    : t("captions.generate.noActiveModel");
 
   return (
     <div className="space-y-1.5 p-2 rounded-md bg-surface-raised/40 border border-border-subtle">
       {/* Header */}
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-text-muted/70 flex items-center gap-1.5">
-          Create captions
+          {modelLabel}
         </span>
-        <button
+        <Button
+          type="button"
           onClick={onOpenSettings}
-          className="text-[11px] text-accent hover:underline flex items-center gap-1 font-medium cursor-pointer"
+          title={t("captions.settings")}
+          aria-label={t("captions.settings")}
+          variant="ghost"
+          size="sm"
+          className="h-auto px-1 text-[11px] text-accent hover:underline"
         >
           <SettingsIcon className="w-3 h-3" />
-          {selectedModel} ({captionLanguage})
-        </button>
+          {t("captions.generate.manageModel")}
+        </Button>
       </div>
-      {/* Model status — stays in the creation flow; settings is only the management surface */}
-      {!isModelDownloaded && (
-        <div className="flex items-start gap-2 p-2 rounded-md bg-status-warning/8 border border-status-warning/20 text-[11px] text-status-warning">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <span className="block">
-              Model "{selectedModel}" is required for local generation.
-            </span>
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={isDownloadingModel}
-              className="mt-1 inline-flex items-center gap-1 rounded border border-status-warning/40 px-2 py-1 font-semibold disabled:opacity-60 cursor-pointer"
-            >
-              {isDownloadingModel ? "Downloading…" : "Download model"}
-            </button>
-            <button
-              onClick={onOpenSettings}
-              className="ml-2 underline font-semibold cursor-pointer"
-            >
-              Manage in Settings
-            </button>
-            {isDownloadingModel && modelTotalBytes > 0 && (
-              <span className="ml-2">
-                {Math.round((modelProgressBytes / modelTotalBytes) * 100)}%
-              </span>
-            )}
+      {/* Pacing preset selector */}
+      {pacingOptions.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] font-semibold uppercase text-text-muted/60">
+            Pacing & Chunking
+          </label>
+          <div
+            className={`grid gap-1 text-[11px] ${pacingOptions.length === 1 ? "grid-cols-1" : pacingOptions.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
+          >
+            {(
+              [
+                {
+                  value: "standard" as CaptionPacingPreset,
+                  label: "Standard",
+                  title:
+                    "Standard 1-2 line broadcast subtitles (38 chars/line)",
+                },
+                {
+                  value: "kinetic" as CaptionPacingPreset,
+                  label: "Kinetic",
+                  title: "Shorts/Reels punchy word-pop (1-3 words/clip)",
+                },
+                {
+                  value: "phrase" as CaptionPacingPreset,
+                  label: "Phrase",
+                  title: "Balanced phrase chunks (5-8 words/clip)",
+                },
+              ] as const
+            )
+              .filter(({ value }) => pacingOptions.includes(value))
+              .map(({ value, label, title }) => (
+                <button
+                  key={value}
+                  onClick={() => onPacingChange(value)}
+                  className={`rounded-sm border py-1 font-semibold transition-all cursor-pointer hover:bg-accent-primary/40 ${pacingPreset === value ? "border-accent-primary bg-accent-primary/20" : "text-text-muted hover:text-text-primary"}`}
+                  title={title}
+                >
+                  {label}
+                </button>
+              ))}
           </div>
         </div>
       )}
-      {/* Media clip requirement hint */}
-      {!hasSelectedMediaClips && (
-        <p className="rounded-md border border-border-default bg-background/40 p-2 text-[10px] text-text-muted">
-          {t("captions.generate.reasonSelectClip")}
-        </p>
-      )}
-      {/* Caption style/template requirement hint */}
-      {!hasSelectedTemplate && (
-        <p
-          role="status"
-          className="rounded-md border border-border-default bg-background/40 p-2 text-[10px] text-text-muted"
-        >
-          {t("captions.generate.reasonSelectStyle")}
-        </p>
-      )}
-      {/* Pacing preset selector */}
-      <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold uppercase text-text-muted/60">
-          Pacing & Chunking
-        </label>
-        <div className="grid grid-cols-3 gap-1 text-[11px]">
-          {(
-            [
-              {
-                value: "standard" as CaptionPacingPreset,
-                label: "Standard",
-                title: "Standard 1-2 line broadcast subtitles (38 chars/line)",
-              },
-              {
-                value: "kinetic" as CaptionPacingPreset,
-                label: "Kinetic",
-                title: "Shorts/Reels punchy word-pop (1-3 words/clip)",
-              },
-              {
-                value: "phrase" as CaptionPacingPreset,
-                label: "Phrase",
-                title: "Balanced phrase chunks (5-8 words/clip)",
-              },
-            ] as const
-          ).map(({ value, label, title }) => (
-            <button
-              key={value}
-              onClick={() => onPacingChange(value)}
-              className={`py-1 rounded-sm font-semibold transition-all border cursor-pointer hover:bg-accent-primary/40 ${pacingPreset === value ? "border-accent-primary bg-accent-primary/20" : "text-text-muted hover:text-text-primary"}`}
-              title={title}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
       {/* Generate CTA + progress */}
       <div className="space-y-1.5">
-        <button
+        <Button
           type="button"
           onClick={handleGenerate}
           disabled={isButtonDisabled}
           title={disabledReason ?? undefined}
-          className="w-full h-9 flex items-center justify-center gap-2 rounded-md text-xs font-bold transition-all border border-accent-primary bg-accent-primary/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          variant="secondary"
+          size="sm"
+          className="h-9 w-full border border-accent-primary bg-accent-primary/20 text-xs font-bold hover:bg-accent-primary/30 cursor-pointer disabled:cursor-not-allowed"
         >
           {isGenerating && <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />}
           {isGenerating
             ? generationProgress || "Generating captions…"
-            : "Generate captions"}
-        </button>
+            : mode === "kinetic"
+              ? t("captions.generate.kineticAction")
+              : "Generate captions"}
+        </Button>
         {!isGenerating && disabledReason && (
           <p className="text-[10px] text-text-muted" role="status">
             {disabledReason}
@@ -199,13 +167,15 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
                 className="px-0.5"
               />
             </div>
-            <button
+            <Button
               type="button"
               onClick={handleCancelGeneration}
-              className="px-2.5 py-1 text-[11px] font-semibold text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-hover rounded-md border border-border-default transition-colors"
+              variant="secondary"
+              size="xs"
+              className="font-semibold text-text-secondary hover:text-text-primary"
             >
               Cancel
-            </button>
+            </Button>
           </div>
         )}
       </div>

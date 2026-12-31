@@ -12,16 +12,14 @@ vi.mock("@/i18n", () => ({
 import { CaptionGeneratePanel } from "../CaptionGeneratePanel";
 
 const baseProps = {
+  mode: "standard" as const,
   selectedModel: "tiny" as const,
   captionLanguage: "auto",
   isModelDownloaded: true,
-  modelProgressBytes: 0,
-  modelTotalBytes: 0,
   hasSelectedTemplate: true,
   hasSelectedMediaClips: true,
   pacingPreset: "standard" as const,
   onGenerate: vi.fn(),
-  onDownloadModel: vi.fn(),
   onPacingChange: vi.fn(),
   onOpenSettings: vi.fn(),
 };

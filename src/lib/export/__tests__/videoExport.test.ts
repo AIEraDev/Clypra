@@ -7,7 +7,6 @@ import type { Project } from "@/types";
 
 const { mockPlatform, mockIsTauriRuntime, mockRenderNativeFrame } = vi.hoisted(() => ({
   mockPlatform: {
-    isCapacitor: vi.fn(() => false),
     isTauri: vi.fn(() => true),
   },
   mockIsTauriRuntime: vi.fn(() => true),
@@ -29,7 +28,6 @@ const mockInvoke = vi.mocked(invoke);
 
 vi.mock("@/core/platform", () => ({
   platform: {
-    isCapacitor: () => mockPlatform.isCapacitor(),
     isTauri: () => mockPlatform.isTauri(),
   },
 }));
@@ -124,7 +122,6 @@ function createValidConfig(overrides?: Partial<VideoExportConfig>): VideoExportC
 describe("videoExport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPlatform.isCapacitor.mockReturnValue(false);
     mockIsTauriRuntime.mockReturnValue(true);
 
     mockInvoke.mockImplementation(async (cmd: string) => {
@@ -147,13 +144,6 @@ describe("videoExport", () => {
     mockRenderNativeFrame.mockImplementation(async () => {
       return new Uint8Array(1920 * 1080 * 4).buffer;
     });
-  });
-
-  it("throws if executed in Capacitor runtime", async () => {
-    mockPlatform.isCapacitor.mockReturnValue(true);
-    await expect(exportVideo(createValidConfig())).rejects.toThrow(
-      "Native video export is not available in the Capacitor runtime"
-    );
   });
 
   it("throws if executed outside Tauri runtime", async () => {

@@ -230,10 +230,8 @@ If replacement or final verification fails, the previous primary is restored
 from `.bak` and the error is returned. A `.bak` is never produced from an
 unvalidated candidate.
 
-Capacitor uses the same ordering with Filesystem temporary files and readback
-verification. Its localStorage path is only used when the filesystem backend
-is unavailable; filesystem read/write/verification failures are surfaced and
-are never silently redirected to localStorage.
+The active desktop project-storage path uses Tauri-managed application data
+files and the same staged-write, readback, backup, and verification ordering.
 
 ### Safe reopening and migration
 

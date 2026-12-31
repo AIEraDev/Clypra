@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { isMacOSPlatform } from "@/lib/platform/windowPlatform";
+import { platform } from "@/core/platform";
 import { useProjectStore } from "@/store/projectStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { AspectRatio, Project } from "@/types";
@@ -10,7 +11,6 @@ import type { RecentProjectEntry } from "@/core/platform/platform";
 import { generateRandomProjectName } from "@/lib/project/projectNameGenerator";
 import { MAX_PROJECT_NAME_LENGTH } from "@/types";
 import { useUIStore } from "@/store/uiStore";
-import { platform } from "@/core/platform";
 import { DualRecordService } from "@/services/dualRecordService";
 import { useRecordingStore } from "@/store/recordingStore";
 import { useCameraStore } from "@/store/cameraStore";
@@ -53,7 +53,7 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
   const { openCameraModal } = useCameraStore();
 
   const isMacNativeWindow = isTauri && isMacOSPlatform();
-  const isDesktop = !platform.isCapacitor();
+  const isDesktop = true;
 
   // Search, sort & view filter
   const [searchQuery, setSearchQuery] = useState("");

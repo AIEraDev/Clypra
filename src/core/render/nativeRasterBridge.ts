@@ -399,13 +399,32 @@ export class NativeRasterBridge {
   private readonly textPreparationScheduler =
     new LatestTextPreparationScheduler<TextPreparationInput>(
       (input) => this.prepareTextAsset(input),
-      (error, input) =>
+      (error, input) => {
+        dlog.error(
+          "text",
+          "caption.preview.prepare_failed",
+          {
+            layerId: input.layer.layerId,
+            phase: input.phase,
+            textRole: input.layer.textRole ?? null,
+            hasCaptionCue: Boolean(input.layer.captionCue),
+            captionWordCount: input.layer.captionCue?.words?.length ?? 0,
+            captionPresetId: input.layer.captionPreset?.id ?? null,
+            hasTemplateId: Boolean(input.layer.templateId),
+            errorName: error instanceof Error ? error.name : "unknown",
+            timedOut: /timed out/i.test(
+              error instanceof Error ? error.message : String(error),
+            ),
+          },
+          nextFlowId(),
+        );
         console.error("[NativeRasterBridge] background text frame failed", {
           layerId: input.layer.layerId,
           templateId: input.layer.templateId,
           revisionId: input.layer.templateRevisionId,
           error: error instanceof Error ? error.message : String(error),
-        }),
+        });
+      },
       { cooldownMs: PLAYBACK_TEXT_PREPARATION_COOLDOWN_MS },
     );
   /**
@@ -1670,6 +1689,21 @@ export class NativeRasterBridge {
         }
 
         if (!hasCurrentSnapshot) {
+          if (layer.textRole === "caption") {
+            dlog.info("text", "caption.preview.layer_queued", {
+              layerId: layer.layerId,
+              phase,
+              hasCaptionCue: Boolean(layer.captionCue),
+              captionWordCount: layer.captionCue?.words?.length ?? 0,
+              captionPresetId: layer.captionPreset?.id ?? null,
+              hasTemplateId: Boolean(layer.templateId),
+              rasterRoute: layer.captionCue
+                ? "caption"
+                : layer.templateId || layer.templateSnapshot
+                  ? "template"
+                  : "plain-text",
+            });
+          }
           dlog.debug("text", "native-raster-prepare-enqueue", {
             layerId: layer.layerId,
             kind: textKind(layer),

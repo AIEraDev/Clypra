@@ -30,7 +30,7 @@ The Tauri desktop application targets macOS, Windows, and Linux. Its local expor
 
 ### Mobile
 
-The repository also contains Capacitor targets for iOS and Android. The mobile source is actively developed, but it is not feature-identical to desktop yet: the Capacitor path currently does not have local video rendering, and its cloud-render service is disabled. Mobile can edit projects and export project files; do not treat mobile video rendering as production-verified until a release build and device test demonstrate it.
+Native mobile work lives under [`mobile/`](mobile/), with separate native iOS and Android build paths. The old root-level hybrid shells are retired.
 
 ## Key features
 
@@ -40,7 +40,7 @@ The repository also contains Capacitor targets for iOS and Android. The mobile s
 - ⚡ **Native preview and export** — Desktop rendering through Rust, the native compositor, and FFmpeg.
 - 📦 **Project portability** — Save and reopen local project files; use platform file and sharing integrations where supported.
 
-Feature availability varies by target. See [the audit report](docs/release/free-open-source-audit.md) for the current desktop/mobile matrix.
+See [the audit report](docs/release/free-open-source-audit.md) for release scope and verification status.
 
 ## Installation
 
@@ -58,26 +58,13 @@ Homebrew installation, when the tap is published, is:
 brew install AIEraDev/tap/clypra
 ```
 
-### Mobile source builds
-
-Mobile builds are currently source builds from the Capacitor project. From a checkout:
-
-```bash
-npm ci
-npm run build
-npx cap sync ios
-npx cap sync android
-```
-
-Open the generated native project in Xcode or Android Studio and perform the platform's own build and device verification. No iOS or Android production verification is claimed by this repository until those steps have been completed for the release candidate.
-
 ## Development
 
 ### Prerequisites
 
 - Node.js 22 and npm
 - Rust stable via [rustup](https://rustup.rs/)
-- Platform build tools required by Tauri, Capacitor, and the native FFmpeg runtime
+- Platform build tools required by Tauri and the native FFmpeg runtime
 
 ### Desktop quick start
 

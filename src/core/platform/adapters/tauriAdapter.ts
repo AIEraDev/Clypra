@@ -10,10 +10,6 @@ export class TauriPlatformAdapter implements PlatformInterface {
   isTauri() {
     return true;
   }
-  isCapacitor() {
-    return false;
-  }
-
   constructor() {}
 
   convertFileSrc(path: string): string {
@@ -29,10 +25,6 @@ export class TauriPlatformAdapter implements PlatformInterface {
     } catch {
       return path;
     }
-  }
-
-  async saveAndShareVideo(blob: Blob, filename: string): Promise<string> {
-    throw new Error("Sharing is only supported on mobile devices.");
   }
 
   async appDataDir(): Promise<string> {
@@ -65,6 +57,35 @@ export class TauriPlatformAdapter implements PlatformInterface {
         return false;
       }
     }
+  }
+
+  async readAppLocalDataFile(fileName: string): Promise<string | null> {
+    if (!/^[A-Za-z0-9._-]+$/.test(fileName) || fileName === "." || fileName === "..") {
+      throw new Error("Invalid app-local data filename.");
+    }
+    const { appLocalDataDir, join } = await import("@tauri-apps/api/path");
+    const { exists, readTextFile } = await import("@tauri-apps/plugin-fs");
+    const path = await join(await appLocalDataDir(), fileName);
+    if (!(await exists(path))) return null;
+    return readTextFile(path);
+  }
+
+  async writeAppLocalDataFile(fileName: string, contents: string): Promise<void> {
+    if (!/^[A-Za-z0-9._-]+$/.test(fileName) || fileName === "." || fileName === "..") {
+      throw new Error("Invalid app-local data filename.");
+    }
+    const { appLocalDataDir, join } = await import("@tauri-apps/api/path");
+    const { exists, readTextFile, remove, rename, writeTextFile } = await import("@tauri-apps/plugin-fs");
+    const localDir = await appLocalDataDir();
+    const path = await join(localDir, fileName);
+    const tempPath = await join(localDir, `${fileName}.tmp`);
+    await writeTextFile(tempPath, contents);
+    if ((await readTextFile(tempPath)) !== contents) {
+      await remove(tempPath).catch(() => undefined);
+      throw new Error("App-local data write verification failed.");
+    }
+    if (await exists(path)) await remove(path);
+    await rename(tempPath, path);
   }
 
   async openFileDialog(options: { multiple?: boolean; directory?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<SelectedFile[] | null> {

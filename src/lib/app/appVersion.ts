@@ -5,8 +5,8 @@
  * version from tauri.conf.json / Cargo.toml at build time) and caches the
  * result for the lifetime of the process.
  *
- * Falls back to the VITE_APP_VERSION env var for web/Capacitor builds, and
- * to "unknown" when neither is available (tests, non-Tauri previews).
+ * Falls back to the VITE_APP_VERSION env var for previews, and to "unknown"
+ * when neither is available (tests, non-Tauri previews).
  *
  * Usage:
  *   import { getAppVersion } from "@/lib/app/appVersion";
@@ -44,7 +44,7 @@ export async function getAppVersion(): Promise<string> {
       }
     }
 
-    // Web / Capacitor — build-time injection via Vite env var or package constant.
+    // Preview build — use Vite's build-time version or package constant.
     const envVersion =
       (typeof import.meta !== "undefined" &&
         (import.meta as { env?: Record<string, string> }).env?.VITE_APP_VERSION) ||

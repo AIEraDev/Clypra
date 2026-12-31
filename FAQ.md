@@ -14,7 +14,7 @@ No automatic Clypra watermark is added by the desktop export pipeline. User-adde
 
 ## Do exports require payment?
 
-No. Desktop exports use the local native compositor and bundled FFmpeg/FFprobe runtime without a payment or subscription check. Mobile Capacitor builds currently have a separate implementation limitation: local video rendering is not available yet, cloud rendering is disabled, and the mobile export dialog can export a project file for later rendering.
+No. Desktop exports use the local native compositor and bundled FFmpeg/FFprobe runtime without a payment or subscription check. Native mobile work is under [`mobile/`](mobile/).
 
 ## Can I use Clypra for commercial projects?
 
@@ -22,7 +22,7 @@ Yes. Clypra's own source code is MIT-licensed, and the MIT license permits comme
 
 ## Is the source code available?
 
-Yes. The desktop/mobile application source and the shared open-source packages are published in the Clypra repositories. The separately deployed API service is infrastructure for public catalogs, optional account-backed sync, and administration; it is not required to open, edit, save, or export a desktop project locally.
+Yes. The desktop application source and shared open-source packages are published in the Clypra repositories. The separately deployed API service is infrastructure for public catalogs, optional account-backed sync, and administration; it is not required to open, edit, save, or export a desktop project locally.
 
 ## Can I modify and redistribute Clypra?
 
@@ -34,11 +34,11 @@ No for core editing, project saving, preview, or desktop export. The desktop edi
 
 ## Does Clypra require an internet connection?
 
-No for the local desktop editing and export path. Network access may be used for optional catalogs, updates, telemetry where consent/configuration permits, or private-library sync. Mobile Capacitor features that depend on the optional catalog or cloud-render path may require network access and are not a substitute for offline local video export.
+No for the local desktop editing and export path. Network access may be used for optional catalogs, updates, telemetry where consent/configuration permits, or private-library sync.
 
 ## Are desktop and mobile equally free?
 
-Yes in product philosophy: neither platform has a paid tier, subscription, watermark, or payment gate. They are not currently feature-identical. Desktop has verified local video export code; Capacitor mobile video export remains an open release-readiness item and must not be advertised as production-verified until it has a working local or independently justified render path.
+Desktop has no paid tier, subscription, watermark, or payment gate. Native mobile app availability and release terms are documented under [`mobile/`](mobile/).
 
 ## What happens if the original maintainers stop development?
 

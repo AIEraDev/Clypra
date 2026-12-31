@@ -8,7 +8,6 @@ import {
   UserRound,
 } from "lucide-react";
 import { CaptionsTabIcon, ShortcutsIcon } from "@/components/ui/icons";
-import { platform } from "@/core/platform";
 import { Modal } from "../primitives/Modal";
 import { useUIStore } from "@/store/uiStore";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -117,10 +116,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return "appearance";
   });
 
-  const visibleTabs = TABS.filter((tab) => {
-    if (platform.isCapacitor() && tab.id === "shortcuts") return false;
-    return true;
-  });
+  const visibleTabs = TABS;
 
   // Subscribe directly to the store so tab switching fires outside React's
   // render-cycle batching — avoids the timing race where isOpen and
@@ -200,25 +196,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <main className="flex-1 p-1 sm:p-2 overflow-y-auto scrollbar-thin min-w-0 bg-surface-app">
           {activeTab === "appearance" && <AppearanceTab />}
           {activeTab === "editor" && <EditorTab />}
-          {activeTab === "shortcuts" && !platform.isCapacitor() && (
+          {activeTab === "shortcuts" && (
             <KeyboardShortcutsSettings />
           )}
-          {activeTab === "captions" &&
-            (platform.isCapacitor() ? (
-              <div className="flex flex-col items-center justify-center p-8 text-center h-72">
-                <CaptionsTabIcon className="w-12 h-12 text-accent-primary/60 mb-4" />
-                <h3 className="text-base font-semibold text-text-primary mb-2">
-                  Local Auto-Captions
-                </h3>
-                <p className="text-xs text-text-muted max-w-[320px] leading-relaxed">
-                  Local speech-to-text model downloading and transcription are
-                  currently desktop-only features due to system resource
-                  requirements.
-                </p>
-              </div>
-            ) : (
-              <WhisperSettings />
-            ))}
+          {activeTab === "captions" && <WhisperSettings />}
           {activeTab === "subject" && <ModelSettings />}
           {activeTab === "cache" && <CacheSettings />}
           {activeTab === "diagnostics" && <DiagnosticsTab />}

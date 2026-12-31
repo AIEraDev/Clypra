@@ -94,7 +94,7 @@ vi.mock("../exportPreflight", () => ({
 }));
 
 vi.mock("@/core/platform", () => ({
-  platform: { isCapacitor: () => false, isTauri: () => true },
+  platform: { isTauri: () => true },
 }));
 
 vi.mock("../platform/pathConversion", () => ({

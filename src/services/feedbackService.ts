@@ -39,7 +39,6 @@ function detectOsFamily(): string {
 
 function detectPlatformName(): string {
   if (platform.isTauri()) return "tauri-desktop";
-  if (platform.isCapacitor()) return "capacitor";
   return "web";
 }
 

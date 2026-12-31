@@ -51,9 +51,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 // ─── Mock platform service ────────────────────────────────────────────────
 
 vi.mock("@/core/platform", () => ({
-  platform: {
-    isCapacitor: () => false,
-  },
+  platform: {},
 }));
 
 vi.mock("@/services/updaterService", () => ({
