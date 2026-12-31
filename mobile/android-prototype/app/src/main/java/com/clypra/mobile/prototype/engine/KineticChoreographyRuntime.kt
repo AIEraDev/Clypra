@@ -212,6 +212,12 @@ object KineticChoreographyRuntime {
         val anchorY: Double
     )
 
+    data class SolverMeta(
+        val fallbackReason: String? = null,
+        val minWordVisibleFraction: Double? = null,
+        val emphasisWordVisibleFraction: Double? = null
+    )
+
     data class BeatState(
         val beatId: String,
         val rasterKey: String,
@@ -221,7 +227,8 @@ object KineticChoreographyRuntime {
         val opacity: Double,
         val blurFractionOfOutputWidth: Double,
         val clipRect: ClipRect?,
-        val layerPlane: String
+        val layerPlane: String,
+        val solverMeta: SolverMeta? = null
     )
 
     data class ResolvedBeat(
@@ -229,6 +236,7 @@ object KineticChoreographyRuntime {
         val rasterKey: String,
         val text: String,
         val layerPlane: String,
+        val solverMeta: SolverMeta? = null,
         val rawJson: String
     )
 
@@ -252,12 +260,21 @@ object KineticChoreographyRuntime {
                 val beatId = b.optString("beatId", "")
                 val rasterKey = b.optString("rasterKey", "")
                 if (beatId.isEmpty() || rasterKey.isEmpty()) continue
+                val smObj = b.optJSONObject("solverMeta")
+                val solverMeta = smObj?.let { sm ->
+                    SolverMeta(
+                        fallbackReason = sm.optString("fallbackReason", "").takeIf { it.isNotEmpty() && it != "null" },
+                        minWordVisibleFraction = sm.optDouble("minWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() },
+                        emphasisWordVisibleFraction = sm.optDouble("emphasisWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() }
+                    )
+                }
                 beats.add(
                     ResolvedBeat(
                         beatId = beatId,
                         rasterKey = rasterKey,
                         text = b.optString("text", ""),
                         layerPlane = b.optString("layerPlane", "front"),
+                        solverMeta = solverMeta,
                         rawJson = b.toString()
                     )
                 )
@@ -280,6 +297,14 @@ object KineticChoreographyRuntime {
                             clipObj.optDouble("h", 1.0)
                         )
                     } else null
+                    val smStateObj = s.optJSONObject("solverMeta")
+                    val stateSolverMeta = smStateObj?.let { sm ->
+                        SolverMeta(
+                            fallbackReason = sm.optString("fallbackReason", "").takeIf { it.isNotEmpty() && it != "null" },
+                            minWordVisibleFraction = sm.optDouble("minWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() },
+                            emphasisWordVisibleFraction = sm.optDouble("emphasisWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() }
+                        )
+                    }
                     row.add(
                         BeatState(
                             beatId = s.optString("beatId", ""),
@@ -300,7 +325,8 @@ object KineticChoreographyRuntime {
                             opacity = s.optDouble("opacity", 1.0),
                             blurFractionOfOutputWidth = s.optDouble("blurFractionOfOutputWidth", 0.0),
                             clipRect = clip,
-                            layerPlane = s.optString("layerPlane", "front")
+                            layerPlane = s.optString("layerPlane", "front"),
+                            solverMeta = stateSolverMeta
                         )
                     )
                 }

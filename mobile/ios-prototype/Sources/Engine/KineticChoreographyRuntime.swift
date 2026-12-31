@@ -163,6 +163,12 @@ enum KineticChoreographyRuntime {
         let anchorY: Double
     }
 
+    struct SolverMeta: Equatable, Codable {
+        let fallbackReason: String?
+        let minWordVisibleFraction: Double?
+        let emphasisWordVisibleFraction: Double?
+    }
+
     struct BeatState: Equatable, Codable {
         let beatId: String
         let rasterKey: String
@@ -173,6 +179,7 @@ enum KineticChoreographyRuntime {
         let blurFractionOfOutputWidth: Double
         let clipRect: ClipRect?
         let layerPlane: String
+        var solverMeta: SolverMeta? = nil
     }
 
     struct ResolvedBeat: Codable {
@@ -180,17 +187,19 @@ enum KineticChoreographyRuntime {
         let rasterKey: String
         let text: String?
         let layerPlane: String?
+        let solverMeta: SolverMeta?
         let rawJson: String
 
         enum CodingKeys: String, CodingKey {
-            case beatId, rasterKey, text, layerPlane
+            case beatId, rasterKey, text, layerPlane, solverMeta
         }
 
-        init(beatId: String, rasterKey: String, text: String?, layerPlane: String?, rawJson: String) {
+        init(beatId: String, rasterKey: String, text: String?, layerPlane: String?, solverMeta: SolverMeta? = nil, rawJson: String) {
             self.beatId = beatId
             self.rasterKey = rasterKey
             self.text = text
             self.layerPlane = layerPlane
+            self.solverMeta = solverMeta
             self.rawJson = rawJson
         }
 
@@ -200,6 +209,7 @@ enum KineticChoreographyRuntime {
             rasterKey = try c.decode(String.self, forKey: .rasterKey)
             text = try c.decodeIfPresent(String.self, forKey: .text)
             layerPlane = try c.decodeIfPresent(String.self, forKey: .layerPlane)
+            solverMeta = try c.decodeIfPresent(SolverMeta.self, forKey: .solverMeta)
             rawJson = "{}"
         }
     }
@@ -235,11 +245,20 @@ enum KineticChoreographyRuntime {
                       let bStr = String(data: bData, encoding: .utf8) else {
                     continue
                 }
+                var decodedMeta: SolverMeta? = nil
+                if let sm = b["solverMeta"] as? [String: Any] {
+                    decodedMeta = SolverMeta(
+                        fallbackReason: sm["fallbackReason"] as? String,
+                        minWordVisibleFraction: sm["minWordVisibleFraction"] as? Double,
+                        emphasisWordVisibleFraction: sm["emphasisWordVisibleFraction"] as? Double
+                    )
+                }
                 decodedBeats.append(ResolvedBeat(
                     beatId: beatId,
                     rasterKey: rasterKey,
                     text: b["text"] as? String,
                     layerPlane: b["layerPlane"] as? String,
+                    solverMeta: decodedMeta,
                     rawJson: bStr
                 ))
             }

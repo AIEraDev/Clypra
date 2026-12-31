@@ -815,11 +815,12 @@ struct MobileUnitTests {
         expectNear(KineticChoreographyRuntime.sigmaPx(blurFractionOfOutputWidth: 0.025, outputWidthPx: 1920), 8.64, 0.001, "iOS sigmaPx clamped to 0.012w @ 1080p")
         expect(KineticChoreographyRuntime.requiredPaddingPx(maxBlurFractionOfOutputWidth: 0.012, outputWidthPx: 1920) == 29, "iOS requiredPaddingPx 0.012w @ 1080p == 29")
         let batchSampleJson = """
-        {"rendererVersion":"1.7.0","fps":30,"frameCount":1,"frames":[[{"beatId":"b_0","rasterKey":"kb_1","phase":"in","phaseProgress":0,"transform":{"translateX":0.5,"translateY":0.315,"rotateDeg":0,"scaleX":0.72,"scaleY":0.72,"skewXDeg":0,"skewYDeg":0,"anchorX":0.5,"anchorY":0.5},"opacity":0,"blurFractionOfOutputWidth":0,"clipRect":null,"layerPlane":"front"}]]}
+        {"rendererVersion":"1.7.0","fps":30,"frameCount":1,"frames":[[{"beatId":"b_0","rasterKey":"kb_1","phase":"in","phaseProgress":0,"transform":{"translateX":0.5,"translateY":0.315,"rotateDeg":0,"scaleX":0.72,"scaleY":0.72,"skewXDeg":0,"skewYDeg":0,"anchorX":0.5,"anchorY":0.5},"opacity":0,"blurFractionOfOutputWidth":0,"clipRect":null,"layerPlane":"front","solverMeta":{"fallbackReason":"occlusion-budget-exceeded","minWordVisibleFraction":0.42,"emphasisWordVisibleFraction":0.31}}]]}
         """
         if let env = KineticChoreographyRuntime.decodeBatchJson(batchSampleJson) {
             let s0 = KineticChoreographyRuntime.states(in: env, frameIndex: 0)
             expect(s0.count == 1 && s0[0].transform.scaleX == 0.72 && s0[0].layerPlane == "front", "iOS decodes evaluatePlanAt batch JSON accurately")
+            expect(s0[0].solverMeta?.fallbackReason == "occlusion-budget-exceeded", "iOS preserves occlusion-budget fallbackReason")
         } else {
             expect(false, "iOS failed to decode batch JSON")
         }
