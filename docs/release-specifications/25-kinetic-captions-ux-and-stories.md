@@ -1,7 +1,7 @@
 # 25 — Kinetic Captions UX and User Stories
 
-> **Revision:** 1.0 DRAFT  
-> **Scope:** Product experience and frontend interaction specification for desktop, iOS, and Android. No product implementation or builds are included.  
+> **Revision:** 1.0 DRAFT
+> **Scope:** Product experience and frontend interaction specification for desktop, iOS, and Android. No product implementation or builds are included.
 > **Architecture/scorer contract:** [24 — Kinetic Captions + Kinetic Director](24-kinetic-captions-and-director.md), Rev 2.2. This document makes the interaction flow concrete and does not reopen its candidate/scorer/beat-ID/slice decisions.
 
 ## 1. Product direction
@@ -175,9 +175,10 @@ Use one prepared 9:16 30-second clip and one 10-minute desktop edit; do not coll
 
 | Decision | Current direction | Recommendation |
 |---|---|---|
-| Director lane | Dedicated lane: yes | Keep. One marker per proposal/group; list remains an accessible companion. |
-| Word emphasis | Double-click/tap plus beat list: yes | Keep both; beat list is the reliable touch/accessibility route. |
-| Accept range undo | One undo transaction: yes | Keep. |
+| Director lane | Recommendation awaiting confirmation | Use one marker per proposal/group; keep the proposal list as an accessible companion. |
+| Word emphasis entry | Recommendation awaiting confirmation | Use double-click/tap plus beat list; the list is the reliable touch/accessibility route. |
+| Accept range undo | Recommendation awaiting confirmation | Make one accepted range one undo transaction. |
+| Budget denominator | Recommendation awaiting confirmation | Use selected clip-range runtime, including gaps. |
 | Hook selection gesture | Not settled | Desktop Shift-click contiguous range; mobile explicit Select range mode with two taps. |
 | Safe-area geometry | UNMEASURED | Ship guide overlay as a visual guide only; measure device/ratio bounds before claiming export-safe margins. |
 | Missing matte UI | Not settled | Disable matte-required hero with a per-clip explanation and Choose another style/Cancel; no fallback. |
