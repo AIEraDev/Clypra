@@ -213,6 +213,7 @@ object KineticChoreographyRuntime {
     )
 
     data class SolverMeta(
+        val layerPlaneIntent: String? = null,
         val fallbackReason: String? = null,
         val occlusionSource: String? = null,
         val minWordVisibleFraction: Double? = null,
@@ -264,6 +265,7 @@ object KineticChoreographyRuntime {
                 val smObj = b.optJSONObject("solverMeta")
                 val solverMeta = smObj?.let { sm ->
                     SolverMeta(
+                        layerPlaneIntent = sm.optString("layerPlaneIntent", "").takeIf { it.isNotEmpty() && it != "null" },
                         fallbackReason = sm.optString("fallbackReason", "").takeIf { it.isNotEmpty() && it != "null" },
                         occlusionSource = sm.optString("occlusionSource", "").takeIf { it.isNotEmpty() && it != "null" },
                         minWordVisibleFraction = sm.optDouble("minWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() },
@@ -302,6 +304,7 @@ object KineticChoreographyRuntime {
                     val smStateObj = s.optJSONObject("solverMeta")
                     val stateSolverMeta = smStateObj?.let { sm ->
                         SolverMeta(
+                            layerPlaneIntent = sm.optString("layerPlaneIntent", "").takeIf { it.isNotEmpty() && it != "null" },
                             fallbackReason = sm.optString("fallbackReason", "").takeIf { it.isNotEmpty() && it != "null" },
                             occlusionSource = sm.optString("occlusionSource", "").takeIf { it.isNotEmpty() && it != "null" },
                             minWordVisibleFraction = sm.optDouble("minWordVisibleFraction", Double.NaN).takeIf { !it.isNaN() },

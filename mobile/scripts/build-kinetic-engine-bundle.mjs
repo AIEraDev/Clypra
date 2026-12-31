@@ -21,7 +21,7 @@ const repoRoot = path.resolve(__dirname, "../..");
 const packagesWt = "/Users/AIEraDev/Documents/clypra-family/worktrees/clypra-packages-kinetic-v1";
 const esbuildBin =
   "/Users/AIEraDev/Documents/clypra-family/worktrees/clypra-packages-kinetic-v1/node_modules/.pnpm/esbuild@0.28.2/node_modules/esbuild/bin/esbuild";
-const FROZEN_COMMIT = "7fa9a2a";
+const FROZEN_COMMIT = "49a2469";
 
 const tmpDir = "/tmp/clypra-m1-bundle-build";
 const entryFile = path.join(tmpDir, "kinetic-mobile-entry.mjs");
@@ -237,7 +237,7 @@ if (typeof globalThis !== "undefined") {
       "--target=es2020",
       "--minify",
       "--platform=browser",
-      `--banner:js=/* studio-text-engine-1.7.0.js | clypra-engine commit: ${FROZEN_COMMIT} | solverVersion: 1.1.0 */`,
+      `--banner:js=/* studio-text-engine-1.7.0.js | clypra-engine commit: ${FROZEN_COMMIT} | solverVersion: 1.2.0 */`,
       `--outfile=${outShared}`,
     ],
     { stdio: "inherit" },

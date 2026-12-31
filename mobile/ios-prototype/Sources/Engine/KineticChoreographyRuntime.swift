@@ -164,6 +164,7 @@ enum KineticChoreographyRuntime {
     }
 
     struct SolverMeta: Equatable, Codable {
+        let layerPlaneIntent: String?
         let fallbackReason: String?
         let occlusionSource: String?
         let minWordVisibleFraction: Double?
@@ -249,6 +250,7 @@ enum KineticChoreographyRuntime {
                 var decodedMeta: SolverMeta? = nil
                 if let sm = b["solverMeta"] as? [String: Any] {
                     decodedMeta = SolverMeta(
+                        layerPlaneIntent: sm["layerPlaneIntent"] as? String,
                         fallbackReason: sm["fallbackReason"] as? String,
                         occlusionSource: sm["occlusionSource"] as? String,
                         minWordVisibleFraction: sm["minWordVisibleFraction"] as? Double,
