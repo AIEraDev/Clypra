@@ -49,7 +49,7 @@ import {
   measureTemplateContentBounds,
 } from "../core/render/templateScale";
 import { BUNDLED_FONT_ASSETS } from "../core/fonts/bundledFontAssets";
-import { SYSTEM_FONT_NAME_SET } from "../core/fonts/fontRegistry";
+import { SYSTEM_FONT_NAME_SET, resolveCanonicalFamily } from "../core/fonts/fontRegistry";
 
 const BUNDLED_FONTS = BUNDLED_FONT_ASSETS;
 
@@ -62,16 +62,18 @@ for (const font of BUNDLED_FONTS) {
 
 const loadedWorkerFonts = new Set<string>();
 
-async function ensureWorkerFontLoaded(fontFamily?: string): Promise<void> {
+async function ensureWorkerFontLoaded(fontFamily?: string, fontWeight: string | number = 400): Promise<void> {
   if (!fontFamily) return;
   if (typeof self === "undefined" || !("fonts" in self)) {
     throw new Error(
       `FontResolutionError: Worker FontFaceSet is unavailable for "${fontFamily}"`,
     );
   }
-  const key = fontFamily.trim().toLowerCase();
+  const canonicalFamily = resolveCanonicalFamily(fontFamily);
+  const key = canonicalFamily.trim().toLowerCase();
   if (loadedWorkerFonts.has(key)) return;
   if (SYSTEM_FONT_NAME_SET.has(key)) {
+    await (self as any).fonts.load(`normal ${fontWeight} 16px "${canonicalFamily}"`);
     loadedWorkerFonts.add(key);
     return;
   }
@@ -90,12 +92,13 @@ async function ensureWorkerFontLoaded(fontFamily?: string): Promise<void> {
     const descriptors: FontFaceDescriptors = isVariable
       ? { weight: "100 900", style: "normal" }
       : { weight: "400", style: "normal" };
-    const face = new FontFace(fontFamily, `url(${url})`, descriptors);
+    const face = new FontFace(canonicalFamily, `url(${url})`, descriptors);
     const loadedFace = await face.load();
     if (loadedFace.status !== "loaded") {
       throw new Error(`FontFace status is ${loadedFace.status}`);
     }
     (self as any).fonts.add(loadedFace);
+    await (self as any).fonts.load(`normal ${fontWeight} 16px "${canonicalFamily}"`);
     loadedWorkerFonts.add(key);
   } catch (err) {
     throw new Error(
@@ -300,7 +303,7 @@ async function handleRenderTemplate(
           (controlValues && typeof controlValues[`font-${n.id}`] === "string"
             ? (controlValues[`font-${n.id}`] as string)
             : undefined) || n.style?.fontFamily;
-        return ensureWorkerFontLoaded(overriddenFont);
+        return ensureWorkerFontLoaded(overriddenFont, n.style?.fontWeight ?? 400);
       }),
     );
   }

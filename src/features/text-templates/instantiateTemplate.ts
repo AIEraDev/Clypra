@@ -25,6 +25,8 @@ import {
   type TextTemplateArtifact,
 } from "@clypra-studio/engine";
 import { calculateOptimalTemplateLayout } from "@/core/render/templateScale";
+import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
+import { computeDefaultKineticDurationSec } from "./kineticV1DevFlag";
 
 export interface InstantiateTemplateOptions {
   /** Target timeline track ID */
@@ -208,7 +210,35 @@ export function instantiateTextTemplateArtifact(
   // The authored duration is the default for every policy. Stretch/trim/loop
   // describe how a later duration change behaves; they do not erase the
   // template's authored starting duration.
-  const duration = artifact.timing.duration;
+  const choreography = (artifact.document as any)?.choreography;
+  const speedVal = typeof controlValues.speed === "number" ? controlValues.speed : 1.0;
+  const prelimPlan = choreography
+    ? solveKineticChoreography(
+        choreography,
+        {
+          text:
+            options.customization?.primaryText ||
+            (Object.values(controlValues).find(
+              (val) => typeof val === "string" && val.trim().length > 0,
+            ) as string) ||
+            textNodes[0]?.text ||
+            "",
+          targetDurationTicks: Math.round(artifact.timing.duration * KINETIC_TICKS_PER_SECOND),
+          canvasWidth: options.canvasWidth || artifact.document?.canvas?.width || 1920,
+          canvasHeight: options.canvasHeight || artifact.document?.canvas?.height || 1080,
+          fps: artifact.document?.canvas?.fps ?? 30,
+          speed: speedVal,
+        },
+        {
+          templateId: artifact.metadata.id,
+          requiredCapabilities: (artifact.document as any)?.requiredCapabilities,
+          optionalCapabilities: (artifact.document as any)?.optionalCapabilities,
+        },
+      )
+    : undefined;
+  const duration = prelimPlan
+    ? computeDefaultKineticDurationSec(prelimPlan.beats.length, speedVal)
+    : artifact.timing.duration;
 
   const primaryText =
     options.customization?.primaryText ||
@@ -236,7 +266,6 @@ export function instantiateTextTemplateArtifact(
     controlValues,
   );
 
-  const choreography = (artifact.document as any)?.choreography;
   const resolvedChoreography = choreography
     ? solveKineticChoreography(
         choreography,
@@ -251,6 +280,10 @@ export function instantiateTextTemplateArtifact(
             typeof controlValues.accentColor === "string"
               ? controlValues.accentColor
               : options.customization?.primaryColor,
+          fontFamily:
+            typeof controlValues.fontFamily === "string" && controlValues.fontFamily.trim()
+              ? resolveCanonicalFamily(controlValues.fontFamily)
+              : undefined,
         },
         {
           templateId: artifact.metadata.id,

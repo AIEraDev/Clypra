@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EvaluatedScene } from "@/core/evaluation/types";
+import { createIntroPopV1Template, solveKineticChoreography, KINETIC_TICKS_PER_SECOND } from "@clypra-studio/engine";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
 
 const mocks = vi.hoisted(() => ({
@@ -86,6 +87,49 @@ describe("NativeRasterBridge", () => {
       rgba: [255, 255, 255, 255],
     }));
     bridge.dispose();
+  });
+
+  it("rasterizes retained kinetic beats as plain beat text instead of template defaults", async () => {
+    (globalThis as any).__CLYPRA_KINETIC_V1 = true;
+    const artifact = createIntroPopV1Template();
+    const plan = solveKineticChoreography(artifact.document.choreography!, {
+      text: "User supplied kinetic copy",
+      targetDurationTicks: 5 * KINETIC_TICKS_PER_SECOND,
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      fps: 30,
+    }, { templateId: artifact.metadata.id });
+    mocks.rasterizeText.mockImplementation(async (layer: any) => ({
+      assetId: `native-text:${layer.layerId}`,
+      rgba: [255, 255, 255, 255],
+      width: 64,
+      height: 32,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      opacity: 1,
+      zIndex: 0,
+      blendMode: "normal",
+      isText: true,
+    }));
+    const bridge = new NativeRasterBridge();
+    await bridge.rasterize({
+      visualLayers: [{
+        layerType: "text", layerId: "kinetic", clipKind: "text-template",
+        text: "User supplied kinetic copy", width: 500, height: 100,
+        x: 0, y: 0, opacity: 1, zIndex: 1, time: 0.2,
+        templateSnapshot: artifact, templateControlValues: {}, resolvedChoreography: plan,
+      }],
+      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+    } as unknown as EvaluatedScene, { frameKey: 0 });
+    expect(mocks.rasterizeText).toHaveBeenCalled();
+    for (const [layer] of mocks.rasterizeText.mock.calls) {
+      expect(layer.clipKind).toBe("text");
+      expect(layer.templateSnapshot).toBeUndefined();
+      expect(layer.text).not.toContain("STOP SCROLLING");
+    }
+    bridge.dispose();
+    delete (globalThis as any).__CLYPRA_KINETIC_V1;
   });
 
   it("registers the authoritative baked matte as a native mask", async () => {

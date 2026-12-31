@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createIntroPopV1Template } from "@clypra-studio/engine";
 import { instantiateTemplate } from "@/features/text-templates/instantiateTemplate";
-import { reSolveKineticClip } from "@/features/text-templates/kineticV1DevFlag";
+import {
+  buildDevIntroPopV1TemplateEntry,
+  computeDefaultKineticDurationSec,
+  reSolveKineticClip,
+} from "@/features/text-templates/kineticV1DevFlag";
+import { requiredKineticBlurPaddingPx } from "@/core/render/kineticBeatLayers";
 import { UpdateClipCommand } from "@/core/history/commands";
 import { useHistoryStore } from "@/store/historyStore";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -136,5 +141,60 @@ describe("Phase 3g: Intro Pop persistence and real timeline history", () => {
     const redonePlan = (useTimelineStore.getState().clips[0] as any)
       .resolvedChoreography;
     expect(JSON.stringify(redonePlan)).toBe(JSON.stringify(redoPlan));
+  });
+
+  it("derives default duration from beat count, bundles a local thumbnail, re-solves simple controls, and fits text-length matrix with padding", () => {
+    const devEntry = buildDevIntroPopV1TemplateEntry();
+    expect(devEntry.thumbnail).toBeTruthy();
+    expect(devEntry.thumbnail).not.toMatch(/^https?:\/\//i);
+
+    const applied = instantiateTemplate(devEntry, {
+      trackId: textTrack.id,
+      startTime: 0,
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+    }) as any;
+    const expectedDur = computeDefaultKineticDurationSec(
+      applied.resolvedChoreography.beats.length,
+      1.0,
+    );
+    expect(applied.duration).toBe(expectedDur);
+    expect(applied.duration).toBeGreaterThanOrEqual(2.0);
+    expect(applied.duration).toBeLessThanOrEqual(12.0);
+
+    // Simple-tier controls re-solve cleanly, canonicalising "Inter" -> "Inter Variable"
+    const updated = reSolveKineticClip(applied, {
+      fontFamily: "Inter",
+      accentColor: "#22d3ee",
+      speed: 1.5,
+      emphasisIntensity: 0.7,
+      placementMode: "lower-thirds",
+      behindSubjectEnabled: false,
+    });
+    expect(updated.templateControlValues.fontFamily).toBe("Inter");
+    expect(updated.resolvedChoreography.beats[0].style.fontFamily).toBe("Inter Variable");
+    expect(updated.templateControlValues.speed).toBe(1.5);
+    expect(updated.templateControlValues.emphasisIntensity).toBe(0.7);
+    expect(updated.templateControlValues.placementMode).toBe("lower-thirds");
+
+    // Text-length matrix: 1, 5, 25, 60 words + 40-char single word
+    const samples = [
+      "Impact",
+      "Build your sharpest intro ever",
+      Array.from({ length: 25 }, (_, i) => `word${i + 1}`).join(" "),
+      Array.from({ length: 60 }, (_, i) => `beat${i + 1}`).join(" "),
+      "A".repeat(40),
+    ];
+    for (const sample of samples) {
+      const solved = reSolveKineticClip(applied, { text: sample });
+      expect(solved.resolvedChoreography.beats.length).toBeGreaterThanOrEqual(1);
+      for (const beat of solved.resolvedChoreography.beats) {
+        expect(Number.isFinite(beat.placement.maxWidth)).toBe(true);
+        expect(Number.isFinite(beat.placement.maxHeight)).toBe(true);
+        expect(beat.placement.maxWidth).toBeGreaterThan(0);
+        expect(beat.placement.maxHeight).toBeGreaterThan(0);
+        expect(requiredKineticBlurPaddingPx(beat.motion.blurInFraction ?? 0, 1920)).toBeGreaterThanOrEqual(2);
+      }
+    }
   });
 });

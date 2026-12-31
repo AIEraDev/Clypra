@@ -43,6 +43,7 @@ import {
   type NativeTextRasterAsset,
 } from "@/components/editor/preview/nativeTextPreview";
 import { normalizeFontSize } from "@/lib/utils/fixedSizing";
+import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 export type TextRenderTracePhase =
   | "session-prewarm"
   | "text-prefetch"
@@ -93,6 +94,7 @@ type UploadableNativeRaster = NativeRasterLayerSnapshot & {
   expandedPointText?: boolean;
   visualBounds?: NonNullable<NativeTextRasterAsset["visualBounds"]>;
   selectionBoundsTight?: boolean;
+  fontResolved?: boolean;
   timing?: NativeTextRasterAsset["timing"];
 };
 
@@ -196,6 +198,7 @@ function snapshot(asset: UploadableNativeRaster): NativeRasterLayerSnapshot {
     positionMode: _positionMode,
     expandedPointText: _expandedPointText,
     visualBounds: _visualBounds,
+    fontResolved: _fontResolved,
     timing: _timing,
     ...reference
   } = asset;
@@ -1424,32 +1427,37 @@ export class NativeRasterBridge {
             const beatLayer: NativeTextLayer = {
               ...layer,
               layerId: `${layer.layerId}:${beat.beatId}`,
+              // This is a retained beat bitmap. Strip template identity so it
+              // cannot fall back into TemplateRasterizerWorkerClient and draw
+              // the artifact's pinned default text.
+              clipKind: "text",
               text: beat.text,
-              width: boxW,
-              height: boxH,
-              x: spec.padPx,
-              y: spec.padPx,
-              fontFamily: beat.style.fontFamily,
+              width: totalW,
+              height: totalH,
+              x: 0,
+              y: 0,
+              fontFamily: resolveCanonicalFamily(beat.style.fontFamily),
               fontSize: Math.max(12, Math.round(beat.style.fontSizeFractionOfHeight * spec.outputHeightPx)),
               fontWeight: beat.style.fontWeight,
               color: beat.style.color,
+              textAlign: "center",
               templateId: undefined,
+              templateSnapshot: undefined,
+              templateControlValues: undefined,
             };
             const rendered = await rasterizeTextLayerForNative(beatLayer, {
               phase,
-              rasterScale: 1,
+              rasterScale: spec.rasterScale,
             });
-            const paddedW = Math.max(totalW, rendered.width + spec.padPx * 2);
-            const paddedH = Math.max(totalH, rendered.height + spec.padPx * 2);
             const assetId = `native-text:${spec.cacheKey}`;
             const asset: UploadableNativeRaster = {
               layerId: `${layer.layerId}:${beat.beatId}`,
               assetId,
               rgba: rendered.rgba,
-              width: rendered.width || paddedW,
-              height: rendered.height || paddedH,
-              displayWidth: (rendered.width || paddedW) / spec.rasterScale,
-              displayHeight: (rendered.height || paddedH) / spec.rasterScale,
+              width: rendered.width || totalW,
+              height: rendered.height || totalH,
+              displayWidth: (rendered.width || totalW) / spec.rasterScale,
+              displayHeight: (rendered.height || totalH) / spec.rasterScale,
               x: 0,
               y: 0,
               rotation: 0,
@@ -1457,6 +1465,7 @@ export class NativeRasterBridge {
               zIndex: layer.zIndex,
               blendMode: layer.blendMode,
               isText: true,
+              fontResolved: rendered.fontResolved ?? !rendered.isFallbackFont,
             };
             await this.register(asset);
             return {
@@ -1932,6 +1941,7 @@ export class NativeRasterBridge {
             width: asset.width,
             height: asset.height,
             bitmapBytes,
+            fontResolved: asset.fontResolved ?? !asset.isFallbackFont,
             outcome: "miss",
           });
         },

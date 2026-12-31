@@ -6,7 +6,29 @@ import {
   type ResolvedChoreographyPlan,
 } from "@clypra-studio/engine";
 import { dlog } from "@/lib/devLog";
+import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
+import introPopThumbnailUrl from "./assets/kinetic-intro-pop-v1.png";
 import type { TemplateDefinition } from "./types";
+
+/** Spec constants for default kinetic clip duration derived from beat count. */
+export const KINETIC_DEFAULT_MIN_DURATION_SEC = 2.0 as const;
+export const KINETIC_DEFAULT_MAX_DURATION_SEC = 12.0 as const;
+export const KINETIC_DEFAULT_SEC_PER_BEAT = 1.6 as const;
+
+export function computeDefaultKineticDurationSec(
+  beatCount: number,
+  speed = 1.0,
+): number {
+  const safeBeats = Math.max(1, Math.round(beatCount));
+  const safeSpeed = Math.min(2.0, Math.max(0.5, Number.isFinite(speed) ? speed : 1.0));
+  const raw = (safeBeats * KINETIC_DEFAULT_SEC_PER_BEAT) / safeSpeed;
+  return Number(
+    Math.min(
+      KINETIC_DEFAULT_MAX_DURATION_SEC,
+      Math.max(KINETIC_DEFAULT_MIN_DURATION_SEC, raw),
+    ).toFixed(2),
+  );
+}
 
 let loggedKineticPath: "retained" | "flattened" | null = null;
 
@@ -52,7 +74,8 @@ export function buildDevIntroPopV1TemplateEntry(): TemplateDefinition {
     category: "kinetic-type",
     description:
       "Unpublished local kinetic typography vertical slice (beat choreography, emphasis, blur-in, optional behind-subject via baked .clymatte).",
-    thumbnail: "",
+    thumbnail: introPopThumbnailUrl,
+    thumbnailUrl: introPopThumbnailUrl,
     duration: artifact.timing.duration,
     tags: [...artifact.metadata.tags, "local-validated", "unpublished", "dev-only"],
     aspectRatio: "16:9",
@@ -78,6 +101,9 @@ export function reSolveKineticClip<T extends Record<string, any>>(
     duration?: number;
     speed?: number;
     accentColor?: string;
+    fontFamily?: string;
+    emphasisIntensity?: number;
+    placementMode?: "dynamic" | "center" | "lower-thirds" | "auto-avoid-subject";
     canvasWidth?: number;
     canvasHeight?: number;
     fps?: number;
@@ -93,11 +119,23 @@ export function reSolveKineticClip<T extends Record<string, any>>(
   };
   const nextText = patch.text ?? clip.text ?? "";
   const nextDurSec = Math.max(0.1, patch.duration ?? clip.duration ?? artifact.timing?.duration ?? 5);
-  const nextControls = {
+  const nextControls: Record<string, unknown> = {
     ...(clip.templateControlValues ?? {}),
     ...(patch.speed !== undefined ? { speed: patch.speed } : {}),
     ...(patch.accentColor !== undefined ? { accentColor: patch.accentColor } : {}),
+    ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
+    ...(patch.emphasisIntensity !== undefined
+      ? { emphasisIntensity: patch.emphasisIntensity }
+      : {}),
+    ...(patch.placementMode !== undefined ? { placementMode: patch.placementMode } : {}),
+    ...(patch.behindSubjectEnabled !== undefined
+      ? { behindSubjectEnabled: patch.behindSubjectEnabled }
+      : {}),
   };
+  const resolvedFont =
+    typeof nextControls.fontFamily === "string" && nextControls.fontFamily.trim()
+      ? resolveCanonicalFamily(nextControls.fontFamily)
+      : undefined;
   const plan = solveKineticChoreography(
     spec,
     {
@@ -108,7 +146,13 @@ export function reSolveKineticClip<T extends Record<string, any>>(
       fps: patch.fps ?? clip.resolvedChoreography?.fps ?? 30,
       speed: typeof nextControls.speed === "number" ? nextControls.speed : undefined,
       accentColor: typeof nextControls.accentColor === "string" ? nextControls.accentColor : undefined,
-      behindSubjectEnabled: patch.behindSubjectEnabled,
+      fontFamily: resolvedFont,
+      emphasisIntensity: typeof nextControls.emphasisIntensity === "number" ? nextControls.emphasisIntensity : undefined,
+      placementMode: typeof nextControls.placementMode === "string" ? nextControls.placementMode as any : undefined,
+      behindSubjectEnabled:
+        typeof nextControls.behindSubjectEnabled === "boolean"
+          ? nextControls.behindSubjectEnabled
+          : patch.behindSubjectEnabled,
       overrides: mergedOverrides,
     },
     {

@@ -1262,6 +1262,28 @@ export const useTimelineStore = create<TimelineStore>(
                     duration: typeof updates.duration === "number" ? updates.duration : kinetic.duration,
                     speed: typeof controls.speed === "number" ? controls.speed : undefined,
                     accentColor: typeof controls.accentColor === "string" ? controls.accentColor : undefined,
+                    fontFamily:
+                      typeof controls.fontFamily === "string"
+                        ? controls.fontFamily
+                        : typeof kinetic.fontFamily === "string"
+                          ? kinetic.fontFamily
+                          : undefined,
+                    emphasisIntensity:
+                      typeof controls.emphasisIntensity === "number"
+                        ? controls.emphasisIntensity
+                        : undefined,
+                    placementMode:
+                      typeof controls.placementMode === "string"
+                        ? (controls.placementMode as
+                            | "dynamic"
+                            | "center"
+                            | "lower-thirds"
+                            | "auto-avoid-subject")
+                        : undefined,
+                    behindSubjectEnabled:
+                      typeof controls.behindSubjectEnabled === "boolean"
+                        ? controls.behindSubjectEnabled
+                        : undefined,
                     canvasWidth,
                     canvasHeight,
                   }) as typeof c;
