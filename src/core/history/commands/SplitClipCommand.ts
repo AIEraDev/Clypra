@@ -7,6 +7,9 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Clip, TransitionTimelineItem } from "@/types";
+import type { CaptionTrack, CaptionCue } from "@/types/captions";
+import type { TextClip } from "@/types";
+import { secondsToTicks } from "@/types/captions";
 import { generateId } from "@/lib/utils/id";
 import { snapToFrameBoundary } from "@/lib/utils/frameTime";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
@@ -14,7 +17,74 @@ import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
 interface TimelineState {
   clips: Clip[];
   transitions?: TransitionTimelineItem[];
+  captionTracks?: CaptionTrack[];
   epoch: number;
+}
+
+function cloneCaptionTracks(tracks: CaptionTrack[] | undefined): CaptionTrack[] | undefined {
+  return tracks ? JSON.parse(JSON.stringify(tracks)) as CaptionTrack[] : undefined;
+}
+
+function splitCaptionCueTracks(
+  tracks: CaptionTrack[] | undefined,
+  clip: Clip,
+  splitTime: number,
+  rightCueId: string,
+): CaptionTrack[] | undefined {
+  const captionClip = clip as TextClip;
+  if (captionClip.textRole !== "caption" || !captionClip.captionCueId || !tracks) return tracks;
+  const sourceCue = tracks.flatMap((track) => track.cues).find((cue) => cue.id === captionClip.captionCueId);
+  if (!sourceCue) return tracks;
+  const splitTicks = secondsToTicks(splitTime);
+  const words = sourceCue.text.trim().split(/\s+/u).filter(Boolean);
+  const ratio = (splitTime - clip.startTime) / Math.max(0.001, clip.duration);
+  const leftWordCount = words.length > 1
+    ? Math.max(1, Math.min(words.length - 1, Math.round(words.length * ratio)))
+    : words.length;
+  const leftText = words.length > 1 ? words.slice(0, leftWordCount).join(" ") : sourceCue.text;
+  const rightText = words.length > 1 ? words.slice(leftWordCount).join(" ") : sourceCue.text;
+  const rightCue: CaptionCue = {
+    ...sourceCue,
+    id: rightCueId,
+    startTicks: splitTicks,
+    text: rightText,
+    groupId: sourceCue.groupId,
+  };
+  return tracks.map((track) => {
+    if (!track.cues.some((cue) => cue.id === sourceCue.id)) return track;
+    const originalCue = track.cues.find((cue) => cue.id === sourceCue.id)!;
+    const synthetic = track.syntheticWordTicksByCueId?.[originalCue.id];
+    const leftTicks = synthetic?.filter((tick) => (tick.startTicks + tick.endTicks) / 2 < splitTicks)
+      .map((tick, index) => ({ ...tick, endTicks: Math.min(tick.endTicks, splitTicks), id: `tw_${originalCue.id}_${index}` }));
+    const rightTicks = synthetic?.filter((tick) => (tick.startTicks + tick.endTicks) / 2 >= splitTicks)
+      .map((tick, index) => ({
+        ...tick,
+        id: `tw_${rightCueId}_${index}`,
+        cueId: rightCueId,
+        startTicks: Math.max(tick.startTicks, splitTicks),
+      }));
+    const syntheticWordTicksByCueId = { ...track.syntheticWordTicksByCueId };
+    if (synthetic) {
+      syntheticWordTicksByCueId[originalCue.id] = leftTicks ?? [];
+      syntheticWordTicksByCueId[rightCueId] = rightTicks ?? [];
+    }
+    return {
+      ...track,
+      cues: [
+        ...track.cues.map((cue) => cue.id === originalCue.id
+          ? { ...cue, endTicks: splitTicks, text: leftText }
+          : cue),
+        rightCue,
+      ].sort((a, b) => a.startTicks - b.startTicks),
+      syntheticWordTicksByCueId,
+      kineticGroups: track.kineticGroups?.map((group) => group.id === sourceCue.groupId
+        ? { ...group, cueIds: group.cueIds.flatMap((id) => id === originalCue.id ? [originalCue.id, rightCueId] : [id]) }
+        : group),
+      directorDecisions: track.directorDecisions?.map((decision) => decision.groupId === sourceCue.groupId
+        ? { ...decision, cueIds: decision.cueIds.flatMap((id) => id === originalCue.id ? [originalCue.id, rightCueId] : [id]) }
+        : decision),
+    };
+  });
 }
 
 function cloneClipSnapshot(clip: Clip): Clip {
@@ -33,6 +103,9 @@ export class SplitClipCommand implements Command {
   private rightClipId: string | null = null;
   private originalClipIndex: number = -1;
   private readonly originalClip: Clip;
+  private rightCueId: string | null = null;
+  private beforeCaptionTracks?: CaptionTrack[];
+  private afterCaptionTracks?: CaptionTrack[];
 
   constructor(
     private readonly clipId: string,
@@ -50,6 +123,7 @@ export class SplitClipCommand implements Command {
     const clip = state.clips.find((c) => c.id === this.clipId);
     if (!clip) return state;
     this.originalClipIndex = state.clips.findIndex((c) => c.id === this.clipId);
+    if (!this.beforeCaptionTracks) this.beforeCaptionTracks = cloneCaptionTracks(state.captionTracks);
 
     const clipEndTime = clip.startTime + clip.duration;
     if (this.splitTime <= clip.startTime || this.splitTime >= clipEndTime) {
@@ -104,6 +178,8 @@ export class SplitClipCommand implements Command {
     if (!this.rightClipId) {
       this.rightClipId = generateId("clip");
     }
+    const isCaptionProjection = (clip as TextClip).textRole === "caption" && Boolean((clip as TextClip).captionCueId);
+    if (isCaptionProjection && !this.rightCueId) this.rightCueId = generateId("caption-cue");
 
     // Partition keyframes and reset inner cut audio fades so splits remain seamless
     const leftVisualKeyframes = clip.visualKeyframes
@@ -178,6 +254,7 @@ export class SplitClipCommand implements Command {
       ...(leftVisualKeyframes ? { visualKeyframes: leftVisualKeyframes } : {}),
       ...(leftVolumeKeyframes ? { volumeKeyframes: leftVolumeKeyframes } : {}),
       ...(leftMarkers ? { markers: leftMarkers } : {}),
+      ...(isCaptionProjection ? { captionCueId: (clip as TextClip).captionCueId } : {}),
     };
 
     // Create RIGHT split with new ID
@@ -200,6 +277,7 @@ export class SplitClipCommand implements Command {
       ...(rightVisualKeyframes ? { visualKeyframes: rightVisualKeyframes } : {}),
       ...(rightVolumeKeyframes ? { volumeKeyframes: rightVolumeKeyframes } : {}),
       ...(rightMarkers ? { markers: rightMarkers } : {}),
+      ...(isCaptionProjection ? { captionCueId: this.rightCueId ?? undefined } : {}),
     };
 
     const updatedTransitions = state.transitions?.map((t) => {
@@ -225,8 +303,16 @@ export class SplitClipCommand implements Command {
         leftClip,
         rightClip,
       ],
+      captionTracks: this.afterCaptionTracks ?? splitCaptionCueTracks(
+        state.captionTracks,
+        clip,
+        snappedSplitTime,
+        this.rightCueId ?? "",
+      ),
       epoch: state.epoch + 1, // ✅ Epoch increment inside command
     };
+
+    if (!this.afterCaptionTracks) this.afterCaptionTracks = cloneCaptionTracks(nextState.captionTracks);
 
     if (updatedTransitions !== undefined) {
       nextState.transitions = updatedTransitions;
@@ -259,6 +345,9 @@ export class SplitClipCommand implements Command {
       this.frameRate,
       this.splitTime,
       this.originalClipIndex,
+      this.beforeCaptionTracks,
+      this.afterCaptionTracks,
+      this.rightCueId,
     );
   }
 
@@ -273,6 +362,9 @@ export class SplitClipCommand implements Command {
       leftClipId: this.leftClipId,
       rightClipId: this.rightClipId,
       originalClipIndex: this.originalClipIndex,
+      beforeCaptionTracks: this.beforeCaptionTracks,
+      afterCaptionTracks: this.afterCaptionTracks,
+      rightCueId: this.rightCueId,
       // Keep newClipId for backward compatibility with old saved projects
       newClipId: this.rightClipId,
     };
@@ -299,6 +391,9 @@ export class SplitClipCommand implements Command {
       cmd.rightClipId = data.newClipId;
     }
     cmd.originalClipIndex = data.originalClipIndex ?? -1;
+    cmd.beforeCaptionTracks = data.beforeCaptionTracks;
+    cmd.afterCaptionTracks = data.afterCaptionTracks;
+    cmd.rightCueId = data.rightCueId ?? null;
 
     return cmd;
   }
@@ -315,6 +410,8 @@ class MergeSplitClipsCommand implements Command {
   readonly timestamp: number;
   readonly undoable: boolean = true;
   private readonly originalClip: Clip;
+  private readonly beforeCaptionTracks?: CaptionTrack[];
+  private readonly afterCaptionTracks?: CaptionTrack[];
 
   constructor(
     private readonly leftClipId: string,
@@ -324,11 +421,16 @@ class MergeSplitClipsCommand implements Command {
     // TL-BUG-002 fix: Store the exact split time for correct invert()
     private readonly splitTime?: number,
     private readonly originalClipIndex: number = -1,
+    beforeCaptionTracks?: CaptionTrack[],
+    afterCaptionTracks?: CaptionTrack[],
+    private readonly rightCueId?: string | null,
   ) {
     this.id = generateCommandId();
     this.label = "Merge Split Clips";
     this.timestamp = Date.now();
     this.originalClip = cloneClipSnapshot(originalClip);
+    this.beforeCaptionTracks = cloneCaptionTracks(beforeCaptionTracks);
+    this.afterCaptionTracks = cloneCaptionTracks(afterCaptionTracks);
   }
 
   apply(state: TimelineState): TimelineState {
@@ -344,6 +446,7 @@ class MergeSplitClipsCommand implements Command {
     return {
       ...state,
       clips,
+      captionTracks: this.beforeCaptionTracks ?? state.captionTracks,
       epoch: state.epoch + 1, // ✅ Epoch increment inside command
     };
   }
@@ -362,6 +465,9 @@ class MergeSplitClipsCommand implements Command {
     // Preserve the same clip IDs so redo produces identical clips
     (cmd as any).leftClipId = this.leftClipId;
     (cmd as any).rightClipId = this.rightClipId;
+    (cmd as any).rightCueId = this.rightCueId ?? null;
+    (cmd as any).beforeCaptionTracks = cloneCaptionTracks(this.beforeCaptionTracks);
+    (cmd as any).afterCaptionTracks = cloneCaptionTracks(this.afterCaptionTracks);
     return cmd;
   }
 
@@ -375,6 +481,9 @@ class MergeSplitClipsCommand implements Command {
       // TL-BUG-002 fix: Serialize splitTime for correct deserialized invert()
       splitTime: this.splitTime,
       originalClipIndex: this.originalClipIndex,
+      beforeCaptionTracks: this.beforeCaptionTracks,
+      afterCaptionTracks: this.afterCaptionTracks,
+      rightCueId: this.rightCueId,
     };
   }
 
@@ -386,6 +495,9 @@ class MergeSplitClipsCommand implements Command {
       data.frameRate || 30,
       data.splitTime,
       data.originalClipIndex ?? -1,
+      data.beforeCaptionTracks,
+      data.afterCaptionTracks,
+      data.rightCueId ?? null,
     );
   }
 }

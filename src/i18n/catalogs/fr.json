@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "Transfert mobile (LAN)",
   "commandPalette.toggleTheme": "Basculer le thème clair / sombre",
   "commandPalette.undo": "Annuler",
-  "commandPalette.redo": "Rétablir"
+  "commandPalette.redo": "Rétablir",
+  "captions.director.title": "Directeur cinétique",
+  "captions.director.intensity": "Intensité du budget Director",
+  "captions.director.subtle": "Subtile",
+  "captions.director.balanced": "Équilibrée",
+  "captions.director.heavy": "Forte",
+  "captions.director.suggest": "Suggérer des moments",
+  "captions.director.acceptAll": "Tout accepter"
 }

@@ -13,6 +13,8 @@ import path from "node:path";
 const FORBIDDEN_MARKERS = [
   "x-clypra-perf-token",
   "/debug/run_export",
+  "CLYPRA_KINETIC_V1",
+  "__CLYPRA_KINETIC_V1",
 ];
 
 function findReleaseBinaries(rootDir) {

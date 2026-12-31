@@ -5,9 +5,13 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Clip } from "@/types";
+import type { TextClip } from "@/types";
+import type { CaptionTrack } from "@/types/captions";
+import { syncCaptionProjection } from "@/core/captions/captionProjection";
 
 interface TimelineState {
   clips: Clip[];
+  captionTracks?: CaptionTrack[];
   epoch: number;
 }
 
@@ -32,18 +36,23 @@ export class TrimClipCommand implements Command {
   }
 
   apply(state: TimelineState): TimelineState {
+    let trimmedClip: Clip | undefined;
+    const clips = state.clips.map((clip) => {
+      if (clip.id !== this.clipId) return clip;
+      trimmedClip = {
+        ...clip,
+        trimIn: this.newTrimIn,
+        trimOut: this.newTrimOut,
+        duration: this.newDuration,
+      };
+      return trimmedClip;
+    });
     return {
       ...state,
-      clips: state.clips.map((clip) =>
-        clip.id === this.clipId
-          ? {
-              ...clip,
-              trimIn: this.newTrimIn,
-              trimOut: this.newTrimOut,
-              duration: this.newDuration,
-            }
-          : clip,
-      ),
+      clips,
+      captionTracks: trimmedClip
+        ? syncCaptionProjection(state.captionTracks, trimmedClip as TextClip)
+        : state.captionTracks,
       epoch: state.epoch + 1, // ✅ Epoch increment inside command
     };
   }

@@ -577,10 +577,28 @@ struct NativeLayerSpec<'a> {
     is_premultiplied: bool,
 }
 
+fn blur_params_v1_requested(layer: &NativeProjectRasterLayer) -> Option<f32> {
+    if layer.blur_params_version == 1 && layer.blur_radius_px.is_finite() && layer.blur_radius_px > 0.25 {
+        Some(layer.blur_radius_px)
+    } else {
+        None
+    }
+}
+
 fn body_effect_from_snapshot(snapshot: Option<&BodyEffectSnapshot>) -> BodyEffectUniforms {
     let Some(effect) = snapshot else {
         return BodyEffectUniforms::default();
     };
+    if effect.matte_params_version == 1
+        && matches!(effect.renderer.as_str(), "body_cutout" | "subject_cutout")
+    {
+        return BodyEffectUniforms::spatial_cutout_v1(
+            effect.strength,
+            effect.radius,
+            effect.time,
+            effect.output_width_px.max(1.0),
+        );
+    }
     let renderer_type = match effect.renderer.as_str() {
         "body_outline" => 1.0,
         "body_glow" | "body_segmentation_glow" => 2.0,
@@ -2756,6 +2774,14 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             resolve_native_lut(layer.color_grade.as_ref(), lut_cache.as_ref()).unwrap_or(None)
         })
         .collect();
+    // Slice (b): optional kinetic `layer_plane == "behind"` orders strictly below
+    // any active subject cutout layer (`body_cutout`/`subject_cutout`), while
+    // `layer_plane == None` preserves exact legacy z_index.
+    let cutout_min_z = specs
+        .iter()
+        .filter(|s| s.body_effect.params[0] >= 3.5 && s.body_effect.params[0] <= 9.5)
+        .map(|s| s.z_index)
+        .min();
     for ((layer, view), raster_lut) in request
         .raster_layers
         .iter()
@@ -2763,9 +2789,17 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         .filter(|(layer, _)| !layer.is_mask)
         .zip(raster_luts.iter())
     {
-        let raster_color_grade = ColorGradeUniforms {
+        let mut raster_color_grade = ColorGradeUniforms {
             compare_wipe_px,
             ..color_grade_from_snapshot(layer.color_grade.as_ref())
+        };
+        if let Some(radius_px) = blur_params_v1_requested(layer) {
+            raster_color_grade.blur_strength = 1.0;
+            raster_color_grade.blur_radius = radius_px;
+        }
+        let effective_z = match (layer.layer_plane.as_deref(), cutout_min_z) {
+            (Some("behind"), Some(cz)) if layer.z_index >= cz => cz - 1,
+            _ => layer.z_index,
         };
         specs.push(NativeLayerSpec {
             view,
@@ -2775,7 +2809,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             height: layer.display_height(),
             rotation: layer.rotation,
             opacity: layer.opacity,
-            z_index: layer.z_index,
+            z_index: effective_z,
             blend_mode: &layer.blend_mode,
             crop: CropMargins::default(),
             color_grade: raster_color_grade,
@@ -2783,7 +2817,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             body_effect: BodyEffectUniforms::default(),
             lut: raster_lut.clone(),
             grain_seed: 0.0,
-            is_premultiplied: false,
+            is_premultiplied: layer.is_premultiplied,
         });
     }
     for (text_layer, (view, (width, height))) in request
@@ -6140,6 +6174,11 @@ pub(crate) async fn present_native_frame_internal(
             resolve_native_lut(layer.color_grade.as_ref(), lut_cache.as_ref()).unwrap_or(None)
         })
         .collect();
+    let legacy_cutout_min_z = specs
+        .iter()
+        .filter(|s| s.body_effect.params[0] >= 3.5 && s.body_effect.params[0] <= 9.5)
+        .map(|s| s.z_index)
+        .min();
     for ((layer, view), raster_lut) in legacy_request
         .raster_layers
         .iter()
@@ -6147,9 +6186,17 @@ pub(crate) async fn present_native_frame_internal(
         .filter(|(layer, _)| !layer.is_mask)
         .zip(raster_luts.iter())
     {
-        let raster_color_grade = ColorGradeUniforms {
+        let mut raster_color_grade = ColorGradeUniforms {
             compare_wipe_px,
             ..color_grade_from_snapshot(layer.color_grade.as_ref())
+        };
+        if let Some(radius_px) = blur_params_v1_requested(layer) {
+            raster_color_grade.blur_strength = 1.0;
+            raster_color_grade.blur_radius = radius_px;
+        }
+        let effective_z = match (layer.layer_plane.as_deref(), legacy_cutout_min_z) {
+            (Some("behind"), Some(cz)) if layer.z_index >= cz => cz - 1,
+            _ => layer.z_index,
         };
         specs.push(NativeLayerSpec {
             view,
@@ -6159,7 +6206,7 @@ pub(crate) async fn present_native_frame_internal(
             height: layer.display_height(),
             rotation: layer.rotation,
             opacity: layer.opacity,
-            z_index: layer.z_index,
+            z_index: effective_z,
             blend_mode: &layer.blend_mode,
             crop: CropMargins::default(),
             color_grade: raster_color_grade,
@@ -6167,7 +6214,7 @@ pub(crate) async fn present_native_frame_internal(
             body_effect: BodyEffectUniforms::default(),
             lut: raster_lut.clone(),
             grain_seed: 0.0,
-            is_premultiplied: false,
+            is_premultiplied: layer.is_premultiplied,
         });
     }
     for (text_layer, (view, (width, height))) in legacy_request

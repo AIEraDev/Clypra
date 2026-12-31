@@ -1,0 +1,295 @@
+{
+  "id": "project-kinetic-intro-pop-25w-1080p",
+  "name": "Intro Pop v1 Realistic 25w (7 beats @ 1080p)",
+  "created_at": 1700000000000,
+  "modified_at": 1700000000000,
+  "aspect_ratio": "16:9",
+  "canvas_width": 1920,
+  "canvas_height": 1080,
+  "frame_rate": 30,
+  "duration": 10,
+  "timeline_schema_version": 1,
+  "audio_model_version": 1,
+  "caption_model_version": 2,
+  "caption_tracks": [],
+  "transcripts": {},
+  "transitions": [],
+  "gaps": [],
+  "markers": [],
+  "main_video_track_id": "track-kinetic-bg",
+  "media_assets": [
+    {
+      "id": "asset-kinetic-bg",
+      "name": "image_corner_markers_1080p.png",
+      "path": "tests/fixtures/perf/image_corner_markers_1080p.png",
+      "type": "image",
+      "duration": 10,
+      "width": 1920,
+      "height": 1080
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track-kinetic-text",
+      "type": "text",
+      "name": "Intro Pop 25w",
+      "muted": false,
+      "locked": false,
+      "visible": true,
+      "height": 50
+    },
+    {
+      "id": "track-kinetic-bg",
+      "type": "video",
+      "name": "Background",
+      "muted": false,
+      "locked": false,
+      "visible": true,
+      "height": 80
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip-kinetic-bg",
+      "kind": "image",
+      "trackId": "track-kinetic-bg",
+      "mediaId": "asset-kinetic-bg",
+      "name": "Background",
+      "startTime": 0,
+      "duration": 10,
+      "trimIn": 0,
+      "trimOut": 10
+    },
+    {
+      "id": "clip-intropop-b0",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 1",
+      "startTime": 0,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 240,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "Great video intros",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-intropop-b1",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 2",
+      "startTime": 1.429,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 420,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "grab attention right",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FACC15",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "fade",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-intropop-b2",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 3",
+      "startTime": 2.857,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 680,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "away using crisp",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-intropop-b3",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 4",
+      "startTime": 4.286,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 240,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "timing subtle motion blur",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FACC15",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-intropop-b4",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 5",
+      "startTime": 5.714,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 420,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "emphasised keywords dynamic placement",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "fade",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-intropop-b5",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 6",
+      "startTime": 7.143,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 680,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "and clean readable typography",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FACC15",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-intropop-b6",
+      "kind": "text",
+      "trackId": "track-kinetic-text",
+      "mediaId": "",
+      "name": "Intro Pop Beat 7",
+      "startTime": 8.571,
+      "duration": 1.429,
+      "trimIn": 0,
+      "trimOut": 1.429,
+      "x": 192,
+      "y": 240,
+      "width": 1536,
+      "height": 220,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "built for every creator",
+      "fontSize": 78,
+      "fontFamily": "Inter Variable",
+      "fontWeight": 800,
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.42,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.28,
+        "easing": "ease-in"
+      }
+    }
+  ]
+}

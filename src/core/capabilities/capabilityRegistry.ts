@@ -296,3 +296,37 @@ export function getVisiblePropertyTabs(
 
   return [];
 }
+
+/**
+ * Kinetic typography capability keys declared on v4+ templates and queried
+ * across desktop (macOS/Windows/Linux) and mobile (iOS/Android) clients.
+ * Extends the existing capabilityRegistry — never a parallel registry.
+ */
+export type KineticCapabilityKey =
+  | "text.retainedLayers"
+  | "text.gpuBlur"
+  | "text.behindSubject.clymatte"
+  | "text.springBezier"
+  | "text.graphemeTracking"
+  | "text.spans"
+  | "text.wordTimingsCanonical";
+
+export const KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH = 0.012 as const;
+
+export function getClientKineticCapabilities(): Record<KineticCapabilityKey, boolean> & {
+  maxBlurFractionOfWidth: number;
+} {
+  const hasSegmenter =
+    typeof Intl !== "undefined" &&
+    typeof (Intl as { Segmenter?: unknown }).Segmenter === "function";
+  return {
+    "text.retainedLayers": true,
+    "text.gpuBlur": true,
+    "text.behindSubject.clymatte": true,
+    "text.springBezier": true,
+    "text.graphemeTracking": hasSegmenter,
+    "text.spans": true,
+    "text.wordTimingsCanonical": true,
+    maxBlurFractionOfWidth: KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH,
+  };
+}

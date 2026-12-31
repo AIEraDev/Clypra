@@ -19,10 +19,14 @@ import type {
   TemplateElement,
 } from "./types";
 import {
+  KINETIC_TICKS_PER_SECOND,
   resolveTextTemplateArtifact,
+  solveKineticChoreography,
   type TextTemplateArtifact,
 } from "@clypra-studio/engine";
 import { calculateOptimalTemplateLayout } from "@/core/render/templateScale";
+import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
+import { computeDefaultKineticDurationSec } from "./kineticV1DevFlag";
 
 export interface InstantiateTemplateOptions {
   /** Target timeline track ID */
@@ -46,10 +50,32 @@ export function instantiateTemplate(
 ): Clip {
   // Legacy definitions still instantiate through the compatibility adapter;
   // only a canonical artifact gets the first-class clip representation.
-  const artifact = resolveTextTemplateArtifact(template, {
-    allowLegacy: false,
-  });
+  const artifact =
+    resolveTextTemplateArtifact(template, { allowLegacy: false }) ??
+    resolveTextTemplateArtifact((template as any)?.templateData, {
+      allowLegacy: false,
+    });
   if (artifact) {
+    const rawDoc = ((template as any)?.templateData?.document ??
+      (template as any)?.document) as Record<string, any> | undefined;
+    if (rawDoc?.choreography && !(artifact.document as any).choreography) {
+      (artifact.document as any).choreography = cloneSerializable(rawDoc.choreography);
+      if (rawDoc.requiredCapabilities) {
+        (artifact.document as any).requiredCapabilities = cloneSerializable(rawDoc.requiredCapabilities);
+      }
+      if (rawDoc.optionalCapabilities) {
+        (artifact.document as any).optionalCapabilities = cloneSerializable(rawDoc.optionalCapabilities);
+      }
+      if (rawDoc.engineMinVersion) {
+        (artifact.document as any).engineMinVersion = rawDoc.engineMinVersion;
+      }
+      if (rawDoc.matteNeed) {
+        (artifact.document as any).matteNeed = rawDoc.matteNeed;
+      }
+      if (rawDoc.maxBlurFractionOfWidth !== undefined) {
+        (artifact.document as any).maxBlurFractionOfWidth = rawDoc.maxBlurFractionOfWidth;
+      }
+    }
     return instantiateTextTemplateArtifact(artifact, options);
   }
   const compoundId = generateId("compound");
@@ -184,9 +210,38 @@ export function instantiateTextTemplateArtifact(
   // The authored duration is the default for every policy. Stretch/trim/loop
   // describe how a later duration change behaves; they do not erase the
   // template's authored starting duration.
-  const duration = artifact.timing.duration;
+  const choreography = (artifact.document as any)?.choreography;
+  const speedVal = typeof controlValues.speed === "number" ? controlValues.speed : 1.0;
+  const prelimPlan = choreography
+    ? solveKineticChoreography(
+        choreography,
+        {
+          text:
+            options.customization?.primaryText ||
+            (Object.values(controlValues).find(
+              (val) => typeof val === "string" && val.trim().length > 0,
+            ) as string) ||
+            textNodes[0]?.text ||
+            "",
+          targetDurationTicks: Math.round(artifact.timing.duration * KINETIC_TICKS_PER_SECOND),
+          canvasWidth: options.canvasWidth || artifact.document?.canvas?.width || 1920,
+          canvasHeight: options.canvasHeight || artifact.document?.canvas?.height || 1080,
+          fps: artifact.document?.canvas?.fps ?? 30,
+          speed: speedVal,
+        },
+        {
+          templateId: artifact.metadata.id,
+          requiredCapabilities: (artifact.document as any)?.requiredCapabilities,
+          optionalCapabilities: (artifact.document as any)?.optionalCapabilities,
+        },
+      )
+    : undefined;
+  const duration = prelimPlan
+    ? computeDefaultKineticDurationSec(prelimPlan.beats.length, speedVal)
+    : artifact.timing.duration;
 
   const primaryText =
+    options.customization?.primaryText ||
     (Object.values(controlValues).find(
       (val) => typeof val === "string" && val.trim().length > 0,
     ) as string) ||
@@ -210,6 +265,33 @@ export function instantiateTextTemplateArtifact(
     canvasHeight,
     controlValues,
   );
+
+  const resolvedChoreography = choreography
+    ? solveKineticChoreography(
+        choreography,
+        {
+          text: primaryText || cleanLabel,
+          targetDurationTicks: Math.round(duration * KINETIC_TICKS_PER_SECOND),
+          canvasWidth,
+          canvasHeight,
+          fps: artifact.document?.canvas?.fps ?? 30,
+          speed: typeof controlValues.speed === "number" ? controlValues.speed : undefined,
+          accentColor:
+            typeof controlValues.accentColor === "string"
+              ? controlValues.accentColor
+              : options.customization?.primaryColor,
+          fontFamily:
+            typeof controlValues.fontFamily === "string" && controlValues.fontFamily.trim()
+              ? resolveCanonicalFamily(controlValues.fontFamily)
+              : undefined,
+        },
+        {
+          templateId: artifact.metadata.id,
+          requiredCapabilities: (artifact.document as any)?.requiredCapabilities,
+          optionalCapabilities: (artifact.document as any)?.optionalCapabilities,
+        },
+      )
+    : undefined;
 
   return {
     id: generateId("text-template"),
@@ -247,6 +329,7 @@ export function instantiateTextTemplateArtifact(
       }),
     ),
     compoundPreview: artifact.previews?.thumbnailUrl,
+    ...(resolvedChoreography ? { resolvedChoreography, kineticOverrides: {} } : {}),
   } as Clip;
 }
 

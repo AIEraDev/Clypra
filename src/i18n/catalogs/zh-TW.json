@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "手機傳輸 (LAN)",
   "commandPalette.toggleTheme": "切換淺色 / 深色主題",
   "commandPalette.undo": "復原",
-  "commandPalette.redo": "重做"
+  "commandPalette.redo": "重做",
+  "captions.director.title": "動態導演",
+  "captions.director.intensity": "Director 預算強度",
+  "captions.director.subtle": "柔和",
+  "captions.director.balanced": "平衡",
+  "captions.director.heavy": "強烈",
+  "captions.director.suggest": "建議片段",
+  "captions.director.acceptAll": "全部接受"
 }

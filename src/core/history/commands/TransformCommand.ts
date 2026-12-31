@@ -7,13 +7,16 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Clip } from "@/types";
+import type { TextClip } from "@/types";
 import { synchronizeClipAudioProperties } from "@/types/audio";
+import { syncCaptionProjection } from "@/core/captions/captionProjection";
 
 /**
  * Timeline state interface (minimal - only what we need).
  */
 interface TimelineState {
   clips: Clip[];
+  captionTracks?: import("@/types/captions").CaptionTrack[];
   epoch: number;
 }
 
@@ -86,6 +89,10 @@ export class TransformClipCommand implements Command {
         if (clip.id !== this.clipId) return clip;
         return cloneClipSnapshot(this.afterSnapshot!);
       }),
+      captionTracks: syncCaptionProjection(
+        state.captionTracks,
+        this.afterSnapshot as TextClip,
+      ),
       epoch: state.epoch + 1,
     };
   }

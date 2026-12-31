@@ -93,6 +93,14 @@ pub struct NativeProjectRasterLayer {
     pub is_mask: bool,
     #[serde(default)]
     pub is_text: bool,
+    #[serde(default)]
+    pub is_premultiplied: bool,
+    #[serde(default)]
+    pub layer_plane: Option<String>,
+    #[serde(default)]
+    pub blur_params_version: u32,
+    #[serde(default)]
+    pub blur_radius_px: f32,
 }
 
 impl NativeProjectRasterLayer {
@@ -593,6 +601,10 @@ pub fn to_video_project_request(
             color_grade: layer.color_grade.clone(),
             is_mask: layer.is_mask,
             is_text: layer.is_text,
+            is_premultiplied: layer.is_premultiplied,
+            layer_plane: layer.layer_plane.clone(),
+            blur_params_version: layer.blur_params_version,
+            blur_radius_px: layer.blur_radius_px,
         })
         .collect();
     let text_layers = request

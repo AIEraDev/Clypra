@@ -69,6 +69,23 @@ export function requiresLookaheadForScenario(scenarioName) {
     "project-text-effect",
     "project-text-template",
     "project-release8-text-performance",
+    "project-kinetic-text-1-1080p",
+    "project-kinetic-text-5-1080p",
+    "project-kinetic-text-10-1080p",
+    "project-kinetic-text-25-1080p",
+    "project-kinetic-text-1-4k",
+    "project-kinetic-text-5-4k",
+    "project-kinetic-text-10-4k",
+    "project-kinetic-text-25-4k",
+    "project-kinetic-sustained-1-1080p",
+    "project-kinetic-sustained-5-1080p",
+    "project-kinetic-sustained-10-1080p",
+    "project-kinetic-sustained-25-1080p",
+    "project-kinetic-sustained-1-4k",
+    "project-kinetic-sustained-5-4k",
+    "project-kinetic-sustained-10-4k",
+    "project-kinetic-sustained-25-4k",
+    "project-kinetic-intro-pop-25w-1080p",
     "project-image",
     "project-audio",
   ].includes(scenarioName);
@@ -159,6 +176,142 @@ export function resolveScenarioSpec(scenarioName, mediaDir = "tests/fixtures/per
       projectFile: "project-release8-text-performance.json",
       mediaFile: "image_corner_markers_1080p.png",
       description: "Release 8 acceptance: three animated text layers at 1080p/30fps",
+    },
+    "project-kinetic-text-1-1080p": {
+      name: "project-kinetic-text-1-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-1-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 1 visible text element at 1080p/30fps",
+    },
+    "project-kinetic-text-5-1080p": {
+      name: "project-kinetic-text-5-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-5-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 5 visible text elements at 1080p/30fps",
+    },
+    "project-kinetic-text-10-1080p": {
+      name: "project-kinetic-text-10-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-10-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 10 visible text elements at 1080p/30fps",
+    },
+    "project-kinetic-text-25-1080p": {
+      name: "project-kinetic-text-25-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-25-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 25 visible text elements at 1080p/30fps",
+    },
+    "project-kinetic-text-1-4k": {
+      name: "project-kinetic-text-1-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-1-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 1 visible text element at 4K/30fps",
+    },
+    "project-kinetic-text-5-4k": {
+      name: "project-kinetic-text-5-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-5-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 5 visible text elements at 4K/30fps",
+    },
+    "project-kinetic-text-10-4k": {
+      name: "project-kinetic-text-10-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-10-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 10 visible text elements at 4K/30fps",
+    },
+    "project-kinetic-text-25-4k": {
+      name: "project-kinetic-text-25-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-text-25-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic typography perf: 25 visible text elements at 4K/30fps",
+    },
+    "project-kinetic-sustained-1-1080p": {
+      name: "project-kinetic-sustained-1-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-1-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 1 element animating over full 8s @ 1080p/30fps",
+    },
+    "project-kinetic-sustained-5-1080p": {
+      name: "project-kinetic-sustained-5-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-5-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 5 elements staggered over full 8s @ 1080p/30fps",
+    },
+    "project-kinetic-sustained-10-1080p": {
+      name: "project-kinetic-sustained-10-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-10-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 10 elements staggered over full 8s @ 1080p/30fps",
+    },
+    "project-kinetic-sustained-25-1080p": {
+      name: "project-kinetic-sustained-25-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-25-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 25 elements staggered over full 8s @ 1080p/30fps",
+    },
+    "project-kinetic-sustained-1-4k": {
+      name: "project-kinetic-sustained-1-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-1-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 1 element animating over full 8s @ 4K/30fps",
+    },
+    "project-kinetic-sustained-5-4k": {
+      name: "project-kinetic-sustained-5-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-5-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 5 elements staggered over full 8s @ 4K/30fps",
+    },
+    "project-kinetic-sustained-10-4k": {
+      name: "project-kinetic-sustained-10-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-10-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 10 elements staggered over full 8s @ 4K/30fps",
+    },
+    "project-kinetic-sustained-25-4k": {
+      name: "project-kinetic-sustained-25-4k",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-sustained-25-4k.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic sustained animation: 25 elements staggered over full 8s @ 4K/30fps",
+    },
+    "project-kinetic-intro-pop-25w-1080p": {
+      name: "project-kinetic-intro-pop-25w-1080p",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-kinetic-intro-pop-25w-1080p.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Kinetic realistic fixture: 25-word Intro Pop v1 (7 beats over 10s @ 1080p/30fps)",
     },
     "project-stacked-2": {
       name: "project-stacked-2",
@@ -308,8 +461,12 @@ export async function runPreflight(options = {}) {
     gitDirty = statusOut.trim().length > 0;
   } catch {}
 
-  // 3. Manifest validation & auto-generation if missing
+  // 3. Manifest validation & auto-generation (never rewrite tracked manifests in read-only mode)
+  const allowRegenerate = options.allowRegenerate !== false;
   if (!(await fileExists(manifestPath))) {
+    if (!allowRegenerate) {
+      return { gitSha, gitDirty, manifestOk: false };
+    }
     await generateMediaFixtures(mediaDir);
     await generateProjectFixtures(projectsDir, mediaDir);
     await generateManifest(mediaDir, projectsDir, manifestPath);
@@ -317,6 +474,9 @@ export async function runPreflight(options = {}) {
 
   const manifestCheck = await verifyManifest(mediaDir, projectsDir, manifestPath);
   if (!manifestCheck.ok) {
+    if (!allowRegenerate) {
+      return { gitSha, gitDirty, manifestOk: false };
+    }
     // Regenerate if out of sync
     await generateMediaFixtures(mediaDir);
     await generateProjectFixtures(projectsDir, mediaDir);

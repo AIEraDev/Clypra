@@ -1392,5 +1392,12 @@
   "commandPalette.openTransfer": "スマホ転送 (LAN)",
   "commandPalette.toggleTheme": "ライト / ダークテーマを切替",
   "commandPalette.undo": "元に戻す",
-  "commandPalette.redo": "やり直す"
+  "commandPalette.redo": "やり直す",
+  "captions.director.title": "キネティックディレクター",
+  "captions.director.intensity": "Director予算の強さ",
+  "captions.director.subtle": "控えめ",
+  "captions.director.balanced": "標準",
+  "captions.director.heavy": "強め",
+  "captions.director.suggest": "候補を提案",
+  "captions.director.acceptAll": "すべて適用"
 }

@@ -579,7 +579,48 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
                 let particles = particle_shape * particle_mask * layer.body_effect.params.y;
                 rgb = clamp(rgb + layer.body_effect.color.xyz * particles, vec3<f32>(0.0), vec3<f32>(1.0));
             }
+        } else if (body_type >= 8.5) {
+            // matte_params_version = 1 (type 9.0, IN-PLACE separable refactor):
+            // Real spatial morphological choke in output-width units.
+            // Spatial feather is performed upstream as a true 2-pass separable 1D Gaussian
+            // (`SeparableBlurPipeline::encode_blur_passes_with_sigma`, sigma_px = feather_px / 2.5631)
+            // eliminating the sparse 9x9 stair-step (63/255 -> <=8/255) and 369ms 4K cost.
+            //   params.y = strength [0..1]
+            //   params.z = feather_fraction_of_output_width [0..0.05] (handled by separable pass)
+            //   params.w = choke_fraction_of_output_width [-0.02..0.02] (+ erode, - dilate)
+            //   color.x  = output_width_px (resolution-independent UV conversion)
+            let out_w = max(layer.body_effect.color.x, 1.0);
+            let mask_inv_dim = vec2<f32>(1.0) / max(body_dimensions, vec2<f32>(1.0));
+            let choke_frac = clamp(layer.body_effect.params.w, -0.02, 0.02);
+            var m = center_mask;
+            if (abs(choke_frac) > 1e-6) {
+                let radius_uv = vec2<f32>(abs(choke_frac) * out_w) * mask_inv_dim;
+                let use_mid_ring = abs(choke_frac) > 0.004;
+                let mid_uv = radius_uv * 0.5;
+                for (var ci: i32 = 0; ci < 8; ci = ci + 1) {
+                    let ang = f32(ci) * 0.7853981634; // 2*pi / 8
+                    let dir = vec2<f32>(cos(ang), sin(ang));
+                    let s_outer = sample_body_mask(sample_uv + dir * radius_uv);
+                    if (choke_frac > 0.0) {
+                        m = min(m, s_outer);
+                        if (use_mid_ring) {
+                            m = min(m, sample_body_mask(sample_uv + dir * mid_uv));
+                        }
+                    } else {
+                        m = max(m, s_outer);
+                        if (use_mid_ring) {
+                            m = max(m, sample_body_mask(sample_uv + dir * mid_uv));
+                        }
+                    }
+                }
+            }
+            let cutout_alpha = clamp(m, 0.0, 1.0) * layer.body_effect.params.y;
+            keyed_color.a = keyed_color.a * cutout_alpha;
+            if (keyed_color.a <= 0.0001) {
+                discard;
+            }
         } else {
+            // Legacy matte_params_version = 0 (bit-identical to pre-3b):
             // Type 4: body_cutout / subject isolation
             // Type 5..8: body_cutout + real-time silhouette stroke
             //   5.0 = Straight (crisp solid outline)

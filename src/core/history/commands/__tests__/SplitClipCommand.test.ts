@@ -7,7 +7,9 @@
 
 import { describe, it, expect } from "vitest";
 import { SplitClipCommand } from "../SplitClipCommand";
-import type { Clip } from "@/types";
+import type { Clip, TextClip } from "@/types";
+import type { CaptionTrack } from "@/types/captions";
+import type { ResolvedChoreographyPlan } from "@clypra-studio/engine";
 
 describe("SplitClipCommand", () => {
   const createTestClip = (overrides?: Partial<Clip>): Clip => ({
@@ -53,6 +55,56 @@ describe("SplitClipCommand", () => {
 
       // Original clip should be removed
       expect(newState.clips.find((c) => c.id === "clip-1")).toBeUndefined();
+    });
+
+    it("splits a canonical caption cue with its timeline projection and restores it on undo", () => {
+      const clip = {
+        ...createTestClip(),
+        id: "caption-clip",
+        kind: "text",
+        textRole: "caption",
+        captionCueId: "cue-1",
+        text: "One two three four",
+      } as Clip & Partial<TextClip>;
+      const track: CaptionTrack = {
+        id: "captions",
+        captionModelVersion: 2,
+        name: "Captions",
+        visible: true,
+        locked: false,
+        defaultStyle: {
+          text: "", fontFamily: "Inter Variable", fontSize: 36, color: "#fff",
+          align: "center", verticalAlign: "middle", fontWeight: 700,
+          fontStyle: "normal", lineHeight: 1.25, letterSpacing: 0,
+        },
+        cues: [{ id: "cue-1", startTicks: 0, endTicks: 10_000_000, text: "One two three four", styleVersion: 1, timingSource: "typed", groupId: "group-1" }],
+        kineticGroups: [{
+          id: "group-1", cueIds: ["cue-1"], packId: "kinetic-captions-v1", presetId: "intro-pop-v1",
+          rendererVersion: "1.7.0", resolvedChoreography: {} as ResolvedChoreographyPlan,
+          kineticOverrides: {},
+        }],
+        directorDecisions: [{ id: "decision-1", source: "director", locked: false, score: 1, reasonCodes: [], directorVersion: "1", presetId: "intro-pop-v1", packId: "kinetic-captions-v1", groupId: "group-1", cueIds: ["cue-1"] }],
+        syntheticWordTicksByCueId: {
+          "cue-1": [
+            { id: "tw_cue-1_0", cueId: "cue-1", text: "One", startTicks: 0, endTicks: 2_500_000 },
+            { id: "tw_cue-1_1", cueId: "cue-1", text: "two", startTicks: 2_500_000, endTicks: 5_000_000 },
+            { id: "tw_cue-1_2", cueId: "cue-1", text: "three", startTicks: 5_000_000, endTicks: 7_500_000 },
+            { id: "tw_cue-1_3", cueId: "cue-1", text: "four", startTicks: 7_500_000, endTicks: 10_000_000 },
+          ],
+        },
+      };
+      const command = new SplitClipCommand("caption-clip", 5, 30, clip);
+      const split = command.apply({ clips: [clip], captionTracks: [track], epoch: 0 });
+      const rightCueId = (split.clips.find((item) => item.id === command.getRightClipId()) as TextClip).captionCueId;
+      expect(split.captionTracks?.[0].cues.map((cue) => cue.text)).toEqual(["One two", "three four"]);
+      expect(split.captionTracks?.[0].cues.map((cue) => cue.groupId)).toEqual(["group-1", "group-1"]);
+      expect(split.captionTracks?.[0].kineticGroups?.[0].cueIds).toEqual(["cue-1", rightCueId]);
+      expect(split.captionTracks?.[0].directorDecisions?.[0].cueIds).toEqual(["cue-1", rightCueId]);
+      expect(split.captionTracks?.[0].cues.map((cue) => cue.startTicks)).toEqual([0, 5_000_000]);
+      expect(Object.keys(split.captionTracks?.[0].syntheticWordTicksByCueId ?? {})).toHaveLength(2);
+      const restored = command.invert().apply(split);
+      expect(restored.captionTracks?.[0].cues).toEqual(track.cues);
+      expect(restored.captionTracks?.[0].syntheticWordTicksByCueId).toEqual(track.syntheticWordTicksByCueId);
     });
 
     it("restores a middle clip to its original array position on undo", () => {

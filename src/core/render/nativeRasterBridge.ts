@@ -43,6 +43,7 @@ import {
   type NativeTextRasterAsset,
 } from "@/components/editor/preview/nativeTextPreview";
 import { normalizeFontSize } from "@/lib/utils/fixedSizing";
+import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 export type TextRenderTracePhase =
   | "session-prewarm"
   | "text-prefetch"
@@ -68,6 +69,14 @@ import {
 } from "@/features/body-effects/bake/clymatteClient";
 import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
 import {
+  resolveKineticBeatLayersAt,
+  orderKineticBeatsWithSubjectMatte,
+  type RetainedKineticBeatEntry,
+  type KineticBeatLayerSnapshot,
+} from "@/core/render/kineticBeatLayers";
+import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
+import type { ResolvedChoreographyPlan } from "@clypra-studio/engine";
+import {
   isBakedBodyEffectRenderer,
   isUsableSubjectMatteStatus,
 } from "@/core/render/subjectMatteLayering";
@@ -85,6 +94,7 @@ type UploadableNativeRaster = NativeRasterLayerSnapshot & {
   expandedPointText?: boolean;
   visualBounds?: NonNullable<NativeTextRasterAsset["visualBounds"]>;
   selectionBoundsTight?: boolean;
+  fontResolved?: boolean;
   timing?: NativeTextRasterAsset["timing"];
 };
 
@@ -188,6 +198,7 @@ function snapshot(asset: UploadableNativeRaster): NativeRasterLayerSnapshot {
     positionMode: _positionMode,
     expandedPointText: _expandedPointText,
     visualBounds: _visualBounds,
+    fontResolved: _fontResolved,
     timing: _timing,
     ...reference
   } = asset;
@@ -299,6 +310,7 @@ export class NativeRasterBridge {
       expandedPointText?: boolean;
       baseWidth?: number;
       baseHeight?: number;
+      rasterScale?: number;
     }
   >();
   private readonly imageCache = new Map<string, Promise<void>>();
@@ -330,6 +342,11 @@ export class NativeRasterBridge {
   private readonly matteInFlightByAssetId = new Map<
     string,
     Promise<NativeRasterLayerSnapshot | null>
+  >();
+  /** Instance-scoped retained kinetic beat cache (3b-i; keyed by rasterKey + scale). */
+  private readonly retainedKineticBeatCache = new Map<
+    string,
+    RetainedKineticBeatEntry
   >();
   /** Latest-request token per source clipId to cancel obsolete scrub reads. */
   private readonly matteLatestTokenByClip = new Map<string, number>();
@@ -370,6 +387,14 @@ export class NativeRasterBridge {
         }),
     );
   private textPreparationGeneration = 0;
+  private readonly textSnapshotTimeByLayerId = new Map<string, number>();
+  private readonly textFreshnessAgeSamplesMs: number[] = [];
+  private readonly textPresentedAssetsInWindow = new Set<string>();
+  private textTelemetryWindowStartMs = 0;
+  private textTelemetryCacheHits = 0;
+  private textTelemetryCacheMisses = 0;
+  private textTelemetryUploadJobs = 0;
+  private textTelemetryUploadBytes = 0;
   /** One active raster plus one latest replacement for real-time playback. */
   private readonly textPreparationScheduler =
     new LatestTextPreparationScheduler<TextPreparationInput>(
@@ -421,6 +446,7 @@ export class NativeRasterBridge {
             scene,
             options.phase ?? "visible-playback",
             options.nonBlockingText === true,
+            options.rasterScale,
           )
         : Promise.resolve([]),
       hasComplexBg
@@ -1290,6 +1316,41 @@ export class NativeRasterBridge {
     return this.assetsById.get(assetId) ?? this.textAssetsById.get(assetId);
   }
 
+  /**
+   * 3b-i: Evaluate a `ResolvedChoreographyPlan` at `tTicks` using only the
+   * engine's `evaluatePlanAt` authority, retaining per-beat bitmaps across
+   * frames and ordering `behind < cutout < front`. Re-rasterises strictly on
+   * content/style `rasterKey` or `rasterScale` miss.
+   */
+  public async evaluateKineticBeatLayers(options: {
+    plan: ResolvedChoreographyPlan;
+    tTicks: number;
+    fps: number;
+    outputWidthPx: number;
+    outputHeightPx: number;
+    rasterScale?: number;
+    hasBakedMatte: boolean;
+    rasterizeBeat: Parameters<typeof resolveKineticBeatLayersAt>[0]["rasterizeBeat"];
+  }): Promise<{
+    snapshots: KineticBeatLayerSnapshot[];
+    reRasterCount: number;
+    cacheHitCount: number;
+    behindCount: number;
+    frontCount: number;
+    orderWithMatte: typeof orderKineticBeatsWithSubjectMatte;
+  }> {
+    const res = await resolveKineticBeatLayersAt({
+      ...options,
+      cache: this.retainedKineticBeatCache,
+    });
+    return { ...res, orderWithMatte: orderKineticBeatsWithSubjectMatte };
+  }
+
+  /** Clears instance-scoped retained kinetic beat entries. */
+  public clearKineticBeatCache(): void {
+    this.retainedKineticBeatCache.clear();
+  }
+
   /** Returns cache outcomes for the most recent text raster request. */
   public getLastTextRasterDiagnostics(): Record<string, NativeRasterCacheStatus> {
     return { ...this.lastTextRasterDiagnostics };
@@ -1299,6 +1360,7 @@ export class NativeRasterBridge {
     scene: EvaluatedScene,
     phase: TextRenderTracePhase,
     nonBlocking: boolean,
+    rasterScale?: number,
   ): Promise<NativeRasterLayerSnapshot[]> {
     this.lastTextRasterDiagnostics = {};
     const layers = scene.visualLayers.filter(
@@ -1306,12 +1368,237 @@ export class NativeRasterBridge {
     );
     if (layers.length === 0) return [];
 
+    const safeScale =
+      typeof rasterScale === "number" &&
+      Number.isFinite(rasterScale) &&
+      rasterScale > 0
+        ? Math.min(4, Math.max(1, rasterScale))
+        : 1;
+    const scaleKeySuffix =
+      safeScale !== 1 ? `:rs=${safeScale.toFixed(3)}` : "";
+
+    // Phase 3g Item 1: When the dev flag is ON, route any text layer carrying
+    // `resolvedChoreography` strictly through `evaluateKineticBeatLayers`
+    // (retained per-beat bitmaps + GPU transform/opacity/blur/layerPlane)
+    // and NEVER through the flattened `templateRasterizerWorkerClient` path.
+    const retainedResults: NativeRasterLayerSnapshot[] = [];
+    const regularLayers: typeof layers = [];
+    const kineticFlagOn = isKineticV1DevEnabled();
+    const hasBakedMatteLayer = scene.visualLayers.some((vl) =>
+      vl.layerType === "media" &&
+      vl.effects?.some((effect) =>
+        effect.renderer === "body_cutout" &&
+        isUsableSubjectMatteStatus(
+          (effect.parameters as { matteArtifact?: { status?: unknown } } | undefined)
+            ?.matteArtifact?.status,
+        ),
+      ),
+    );
+    for (const layer of layers) {
+      const plan = (layer as { resolvedChoreography?: ResolvedChoreographyPlan })
+        .resolvedChoreography;
+      if (kineticFlagOn && plan && Array.isArray(plan.beats)) {
+        const requestsBehind = plan.beats.some(
+          (beat) => beat.layerPlaneIntent === "behind" || beat.layerPlane === "behind",
+        );
+        if (phase === "export" && requestsBehind && !hasBakedMatteLayer) {
+          throw new Error(
+            `[NativeRasterBridge] Export blocked: behind-subject kinetic text on layer "${layer.layerId}" ` +
+              "requires a baked subject matte (.clymatte). Bake the clip before exporting.",
+          );
+        }
+        const outW = Math.max(1, (scene as { canvasWidth?: number }).canvasWidth || 1920);
+        const outH = Math.max(1, (scene as { canvasHeight?: number }).canvasHeight || 1080);
+        const tTicks = Math.max(0, Math.round((layer.time ?? 0) * 1_000_000));
+        const fps = plan.fps > 0 ? plan.fps : 30;
+        const beatOut = await this.evaluateKineticBeatLayers({
+          plan,
+          tTicks,
+          fps,
+          outputWidthPx: outW,
+          outputHeightPx: outH,
+          rasterScale: safeScale,
+          hasBakedMatte: hasBakedMatteLayer,
+          rasterizeBeat: async (beat, spec) => {
+            const boxW = Math.max(16, Math.round(beat.placement.maxWidth * spec.outputWidthPx));
+            const boxH = Math.max(16, Math.round(beat.placement.maxHeight * spec.outputHeightPx));
+            const totalW = boxW + spec.padPx * 2;
+            const totalH = boxH + spec.padPx * 2;
+            const beatLayer: NativeTextLayer = {
+              ...layer,
+              layerId: `${layer.layerId}:${beat.beatId}`,
+              // This is a retained beat bitmap. Strip template identity so it
+              // cannot fall back into TemplateRasterizerWorkerClient and draw
+              // the artifact's pinned default text.
+              clipKind: "text",
+              text: beat.text,
+              width: totalW,
+              height: totalH,
+              x: 0,
+              y: 0,
+              fontFamily: resolveCanonicalFamily(beat.style.fontFamily),
+              fontSize: Math.max(12, Math.round(beat.style.fontSizeFractionOfHeight * spec.outputHeightPx)),
+              fontWeight: beat.style.fontWeight,
+              color: beat.style.color,
+              textAlign: "center",
+              templateId: undefined,
+              templateSnapshot: undefined,
+              templateControlValues: undefined,
+            };
+            const jobStartedMs = performance.now();
+            let rendered: NativeTextRasterAsset;
+            try {
+              rendered = await rasterizeTextLayerForNative(beatLayer, {
+                phase,
+                rasterScale: spec.rasterScale,
+              });
+            } catch (err) {
+              dlog.info("text", "text.raster.job", {
+                layerId: `${layer.layerId}:${beat.beatId}`,
+                kind: textKind(beatLayer),
+                phase,
+                rasterScale: spec.rasterScale,
+                durationMs: Number((performance.now() - jobStartedMs).toFixed(2)),
+                path: "retained",
+                beatKey: spec.cacheKey,
+                outcome: "error",
+              });
+              throw err;
+            }
+            const assetId = `native-text:${spec.cacheKey}`;
+            const bitmapBytes = Math.max(
+              0,
+              (rendered.width || totalW) * (rendered.height || totalH) * 4,
+            );
+            dlog.info("text", "text.raster.job", {
+              layerId: `${layer.layerId}:${beat.beatId}`,
+              kind: textKind(beatLayer),
+              phase,
+              rasterScale: spec.rasterScale,
+              durationMs: Number((performance.now() - jobStartedMs).toFixed(2)),
+              width: rendered.width || totalW,
+              height: rendered.height || totalH,
+              bitmapBytes,
+              fontResolved: rendered.fontResolved ?? !rendered.isFallbackFont,
+              path: "retained",
+              beatKey: spec.cacheKey,
+              outcome: "miss",
+            });
+            const asset: UploadableNativeRaster = {
+              layerId: `${layer.layerId}:${beat.beatId}`,
+              assetId,
+              rgba: rendered.rgba,
+              width: rendered.width || totalW,
+              height: rendered.height || totalH,
+              displayWidth: (rendered.width || totalW) / spec.rasterScale,
+              displayHeight: (rendered.height || totalH) / spec.rasterScale,
+              x: 0,
+              y: 0,
+              rotation: 0,
+              opacity: 1,
+              zIndex: layer.zIndex,
+              blendMode: layer.blendMode,
+              isText: true,
+              fontResolved: rendered.fontResolved ?? !rendered.isFallbackFont,
+            };
+            await this.register(asset);
+            return {
+              assetId,
+              widthPx: asset.width,
+              heightPx: asset.height,
+              padPx: spec.padPx,
+            };
+          },
+        });
+        for (const snap of beatOut.snapshots) {
+          const dispW = snap.widthPx / safeScale;
+          const dispH = snap.heightPx / safeScale;
+          retainedResults.push({
+            layerId: `${layer.layerId}:${snap.beatId}`,
+            assetId: snap.assetId,
+            width: snap.widthPx,
+            height: snap.heightPx,
+            displayWidth: dispW * snap.transform.scaleX,
+            displayHeight: dispH * snap.transform.scaleY,
+            x: snap.transform.translateX * outW - (dispW * snap.transform.scaleX) / 2,
+            y: snap.transform.translateY * outH - (dispH * snap.transform.scaleY) / 2,
+            rotation: snap.transform.rotateDeg,
+            opacity: snap.opacity * (layer.opacity ?? 1),
+            zIndex: layer.zIndex,
+            blendMode: layer.blendMode || "normal",
+            isText: true,
+            layerPlane: snap.layerPlane,
+            blurParamsVersion: snap.blurRadiusPx > 0.25 ? 1 : 0,
+            blurRadiusPx: snap.blurRadiusPx,
+          });
+        }
+        const now = Date.now();
+        if (this.textTelemetryWindowStartMs === 0) {
+          this.textTelemetryWindowStartMs = now;
+        }
+        this.textTelemetryCacheHits += beatOut.cacheHitCount;
+        this.textTelemetryCacheMisses += beatOut.reRasterCount;
+        for (const snap of beatOut.snapshots) {
+          this.textPresentedAssetsInWindow.add(snap.assetId);
+          this.textFreshnessAgeSamplesMs.push(0);
+          if (this.textFreshnessAgeSamplesMs.length > 512) {
+            this.textFreshnessAgeSamplesMs.shift();
+          }
+        }
+        if (now - this.textTelemetryWindowStartMs >= 1000) {
+          const sortedAges = [...this.textFreshnessAgeSamplesMs].sort((a, b) => a - b);
+          const pct = (p: number) =>
+            sortedAges.length === 0
+              ? 0
+              : Math.round(sortedAges[Math.min(sortedAges.length - 1, Math.floor(sortedAges.length * p))]);
+          const windowMs = Math.max(1, now - this.textTelemetryWindowStartMs);
+          dlog.info("text", "text.freshness.window", {
+            windowMs,
+            cacheHits: this.textTelemetryCacheHits,
+            cacheMisses: this.textTelemetryCacheMisses,
+            uploadJobs: this.textTelemetryUploadJobs,
+            uploadBytes: this.textTelemetryUploadBytes,
+            distinctPresented: this.textPresentedAssetsInWindow.size,
+            distinctPerSec: Number(((this.textPresentedAssetsInWindow.size * 1000) / windowMs).toFixed(2)),
+            ageMsP50: pct(0.5),
+            ageMsP95: pct(0.95),
+            ageMsMax: sortedAges.length ? Math.round(sortedAges[sortedAges.length - 1]) : 0,
+            ageSamples: sortedAges.length,
+            layerCount: layers.length,
+            path: "retained",
+            beatKey: beatOut.snapshots[0]?.cacheKey ?? null,
+          });
+          this.textTelemetryWindowStartMs = now;
+          this.textTelemetryCacheHits = 0;
+          this.textTelemetryCacheMisses = 0;
+          this.textTelemetryUploadJobs = 0;
+          this.textTelemetryUploadBytes = 0;
+          this.textFreshnessAgeSamplesMs.length = 0;
+          this.textPresentedAssetsInWindow.clear();
+        }
+        dlog.info("text", "kinetic.retained.dispatch", {
+          layerId: layer.layerId,
+          beatsVisible: beatOut.snapshots.length,
+          reRasterCount: beatOut.reRasterCount,
+          cacheHitCount: beatOut.cacheHitCount,
+          rasterScale: safeScale,
+          path: "retained",
+          beatKey: beatOut.snapshots[0]?.cacheKey ?? null,
+        });
+        continue;
+      }
+      regularLayers.push(layer);
+    }
+    if (regularLayers.length === 0) {
+      return retainedResults;
+    }
+
     if (
       nonBlocking &&
       (phase === "visible-playback" || phase === "text-prefetch")
     ) {
-      const results: NativeRasterLayerSnapshot[] = [];
-      for (const layer of layers) {
+      const results: NativeRasterLayerSnapshot[] = [...retainedResults];
+      for (const layer of regularLayers) {
         const key = buildNativeTextRasterKey(layer);
         const previous = this.textSnapshotsByLayerId.get(layer.layerId);
         const hasCurrentSnapshot =
@@ -1322,6 +1609,57 @@ export class NativeRasterBridge {
             ? "reuse"
             : "queued";
         const now = Date.now();
+        if (this.textTelemetryWindowStartMs === 0) {
+          this.textTelemetryWindowStartMs = now;
+        }
+        if (previous) {
+          this.textPresentedAssetsInWindow.add(previous.assetId);
+          const snapTimeSec = this.textSnapshotTimeByLayerId.get(layer.layerId);
+          if (
+            typeof layer.time === "number" &&
+            Number.isFinite(layer.time) &&
+            typeof snapTimeSec === "number" &&
+            Number.isFinite(snapTimeSec)
+          ) {
+            const ageMs = Math.max(0, (layer.time - snapTimeSec) * 1000);
+            this.textFreshnessAgeSamplesMs.push(ageMs);
+            if (this.textFreshnessAgeSamplesMs.length > 512) {
+              this.textFreshnessAgeSamplesMs.shift();
+            }
+          }
+        }
+        if (hasCurrentSnapshot) {
+          this.textTelemetryCacheHits += 1;
+        }
+        if (now - this.textTelemetryWindowStartMs >= 1000) {
+          const sortedAges = [...this.textFreshnessAgeSamplesMs].sort((a, b) => a - b);
+          const pct = (p: number) =>
+            sortedAges.length === 0
+              ? 0
+              : Math.round(sortedAges[Math.min(sortedAges.length - 1, Math.floor(sortedAges.length * p))]);
+          const windowMs = Math.max(1, now - this.textTelemetryWindowStartMs);
+          dlog.info("text", "text.freshness.window", {
+            windowMs,
+            cacheHits: this.textTelemetryCacheHits,
+            cacheMisses: this.textTelemetryCacheMisses,
+            uploadJobs: this.textTelemetryUploadJobs,
+            uploadBytes: this.textTelemetryUploadBytes,
+            distinctPresented: this.textPresentedAssetsInWindow.size,
+            distinctPerSec: Number(((this.textPresentedAssetsInWindow.size * 1000) / windowMs).toFixed(2)),
+            ageMsP50: pct(0.5),
+            ageMsP95: pct(0.95),
+            ageMsMax: sortedAges.length ? Math.round(sortedAges[sortedAges.length - 1]) : 0,
+            ageSamples: sortedAges.length,
+            layerCount: layers.length,
+          });
+          this.textTelemetryWindowStartMs = now;
+          this.textTelemetryCacheHits = 0;
+          this.textTelemetryCacheMisses = 0;
+          this.textTelemetryUploadJobs = 0;
+          this.textTelemetryUploadBytes = 0;
+          this.textFreshnessAgeSamplesMs.length = 0;
+          this.textPresentedAssetsInWindow.clear();
+        }
         const lastObservationAt =
           this.lastTextPlaybackObservationAtByLayerId.get(layer.layerId) ?? 0;
         if (
@@ -1362,8 +1700,9 @@ export class NativeRasterBridge {
             });
           }
           const bleed = this.textSnapshotBleedByLayerId.get(layer.layerId);
-          const texW = previous.width;
-          const texH = previous.height;
+          const snapScale = bleed?.rasterScale && bleed.rasterScale > 0 ? bleed.rasterScale : 1;
+          const texW = previous.width / snapScale;
+          const texH = previous.height / snapScale;
           const isTemplate =
             layer.clipKind === "text-template" || Boolean(layer.templateId);
           const isEffect = Boolean(layer.styleId);
@@ -1469,8 +1808,8 @@ export class NativeRasterBridge {
       return results;
     }
 
-    const pendingAssets = layers.map(async (layer) => {
-      const key = buildNativeTextRasterKey(layer);
+    const pendingAssets = regularLayers.map(async (layer) => {
+      const key = `${buildNativeTextRasterKey(layer)}${scaleKeySuffix}`;
       this.lastTextRasterDiagnostics[layer.layerId] = this.textCache.has(key)
         ? "hit"
         : "miss";
@@ -1478,14 +1817,14 @@ export class NativeRasterBridge {
       const existingBleed = hadCachedKey
         ? this.textSnapshotBleedByLayerId.get(layer.layerId)
         : undefined;
-      const asset = await this.getTextRaster(layer, key, phase);
+      const asset = await this.getTextRaster(layer, key, phase, safeScale);
       // Pixels are immutable; placement is not. Entry/leave motion and
       // opacity must be expressed as native compositor uniforms instead of
       // causing a new Canvas raster and GPU upload every frame.
       // Compute display dimensions from animation scale so the GPU quad
       // scales the immutable texture rather than triggering re-rasterization.
-      const texW = asset.width;
-      const texH = asset.height;
+      const texW = asset.width / safeScale;
+      const texH = asset.height / safeScale;
       const isTemplate =
         layer.clipKind === "text-template" || Boolean(layer.templateId);
       const isEffect = Boolean(layer.styleId);
@@ -1625,6 +1964,7 @@ export class NativeRasterBridge {
               ? layer.height
               : ((layer as { baseHeight?: number }).baseHeight ?? layer.height)))
           : ((layer as { baseHeight?: number }).baseHeight ?? layer.height),
+        rasterScale: safeScale,
       });
       return positioned;
     });
@@ -1645,16 +1985,19 @@ export class NativeRasterBridge {
       }
     }
 
-    return assets.map((asset) => snapshot(asset));
+    return [...retainedResults, ...assets.map((asset) => snapshot(asset))];
   }
 
   private getTextRaster(
     layer: NativeTextLayer,
     key: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     let raster = this.textCache.get(key);
     if (!raster) {
+      this.textTelemetryCacheMisses += 1;
+      const startedMs = performance.now();
       dlog.debug("text", "native-raster-cache-miss", {
         layerId: layer.layerId,
         kind: textKind(layer),
@@ -1662,8 +2005,36 @@ export class NativeRasterBridge {
         contentLength: layer.text.length,
         width: layer.width,
         height: layer.height,
+        rasterScale,
       });
-      raster = this._buildTextRaster(layer, key, phase);
+      raster = this._buildTextRaster(layer, key, phase, rasterScale);
+      void raster.then(
+        (asset) => {
+          const bitmapBytes = Math.max(0, asset.width * asset.height * 4);
+          dlog.info("text", "text.raster.job", {
+            layerId: layer.layerId,
+            kind: textKind(layer),
+            phase,
+            rasterScale,
+            durationMs: Number((performance.now() - startedMs).toFixed(2)),
+            width: asset.width,
+            height: asset.height,
+            bitmapBytes,
+            fontResolved: asset.fontResolved ?? !asset.isFallbackFont,
+            outcome: "miss",
+          });
+        },
+        () => {
+          dlog.info("text", "text.raster.job", {
+            layerId: layer.layerId,
+            kind: textKind(layer),
+            phase,
+            rasterScale,
+            durationMs: Number((performance.now() - startedMs).toFixed(2)),
+            outcome: "error",
+          });
+        },
+      );
       this.textCache.set(key, raster);
       evictOldest(this.textCache, MAX_TEXT_CACHE_ENTRIES);
       void raster.catch(() => {
@@ -1697,6 +2068,7 @@ export class NativeRasterBridge {
         }
       });
     } else {
+      this.textTelemetryCacheHits += 1;
       dlog.trace("text", "native-raster-cache-hit", {
         layerId: layer.layerId,
         kind: textKind(layer),
@@ -1710,9 +2082,13 @@ export class NativeRasterBridge {
     layer: NativeTextLayer,
     key: string,
     phase: TextRenderTracePhase,
+    rasterScale = 1,
   ): Promise<NativeTextRasterAsset> {
     const isTemplate =
-      Boolean(layer.templateId) || layer.clipKind === "text-template";
+      !layer.captionCue &&
+      (layer.clipKind === "text-template" ||
+        Boolean(layer.templateSnapshot) ||
+        Boolean(layer.templateId));
 
     // ── Templates: always off-thread ─────────────────────────────────────────
     if (isTemplate) {
@@ -1721,6 +2097,7 @@ export class NativeRasterBridge {
           layer,
           key,
           phase,
+          rasterScale,
         );
         recordRendererByClipKind(textKind(layer), "worker-template");
         return asset;
@@ -1730,7 +2107,7 @@ export class NativeRasterBridge {
           err,
         );
         recordRendererByClipKind(textKind(layer), "canvas-2d-fallback");
-        return rasterizeTextLayerForNative(layer, { phase });
+        return rasterizeTextLayerForNative(layer, { phase, rasterScale });
       }
     }
 
@@ -1798,6 +2175,7 @@ export class NativeRasterBridge {
               evalHeight,
               key,
               phase,
+              rasterScale,
             );
           recordRendererByClipKind(textKind(layer), "worker-effect");
           return asset;
@@ -1813,7 +2191,7 @@ export class NativeRasterBridge {
 
     // ── Plain text + legacy effects + cold definition path: main thread ────────
     recordRendererByClipKind(textKind(layer), "canvas-2d");
-    return rasterizeTextLayerForNative(layer, { phase });
+    return rasterizeTextLayerForNative(layer, { phase, rasterScale });
   }
 
   private async prepareTextAsset(input: TextPreparationInput): Promise<void> {
@@ -1960,6 +2338,9 @@ export class NativeRasterBridge {
       asset.selectionBoundsTight,
     );
     this.textSnapshotKeysByLayerId.set(input.layer.layerId, input.key);
+    if (typeof input.layer.time === "number" && Number.isFinite(input.layer.time)) {
+      this.textSnapshotTimeByLayerId.set(input.layer.layerId, input.layer.time);
+    }
     this.textSnapshotBleedByLayerId.set(input.layer.layerId, {
       bleedX: asset.bleedX ?? 0,
       bleedY: asset.bleedY ?? 0,
@@ -2482,6 +2863,23 @@ export class NativeRasterBridge {
           rgba: number[] | Uint8ClampedArray;
         },
       );
+      if (isText) {
+        const uploadBytes =
+          asset.rgba instanceof Uint8ClampedArray
+            ? asset.rgba.byteLength
+            : asset.rgba.length;
+        this.textTelemetryUploadJobs += 1;
+        this.textTelemetryUploadBytes += uploadBytes;
+        const kbeatIdx = asset.assetId.indexOf("kbeat:");
+        dlog.info("text", "text.upload", {
+          assetId: asset.assetId,
+          width: asset.width,
+          height: asset.height,
+          uploadBytes,
+          path: kbeatIdx >= 0 ? "retained" : "flattened",
+          ...(kbeatIdx >= 0 ? { beatKey: asset.assetId.slice(kbeatIdx) } : {}),
+        });
+      }
       this.registeredAssetIds.add(asset.assetId);
     }
   }

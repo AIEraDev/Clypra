@@ -1076,6 +1076,9 @@ fn to_video_project_request_scales_raster_layers_proportionally_to_output_resolu
                 is_mask: false,
                 is_text: true,
                 is_premultiplied: false,
+                layer_plane: None,
+                blur_params_version: 0,
+                blur_radius_px: 0.0,
             }],
             text_layers: vec![],
             effect_layers: vec![],
@@ -1490,4 +1493,38 @@ fn resolve_lookahead_start_frame_resets_on_topology_change() {
         super::resolve_lookahead_start_frame(263, 271, Some(269), true),
         263
     );
+}
+
+#[test]
+fn kinetic_v1_body_effect_and_blur_params_preserve_legacy_defaults() {
+    use crate::native_core::BodyEffectSnapshot;
+    // Legacy body_cutout (matte_params_version=0) stays on type 4.0 bit-identically.
+    let legacy = BodyEffectSnapshot {
+        mask_asset_id: "m1".to_string(),
+        renderer: "body_cutout".to_string(),
+        color_r: 1.0,
+        color_g: 1.0,
+        color_b: 1.0,
+        strength: 1.0,
+        radius: 1.0,
+        time: 0.0,
+        stroke_opacity: 0.0,
+        matte_params_version: 0,
+        output_width_px: 0.0,
+    };
+    let u_leg = super::body_effect_from_snapshot(Some(&legacy));
+    assert_eq!(u_leg.params[0], 4.0);
+
+    // Versioned matte_params_version=1 maps to spatial_cutout_v1 (type 9.0) with output_width_px.
+    let v1 = BodyEffectSnapshot {
+        matte_params_version: 1,
+        radius: 0.004,
+        time: -0.004,
+        output_width_px: 1920.0,
+        ..legacy
+    };
+    let u_v1 = super::body_effect_from_snapshot(Some(&v1));
+    assert_eq!(u_v1.params[0], 9.0);
+    assert_eq!(u_v1.color[0], 1920.0);
+    assert_eq!(u_v1.params[3], -0.004);
 }

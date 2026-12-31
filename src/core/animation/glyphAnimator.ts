@@ -130,6 +130,16 @@ interface StaggerConfig {
   unit: "character" | "word" | "line" | "none";
   overlap: number;
   order: string;
+  randomSeed?: number;
+}
+
+const DEFAULT_GLYPH_STAGGER_SEED = 42;
+
+function seededRandomUnit(index: number, seed: number): number {
+  let t = (index + 1) * ((seed | 0) + 0x6d2b79f5);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
 /**
@@ -162,7 +172,11 @@ export function calculateGlyphStaggerProgress(
     const evenCount = Math.ceil(totalItems / 2);
     seqIndex = itemIndex % 2 === 0 ? Math.floor(itemIndex / 2) : evenCount + Math.floor(itemIndex / 2);
   } else if (order === "random") {
-    seqIndex = ((itemIndex * 9301 + 49297) % 233280) % totalItems;
+    const seed =
+      typeof stagger.randomSeed === "number" && Number.isFinite(stagger.randomSeed)
+        ? stagger.randomSeed
+        : DEFAULT_GLYPH_STAGGER_SEED;
+    seqIndex = seededRandomUnit(itemIndex, seed) * (totalItems - 1);
   }
 
   const clampedOverlap = Math.max(0, Math.min(0.98, overlap));

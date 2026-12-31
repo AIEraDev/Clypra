@@ -1226,6 +1226,8 @@ impl NativeRenderSession {
                                     radius: 4.0,
                                     time: 0.0,
                                     stroke_opacity: 0.0,
+                                    matte_params_version: 0,
+                                    output_width_px: 0.0,
                                 })
                             });
                             new_video_layers.push(layer);
@@ -1408,6 +1410,9 @@ impl NativeRenderSession {
                             is_mask: update.is_mask,
                             is_text: update.asset_id.starts_with("native-text:"),
                             is_premultiplied: false,
+                            layer_plane: None,
+                            blur_params_version: 0,
+                            blur_radius_px: 0.0,
                         });
                     }
                 }

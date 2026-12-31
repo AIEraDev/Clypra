@@ -43,3 +43,10 @@ test("generates matte geometry cells when --matte-diag is set", () => {
   assert.equal(cells.length, 3);
   assert.equal(cells.every((c) => c.cellType === "matte-geometry"), true);
 });
+
+test("keeps kinetic-template out of conformance cells until real frames are compared", () => {
+  assert.deepEqual(
+    buildConformanceCells({ id: "intro-pop", version: 1, kind: "kinetic-template" }),
+    [],
+  );
+});

@@ -2,10 +2,13 @@ import type { Clip } from "@/types";
 import type { Gap } from "@/types/gap";
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
+import type { CaptionTrack } from "@/types/captions";
+import { syncCaptionProjection } from "@/core/captions/captionProjection";
 
 interface TimelineState {
   clips: Clip[];
   gaps: Gap[];
+  captionTracks?: CaptionTrack[];
   epoch: number;
 }
 
@@ -50,10 +53,17 @@ export class TimelineTrimCommand implements Command {
   }
 
   apply(state: TimelineState): TimelineState {
+    let captionTracks = state.captionTracks;
+    if (captionTracks) {
+      for (const clip of this.afterClips) {
+        captionTracks = syncCaptionProjection(captionTracks, clip as import("@/types").TextClip);
+      }
+    }
     return {
       ...state,
       clips: cloneClips(this.afterClips),
       gaps: cloneGaps(this.afterGaps),
+      captionTracks,
       epoch: state.epoch + 1,
     };
   }

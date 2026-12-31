@@ -308,6 +308,11 @@ export function buildParamMaps(entry) {
  * Every cell carries a canonical `scenarioHash` matching `run-preview-scenario.mjs`.
  */
 export function buildConformanceCells(entry, options = {}) {
+  // Kinetic-template checks are not conformance until this runner renders and
+  // compares actual preview and export frames. Never turn planned labels into
+  // reliability-card evidence.
+  if (entry.kind === "kinetic-template") return [];
+
   const resolutions = options.resolutions ?? RESOLUTIONS;
   const frameRates = options.frameRates ?? FRAME_RATES;
   const { defaults, neutral } = buildParamMaps(entry);
@@ -320,7 +325,7 @@ export function buildConformanceCells(entry, options = {}) {
       entryId: entry.id,
       entryVersion: entry.version,
       kind: entry.kind,
-      rendererId: entry.renderer.id,
+      rendererId: entry.renderer?.id ?? entry.id,
       ...raw,
     };
     cells.push({ ...scenario, scenarioHash: scenarioHash(scenario) });
@@ -1299,6 +1304,16 @@ async function main() {
     throw new Error("Usage: node scripts/perf/run-catalog-conformance.mjs --entry <path> [--binary <path>] [--out-dir <path>] [--work-dir <path>] [--matte-diag] [--dry-run]");
   }
   const entry = JSON.parse(fs.readFileSync(path.resolve(args.entry), "utf8"));
+  if (entry.kind === "kinetic-template") {
+    console.log(JSON.stringify({
+      entryId: entry.id,
+      kind: entry.kind,
+      status: "not implemented",
+      reliabilityCardEligible: false,
+      reason: "Real preview/export frame parity, seek independence, and resolution x fps independence are not implemented.",
+    }, null, 2));
+    return;
+  }
   const outDir = path.resolve(args["out-dir"] ?? "src/lib/catalog/v2/cards");
   const workDir = path.resolve(args["work-dir"] ?? path.join(os.tmpdir(), `clypra-conformance-${entry.id}`));
   fs.mkdirSync(outDir, { recursive: true });

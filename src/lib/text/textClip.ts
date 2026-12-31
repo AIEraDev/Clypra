@@ -80,6 +80,8 @@ export interface CreateTextClipOptions {
 
   /** Text role: caption for subtitles, title for decorative text */
   textRole?: "caption" | "title";
+  /** Canonical CaptionCue projected by this timeline clip. */
+  captionCueId?: string;
 
   /** Word-level timestamps for karaoke-style caption highlighting */
   words?: Array<{
@@ -1246,6 +1248,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     italic = false,
     position = "center",
     textRole,
+    captionCueId,
     words,
     styleId,
     styleVersion,
@@ -1446,6 +1449,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     paddingX: 16,
     paddingY: 16,
     textRole,
+    captionCueId,
     words, // Include word-level timestamps for karaoke-style highlighting
     captionPreset,
     styleId,

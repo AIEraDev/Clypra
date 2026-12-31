@@ -253,6 +253,12 @@ pub struct BodyEffectSnapshot {
     pub time: f32,
     #[serde(default)]
     pub stroke_opacity: f32,
+    /// `0` = legacy `body_cutout` (bit-identical); `1` = `spatial_cutout_v1` (output-width-normalized choke & feather).
+    #[serde(default)]
+    pub matte_params_version: u32,
+    /// Output width in pixels for `matte_params_version = 1` resolution-independent choke/feather.
+    #[serde(default)]
+    pub output_width_px: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -579,6 +585,15 @@ pub struct RasterLayerSnapshot {
     pub is_text: bool,
     #[serde(default)]
     pub is_premultiplied: bool,
+    /// Optional kinetic plane override (`"front"` or `"behind"`). `None` preserves legacy z-order.
+    #[serde(default)]
+    pub layer_plane: Option<String>,
+    /// `0` = legacy compositor blur; `1` = two-pass separable Gaussian blur (`SeparableBlurPipeline`).
+    #[serde(default)]
+    pub blur_params_version: u32,
+    /// Blur radius in output pixels when `blur_params_version == 1`.
+    #[serde(default)]
+    pub blur_radius_px: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1534,7 +1549,13 @@ impl FrameRequest {
                     || body_effect.stroke_opacity < 0.0
                     || body_effect.stroke_opacity > 1.0
                     || body_effect.radius < 0.0
-                    || body_effect.time < 0.0
+                    || body_effect.matte_params_version > 1
+                    || (body_effect.matte_params_version == 0 && body_effect.time < 0.0)
+                    || (body_effect.matte_params_version == 1
+                        && (body_effect.time < -0.02 || body_effect.time > 0.02))
+                    || (body_effect.matte_params_version == 1
+                        && (!body_effect.output_width_px.is_finite()
+                            || body_effect.output_width_px < 0.0))
                 {
                     return Err(NativeCoreError::InvalidContract(
                         "VideoLayerSnapshot contains invalid body-effect data".to_string(),
@@ -2123,6 +2144,7 @@ mod tests {
             scrub_velocity_px_per_second: None,
             requested_at_ms: None,
             is_scrubbing: None,
+            compare_wipe_x: None,
             allow_keyframe_approx: None,
             lookahead_horizon_frames: None,
             lookahead_clamp_reason: None,
@@ -2222,6 +2244,9 @@ mod tests {
             is_mask: false,
             is_text: true,
             is_premultiplied: false,
+            layer_plane: None,
+            blur_params_version: 0,
+            blur_radius_px: 0.0,
         });
         assert_ne!(first.cache_key().unwrap(), third.cache_key().unwrap());
 
@@ -2289,6 +2314,9 @@ mod tests {
             is_mask: false,
             is_text: false,
             is_premultiplied: false,
+            layer_plane: None,
+            blur_params_version: 0,
+            blur_radius_px: 0.0,
         }];
 
         value
@@ -2331,6 +2359,9 @@ mod tests {
             is_mask: false,
             is_text: false,
             is_premultiplied: false,
+            layer_plane: None,
+            blur_params_version: 0,
+            blur_radius_px: 0.0,
         };
         raster_at_limit.project.raster_layers = vec![raster_layer; 64];
         assert!(raster_at_limit.validate().is_ok());
@@ -2368,6 +2399,9 @@ mod tests {
                 is_mask: false,
                 is_text: false,
                 is_premultiplied: false,
+                layer_plane: None,
+                blur_params_version: 0,
+                blur_radius_px: 0.0,
             },
             RasterLayerSnapshot {
                 layer_id: None,
@@ -2387,6 +2421,9 @@ mod tests {
                 is_mask: false,
                 is_text: false,
                 is_premultiplied: false,
+                layer_plane: None,
+                blur_params_version: 0,
+                blur_radius_px: 0.0,
             },
         ];
         value.project.transition = Some(TransitionSnapshot {
