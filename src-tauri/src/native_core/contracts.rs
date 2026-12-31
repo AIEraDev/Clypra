@@ -2144,6 +2144,7 @@ mod tests {
             scrub_velocity_px_per_second: None,
             requested_at_ms: None,
             is_scrubbing: None,
+            compare_wipe_x: None,
             allow_keyframe_approx: None,
             lookahead_horizon_frames: None,
             lookahead_clamp_reason: None,
