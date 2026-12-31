@@ -50,11 +50,11 @@ import {
   resolveConform,
   resolveTextTemplateArtifact,
   CaptionEngine,
-  getCaptionPreset,
   type CaptionCue,
   type CaptionWord,
   type CaptionPresetDefinition,
 } from "@clypra-studio/engine";
+import { resolveCaptionAppearance } from "@/features/subtitles/resolveCaptionAppearance";
 import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 import { applyTextTransform } from "@/lib/text/textClip";
 
@@ -95,7 +95,62 @@ import {
 import {
   fromTextClipWords,
   toEngineCaptionWords,
+  type CanonicalWordTiming,
 } from "@/core/text/wordTimingTicks";
+import { TICKS_PER_SECOND } from "@/types/captions";
+
+/**
+ * Caption text edits must update the timed word payload used by caption
+ * presets as well as the plain text layer. Keep word timing where possible;
+ * when the edited text changes its word count, spread the new words across
+ * the previous cue window (or the clip duration when no timings exist).
+ */
+function resolveCaptionWordsForText(
+  text: string,
+  words: readonly CanonicalWordTiming[],
+  durationSeconds: number,
+): CanonicalWordTiming[] {
+  const editedWords = text.trim().split(/\s+/u).filter(Boolean);
+  if (editedWords.length === 0) return [];
+
+  const currentWords = words.map((word) => word.text.trim()).filter(Boolean);
+  if (
+    editedWords.length === currentWords.length &&
+    editedWords.every((word, index) => word === currentWords[index])
+  ) {
+    return [...words];
+  }
+
+  if (editedWords.length === words.length) {
+    return words.map((word, index) => ({ ...word, text: editedWords[index] }));
+  }
+
+  const startTicks = words.length > 0
+    ? Math.min(...words.map((word) => word.startTicks))
+    : 0;
+  const latestEndTicks = words.length > 0
+    ? Math.max(...words.map((word) => word.endTicks))
+    : 0;
+  const durationTicks = Math.max(0, Math.round(durationSeconds * TICKS_PER_SECOND));
+  const endTicks = latestEndTicks > startTicks ? latestEndTicks : Math.max(startTicks, durationTicks);
+  const windowTicks = Math.max(editedWords.length, endTicks - startTicks);
+  const totalWeight = editedWords.reduce((sum, word) => sum + Math.max(1, word.length), 0);
+  let elapsedWeight = 0;
+
+  return editedWords.map((word, index) => {
+    const wordStart = startTicks + Math.round((elapsedWeight / totalWeight) * windowTicks);
+    elapsedWeight += Math.max(1, word.length);
+    const wordEnd = index === editedWords.length - 1
+      ? endTicks
+      : startTicks + Math.round((elapsedWeight / totalWeight) * windowTicks);
+    return {
+      id: words[index]?.id ?? `edited_${index}`,
+      text: word,
+      startTicks: wordStart,
+      endTicks: Math.max(wordStart, wordEnd),
+    };
+  });
+}
 
 /**
  * Module-level reusable scratch buffers for zero-allocation interval-tree queries.
@@ -614,7 +669,11 @@ export function evaluateTimelineScene(
       let captionTimeMs: number | undefined;
 
       if (textClip.textRole === "caption" || textClip.words?.length || textClip.presetId) {
-        const canonicalWords = fromTextClipWords(textClip.words ?? []);
+        const canonicalWords = resolveCaptionWordsForText(
+          textClip.text ?? "",
+          fromTextClipWords(textClip.words ?? []),
+          clip.duration,
+        );
         const rawWords: CaptionWord[] = toEngineCaptionWords(canonicalWords);
 
         captionCue = {
@@ -628,7 +687,7 @@ export function evaluateTimelineScene(
         const localTimeMs = Math.round(Math.max(0, evalTime - clip.startTime) * 1000);
         captionTimeMs = localTimeMs;
         activeWordIndex = CaptionEngine.resolveActiveWordIndex(captionCue, localTimeMs);
-        captionPreset = getCaptionPreset(textClip.captionPreset ?? textClip.presetId);
+        captionPreset = resolveCaptionAppearance(textClip, evalColor, evalFontSize);
       }
 
       // ── Per-glyph motion animation progress ────────────────────────────────

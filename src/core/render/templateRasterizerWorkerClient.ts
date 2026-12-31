@@ -107,8 +107,11 @@ function buildAsset(
   let y: number;
 
   if (kind === "caption") {
-    x = offsetX;
-    y = offsetY;
+    // Caption workers rasterize into clip-local dimensions. Convert the crop
+    // offset back into project space so the clip transform and visible pixels
+    // share the same origin.
+    x = layer.x + offsetX;
+    y = layer.y + offsetY;
   } else if (kind === "template") {
     x = layer.x + offsetX;
     y = layer.y + offsetY;
@@ -558,6 +561,10 @@ export class TemplateRasterizerWorkerClient {
               preset,
               canvasWidth,
               canvasHeight,
+              // The worker canvas is clip-local, not the project frame. Center
+              // the caption within its authored selection box instead of
+              // applying the full-frame subtitle safe-zone anchor.
+              positionYRatio: 0.5,
               fontFamily: preset.fontFamily,
               timeMs: layer.captionTimeMs,
               rasterScale,

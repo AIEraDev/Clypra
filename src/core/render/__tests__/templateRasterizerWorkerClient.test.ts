@@ -587,4 +587,43 @@ describe("TemplateRasterizerWorkerClient — animated template worker contract",
 
     client.dispose();
   });
+
+  it("anchors caption crop offsets to the caption clip in project space", async () => {
+    const mod = await import("../templateRasterizerWorkerClient");
+    const engine = await import("@clypra-studio/engine");
+    const layer = makeLayer({
+      clipKind: "text",
+      textRole: "caption",
+      captionCue: {
+        id: "caption-cue-1",
+        text: "Hello",
+        words: [{ id: "caption-word-1", text: "Hello", startMs: 0, endMs: 400 }],
+        startMs: 0,
+        endMs: 400,
+      },
+      captionPreset: engine.CAPTION_PRESET_CLASSIC_SUBTITLE,
+      x: 100,
+      y: 200,
+      width: 640,
+      height: 120,
+    });
+
+    const client = new mod.TemplateRasterizerWorkerClient();
+    const asset = await client.rasterizeCaption(
+      layer,
+      "caption-project-space-key",
+      "visible-playback",
+    );
+
+    expect(workerInstance?.messages[0]?.type).toBe("RENDER_CAPTION");
+    expect(workerInstance?.messages[0]).toMatchObject({ positionYRatio: 0.5 });
+    expect(asset).toMatchObject({
+      x: 106,
+      y: 208,
+      bleedX: 6,
+      bleedY: 8,
+      positionMode: "absolute",
+    });
+    client.dispose();
+  });
 });

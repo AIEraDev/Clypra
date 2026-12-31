@@ -221,7 +221,8 @@ type StickerPreparationInput = {
 
 function textKind(
   layer: NativeTextLayer,
-): "plain" | "bubble" | "effect" | "template" {
+): "plain" | "bubble" | "effect" | "template" | "caption" {
+  if (layer.captionCue) return "caption";
   if (layer.templateId || layer.clipKind === "text-template") return "template";
   if (layer.styleId) return "effect";
   if (layer.background?.bubblePresetId || (layer as any).bubblePresetId)
@@ -1738,9 +1739,11 @@ export class NativeRasterBridge {
           const texW = previous.width / snapScale;
           const texH = previous.height / snapScale;
           const isTemplate =
-            layer.clipKind === "text-template" || Boolean(layer.templateId);
+            !layer.captionCue &&
+            (layer.clipKind === "text-template" || Boolean(layer.templateId));
           const isEffect = Boolean(layer.styleId);
-          const isTemplateOrEffect = isTemplate || isEffect;
+          const isTemplateOrEffect =
+            isTemplate || isEffect || Boolean(layer.captionCue);
           const isRichText = Boolean(layer.textRuns && layer.textRuns.length > 0);
           const isExpandedPlainText =
             Boolean(bleed?.expandedPointText) && !isTemplateOrEffect;
@@ -1860,9 +1863,11 @@ export class NativeRasterBridge {
       const texW = asset.width / safeScale;
       const texH = asset.height / safeScale;
       const isTemplate =
-        layer.clipKind === "text-template" || Boolean(layer.templateId);
+        !layer.captionCue &&
+        (layer.clipKind === "text-template" || Boolean(layer.templateId));
       const isEffect = Boolean(layer.styleId);
-      const isTemplateOrEffect = isTemplate || isEffect;
+      const isTemplateOrEffect =
+        isTemplate || isEffect || Boolean(layer.captionCue);
       const isRichText = Boolean(layer.textRuns && layer.textRuns.length > 0);
       const isExpandedPlainText =
         Boolean(asset.expandedPointText) && !isTemplateOrEffect;
@@ -2280,10 +2285,12 @@ export class NativeRasterBridge {
       return;
     }
     const isTemplate =
-      input.layer.clipKind === "text-template" ||
-      Boolean(input.layer.templateId);
+      !input.layer.captionCue &&
+      (input.layer.clipKind === "text-template" ||
+        Boolean(input.layer.templateId));
     const isEffect = Boolean(input.layer.styleId);
-    const isTemplateOrEffect = isTemplate || isEffect;
+    const isTemplateOrEffect =
+      isTemplate || isEffect || Boolean(input.layer.captionCue);
     const isRichText = Boolean(
       input.layer.textRuns && input.layer.textRuns.length > 0,
     );

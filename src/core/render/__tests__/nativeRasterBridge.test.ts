@@ -89,6 +89,95 @@ describe("NativeRasterBridge", () => {
     bridge.dispose();
   });
 
+  it("keeps a caption attached to its clip when the user moves the clip", async () => {
+    mocks.rasterizeText.mockResolvedValue({
+      assetId: "native-caption:caption-layout:hash",
+      rgba: [255, 255, 255, 255],
+      width: 80,
+      height: 30,
+      x: 150,
+      y: 350,
+      rotation: 0,
+      opacity: 1,
+      zIndex: 1,
+      blendMode: "normal",
+      isText: true,
+      positionMode: "absolute",
+      bleedX: 50,
+      bleedY: 150,
+    });
+    const scene = {
+      visualLayers: [{
+        layerType: "text",
+        layerId: "caption-layout",
+        clipId: "caption-layout",
+        clipKind: "text",
+        textRole: "caption",
+        captionCue: {
+          id: "cue-1",
+          words: [{ id: "word-1", text: "Hello", startMs: 0, endMs: 300 }],
+          text: "Hello",
+          startMs: 0,
+          endMs: 300,
+        },
+        templateId: "fire-orange",
+        text: "Hello",
+        x: 100,
+        y: 200,
+        width: 300,
+        height: 80,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 1,
+        blendMode: "normal",
+      }],
+      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+    } as unknown as EvaluatedScene;
+    const bridge = new NativeRasterBridge();
+
+    await bridge.rasterize(scene, {
+      frameKey: 0,
+      phase: "visible-playback",
+      nonBlockingText: true,
+    });
+    await vi.waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const reused = await bridge.rasterize(scene, {
+      frameKey: 1,
+      phase: "visible-playback",
+      nonBlockingText: true,
+    });
+    expect(reused[0]).toMatchObject({
+      x: 150,
+      y: 350,
+      displayWidth: 80,
+      displayHeight: 30,
+    });
+
+    const movedScene = {
+      ...scene,
+      visualLayers: [{
+        ...scene.visualLayers[0],
+        x: 140,
+        y: 240,
+      }],
+    } as unknown as EvaluatedScene;
+    const moved = await bridge.rasterize(movedScene, {
+      frameKey: 2,
+      phase: "visible-playback",
+      nonBlockingText: true,
+    });
+    expect(moved[0]).toMatchObject({
+      x: 190,
+      y: 390,
+      displayWidth: 80,
+      displayHeight: 30,
+    });
+    expect(mocks.rasterizeText).toHaveBeenCalledTimes(1);
+    bridge.dispose();
+  });
+
   it("rasterizes retained kinetic beats as plain beat text instead of template defaults", async () => {
     (globalThis as any).__CLYPRA_KINETIC_V1 = true;
     const artifact = createIntroPopV1Template();

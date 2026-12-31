@@ -12,6 +12,7 @@ import type {
 } from "../../types";
 import { chunkIntoSpeechLines } from "../../core/render/wordTimedText";
 import {
+  DEFAULT_MAX_WORDS_PER_LINE,
   renderTextTemplateToCanvas,
   resolveTextTemplateArtifact,
   type TextEffectDefinition,
@@ -791,10 +792,39 @@ export function measureTextEffectContentBounds(options: {
   // when font, spacing, or content changes.
   const explicitLines = options.text.split("\n");
   const explicitLineCount = Math.max(1, explicitLines.length);
-  const wrappedLineCount = measured.lineWidths.reduce(
+  const canvasWrappedLineCount = measured.lineWidths.reduce(
     (count, lineWidth) =>
-      count + Math.max(1, Math.ceil(lineWidth / contentInnerWidth)),
+      count +
+      Math.max(
+        1,
+        Math.ceil(
+          lineWidth /
+            (options.textRole === "caption"
+              ? Math.max(200, width * 0.85)
+              : contentInnerWidth),
+        ),
+      ),
     0,
+  );
+  const captionWordLineCount =
+    options.textRole === "caption"
+      ? explicitLines.reduce(
+          (count, line) =>
+            count +
+            Math.max(
+              1,
+              Math.ceil(
+                line.trim().split(/\s+/).filter(Boolean).length /
+                  DEFAULT_MAX_WORDS_PER_LINE,
+              ),
+            ),
+          0,
+        )
+      : 0;
+  const wrappedLineCount = Math.max(
+    canvasWrappedLineCount,
+    explicitLineCount,
+    captionWordLineCount,
   );
   const textHeight =
     source === "panel"
@@ -1280,7 +1310,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
   let x: number, y: number, width: number, height: number, sizing: any;
   let sourceAspectRatio: number | undefined;
 
-  if (templateId) {
+  if (templateId && textRole !== "caption") {
     const templateSizing = calculateTextTemplateClipSize({
       canvasWidth,
       canvasHeight,
@@ -1639,7 +1669,7 @@ function calculateTextClipContentTransform(
   // artifact is available, refit content edits against the same measured
   // bounds used at creation, while preserving that authored scale and center.
   // Legacy clips without a resolvable artifact keep their existing geometry.
-  if (merged.templateId) {
+  if (merged.templateId && merged.textRole !== "caption") {
     const hasManualTransform =
       updates.x !== undefined ||
       updates.y !== undefined ||

@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { evaluateTimelineScene, evaluateTimelineSceneCached } from "../evaluator";
+import { clearEvaluationCache, evaluateTimelineScene, evaluateTimelineSceneCached } from "../evaluator";
 import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
 import { resolveResponsiveKeyframes } from "@/core/animation/timeAnchor";
 import { normalizePreset, type RemoteTextAnimationPreset } from "@/features/text-animations/animationCatalog";
@@ -110,10 +110,86 @@ const createBaseClip = (overrides: Partial<TextClip> = {}): TextClip => ({
 
 describe("Text Animation Pipeline End-to-End Validation", () => {
   beforeEach(() => {
+    clearEvaluationCache();
     useEffectsStore.setState({ definitions: {} });
     mocks.register.mockClear();
     mocks.rasterizeText.mockReset();
     mocks.textKey.mockReturnValue("pipeline-text-key");
+  });
+
+  it("passes custom caption colors and pill styling to the renderer", () => {
+    const clip = createBaseClip({
+      textRole: "caption",
+      color: "#3B82F6",
+      background: { color: "#123456", padding: 12, borderRadius: 8 },
+    });
+    const scene = evaluateTimelineScene(0.5, [clip], tracks, [], project);
+    const layer = scene.visualLayers[0];
+    expect(layer.layerType).toBe("text");
+    if (layer.layerType !== "text") throw new Error("Expected a text layer");
+    expect(layer.captionPreset?.inactiveColor).toBe("#3B82F6");
+    expect(layer.captionPreset?.activeColor).toBe("#3B82F6");
+    expect(layer.captionPreset?.backgroundColor).toBe("#123456");
+    expect(layer.captionPreset?.backgroundEnabled).toBe(true);
+  });
+
+  it("renders edited caption content instead of stale transcript word text", () => {
+    const originalClip = createBaseClip({
+      id: "edited-caption",
+      textRole: "caption",
+      text: "to make an amazing",
+      words: [
+        { word: "to", start: 0, end: 0.25 },
+        { word: "make", start: 0.25, end: 0.5 },
+        { word: "an", start: 0.5, end: 0.7 },
+        { word: "amazing", start: 0.7, end: 1.1 },
+      ],
+    });
+    const clip = { ...originalClip, text: "to make an amazin" };
+
+    // Live text updates can arrive without advancing the timeline epoch.
+    // The changed clip content must still produce a fresh scene at the same time.
+    evaluateTimelineSceneCached(0.9, [originalClip], tracks, [], project, 4);
+    const scene = evaluateTimelineSceneCached(0.9, [clip], tracks, [], project, 4);
+    const layer = scene.visualLayers[0];
+
+    expect(layer.layerType).toBe("text");
+    if (layer.layerType !== "text") throw new Error("Expected a text layer");
+    expect(layer.text).toBe("to make an amazin");
+    expect(layer.captionCue?.words.map((word) => word.text)).toEqual([
+      "to",
+      "make",
+      "an",
+      "amazin",
+    ]);
+    expect(layer.captionCue?.words[3].startMs).toBe(700);
+    expect(layer.captionCue?.words[3].endMs).toBe(1100);
+  });
+
+  it("rebases caption word timings when live text edits change word count", () => {
+    const clip = createBaseClip({
+      id: "rechunked-caption",
+      textRole: "caption",
+      text: "a much longer phrase",
+      words: [
+        { word: "a", start: 0.4, end: 0.6 },
+        { word: "phrase", start: 0.6, end: 1.2 },
+      ],
+    });
+
+    const scene = evaluateTimelineScene(0.8, [clip], tracks, [], project);
+    const layer = scene.visualLayers[0];
+    if (layer.layerType !== "text") throw new Error("Expected a text layer");
+
+    expect(layer.captionCue?.words.map((word) => word.text)).toEqual([
+      "a",
+      "much",
+      "longer",
+      "phrase",
+    ]);
+    expect(layer.captionCue?.words[0].startMs).toBe(400);
+    const cueWords = layer.captionCue?.words ?? [];
+    expect(cueWords[cueWords.length - 1]?.endMs).toBe(1200);
   });
 
   // ────────────────────────────────────────────────────────────────────────────

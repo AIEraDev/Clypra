@@ -465,6 +465,7 @@ export function computeClipVersion(clips: Array<Record<string, any>>, transition
         fastPropSig(c.customization),
         fastPropSig(c.parameterOverrides),
         c.captionPreset?.id ?? c.presetId ?? "",
+        fastPropSig(c.captionPreset),
         fastPropSig(c.presetOverrides),
         fastPropSig(c.motion),
         fastPropSig(c.visualKeyframes),

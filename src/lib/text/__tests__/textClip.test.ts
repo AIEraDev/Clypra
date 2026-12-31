@@ -17,6 +17,7 @@ vi.mock("@clypra-studio/engine", () => {
     getContentBounds = vi.fn(() => ({ x: 10, y: 10, width: 200, height: 100 }));
   }
   return {
+    DEFAULT_MAX_WORDS_PER_LINE: 5,
     TemplateRenderer: MockTemplateRenderer,
     builtInPresets: [],
   };
@@ -280,6 +281,31 @@ describe("Text Clip Utilities", () => {
       expect(short.width).toBeLessThan(1920 * 0.95);
       expect(short.x).toBeCloseTo((1920 - short.width) / 2, 0);
       expect(long.width).toBeLessThanOrEqual(1920 * 0.95);
+    });
+
+    it("reserves two lines for a caption cue split by the renderer word limit", () => {
+      const caption = createTextClip({
+        trackId: "track-caption-wrap",
+        startTime: 0,
+        duration: 2,
+        text: "When I was younger I worked",
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        fontFamily: "Inter",
+        fontSize: 40,
+        textRole: "caption",
+        position: "bottom",
+        words: [
+          { word: "When", start: 0, end: 0.2 },
+          { word: "I", start: 0.2, end: 0.3 },
+          { word: "was", start: 0.3, end: 0.5 },
+          { word: "younger", start: 0.5, end: 0.8 },
+          { word: "I", start: 0.8, end: 0.9 },
+          { word: "worked", start: 0.9, end: 1.2 },
+        ],
+      });
+
+      expect(caption.height).toBeGreaterThanOrEqual(40 * 1.2 * 2);
     });
 
     it("includes stroke in plain-text bounds and keeps declared effect bleed in renderBleed", () => {

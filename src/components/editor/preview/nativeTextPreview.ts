@@ -695,7 +695,9 @@ export async function paintCanvasLayersToCanvas(
           : posY + asset.height / 2
         : layer.y + layer.height / 2;
       const isTemplate =
-        layer.clipKind === "text-template" || Boolean((layer as any).templateId);
+        !layer.captionCue &&
+        (layer.clipKind === "text-template" || Boolean(layer.templateId));
+      const isCaption = Boolean(layer.captionCue);
       const isContentBoundedTemplate =
         isTemplate && !asset.bleedX && !asset.bleedY;
       const baseW = isContentBoundedTemplate
@@ -710,8 +712,12 @@ export async function paintCanvasLayersToCanvas(
         : (layer as { baseHeight?: number }).baseHeight ?? layer.height;
       const scaleX = baseW > 0 ? layer.width / baseW : 1;
       const scaleY = baseH > 0 ? layer.height / baseH : 1;
-      const assetX = centerX - (asset.width * scaleX) / 2;
-      const assetY = centerY - (asset.height * scaleY) / 2;
+      const assetX = isCaption && isAbsolute
+        ? layer.x + (asset.bleedX ?? asset.x - layer.x) * scaleX
+        : centerX - (asset.width * scaleX) / 2;
+      const assetY = isCaption && isAbsolute
+        ? layer.y + (asset.bleedY ?? asset.y - layer.y) * scaleY
+        : centerY - (asset.height * scaleY) / 2;
       const presentation = resolveTextPresentationGeometry(
         {
           x: layer.x,
@@ -1247,7 +1253,10 @@ function buildNativeTextKeyObject(
     captionCueId: layer.captionCue?.id,
     activeWordIndex: layer.activeWordIndex,
     captionTimeMs: layer.captionTimeMs !== undefined ? Math.round(layer.captionTimeMs / 16.667) * 16.667 : undefined,
-    captionPresetId: layer.captionPreset?.id,
+    // Caption theme fields affect rendered pixels and line layout. The same
+    // preset ID can point to an edited/published revision, so key the resolved
+    // preset payload rather than only its stable catalog identity.
+    captionPreset: getObjectKey(layer.captionPreset),
     stroke: getObjectKey(layer.stroke),
     shadow: getObjectKey(layer.shadow),
     background: getObjectKey(layer.background),
@@ -1960,7 +1969,10 @@ export async function rasterizeTextLayerForNative(
   // getImageData) happens in the Worker, not on this thread. This is the
   // browser canvas path; the Tauri/native path already routes through
   // NativeRasterBridge.getTextRaster → TemplateRasterizerWorkerClient.
-  if (layer.templateId || layer.clipKind === "text-template") {
+  if (
+    !layer.captionCue &&
+    (layer.templateId || layer.clipKind === "text-template")
+  ) {
     const rasterKey = buildNativeTextRasterKey(layer);
     const workerClient = getTemplateWorkerClient();
     if (workerClient) {
@@ -2089,6 +2101,10 @@ export async function rasterizeTextLayerForNative(
       preset,
       canvasWidth: fullCanvasWidth,
       canvasHeight: fullCanvasHeight,
+      // This raster canvas is local to the clip's selection box. The 0.85
+      // default is a full-frame subtitle anchor and pushes pixels below the
+      // clip-local box when used here.
+      positionYRatio: 0.5,
       timeMs: layer.captionTimeMs,
     });
     const rasterMs = performance.now() - rasterStartedAt;
@@ -2133,8 +2149,8 @@ export async function rasterizeTextLayerForNative(
       rgba,
       width: croppedWidth,
       height: croppedHeight,
-      x: bounds.x,
-      y: bounds.y,
+      x: layer.x + bounds.x,
+      y: layer.y + bounds.y,
       rotation: layer.rotation,
       opacity: layer.opacity,
       zIndex: layer.zIndex,
@@ -2291,7 +2307,8 @@ export async function rasterizeTextLayerForNative(
 
 function getTextRenderKind(
   layer: EvaluatedTextLayer,
-): "template" | "effect" | "bubble" | "plain" {
+): "template" | "effect" | "bubble" | "plain" | "caption" {
+  if (layer.captionCue) return "caption";
   if (layer.templateId || layer.clipKind === "text-template") return "template";
   if (layer.styleId) return "effect";
   if (layer.background?.bubblePresetId || (layer as any).bubblePresetId)
