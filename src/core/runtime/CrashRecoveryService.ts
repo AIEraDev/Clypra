@@ -17,6 +17,7 @@
 import type { Project, MediaAsset, TransitionTimelineItem } from "@/types";
 import type { Track, Clip } from "@/types";
 import type { Gap } from "@/types/gap";
+import type { CaptionTrack } from "@/types/captions";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -31,6 +32,8 @@ export interface RecoverySnapshot {
   tracks: Track[];
   /** Timeline clips */
   clips: Clip[];
+  /** Caption tracks are canonical for caption text, timing, and kinetic groups. */
+  captionTracks?: CaptionTrack[];
   /** Transitions */
   transitions: TransitionTimelineItem[];
   /** Timeline gaps and global markers are editable project data too. */

@@ -416,6 +416,7 @@ async function flushCrashRecoverySnapshot(
         mediaAssets: snapshot.mediaAssets,
         tracks: snapshot.tracks,
         clips: snapshot.clips,
+        captionTracks: snapshot.captionTracks,
         transitions: snapshot.transitions,
         gaps: snapshot.gaps,
         markers: snapshot.markers,

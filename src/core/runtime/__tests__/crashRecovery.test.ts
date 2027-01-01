@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { saveSnapshot, getSnapshot, clearSnapshot, hasSnapshot, type RecoverySnapshot } from "../CrashRecoveryService";
 import type { Project } from "@/types";
+import { DEFAULT_CAPTION_STYLE, type CaptionTrack, type KineticCaptionGroup } from "@/types/captions";
 
 // Mock IndexedDB
 const mockDBStorage = new Map<any, any>();
@@ -87,6 +88,33 @@ describe("Crash Recovery Service", () => {
     mediaAssets: [],
     tracks: [],
     clips: [],
+    captionTracks: [{
+      id: "captions-1",
+      captionModelVersion: 1,
+      name: "Captions",
+      visible: true,
+      locked: false,
+      defaultStyle: DEFAULT_CAPTION_STYLE,
+      cues: [{
+        id: "cue-1",
+        groupId: "kinetic-1",
+        startTicks: 0,
+        endTicks: 900_000,
+        text: "Saved kinetic caption",
+        styleVersion: 1,
+        source: "migrated-from-clip",
+      }],
+      kineticGroups: [{
+        id: "kinetic-1",
+        cueIds: ["cue-1"],
+        packId: "kinetic-captions-v1",
+        presetId: "spring-pop",
+        rendererVersion: "1.7.0",
+        solverVersion: "1.2.0",
+        resolvedChoreography: { beats: [] } as unknown as KineticCaptionGroup["resolvedChoreography"],
+        kineticOverrides: {},
+      }],
+    } as CaptionTrack],
     transitions: [],
   };
 
@@ -103,6 +131,7 @@ describe("Crash Recovery Service", () => {
     expect(await hasSnapshot()).toBe(true);
     const retrieved = await getSnapshot();
     expect(retrieved).toEqual(mockSnapshot);
+    expect(retrieved?.captionTracks?.[0]?.kineticGroups?.[0]?.presetId).toBe("spring-pop");
   });
 
   it("should clear the stored snapshot from database on clean project close", async () => {

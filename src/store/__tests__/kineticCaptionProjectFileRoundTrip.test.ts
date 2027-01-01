@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { platform } from "@/core/platform";
+import { toProjectHydrationPayload } from "@/core/runtime/projectHydrationPayload";
 import { validateAndMigrateProjectPayload } from "@/types/serialization";
 import { DEFAULT_CAPTION_STYLE, type CaptionTrack } from "@/types/captions";
 import type { Project } from "@/types";
@@ -90,14 +91,7 @@ describe("kinetic caption project file persistence", () => {
     expect(reopened.captionTracks?.[0]?.cues[0]?.groupId).toBe("group-1");
 
     await useProjectStore.getState().loadProject(reopened.project, {
-      tracks: reopened.tracks,
-      clips: reopened.clips,
-      transitions: reopened.transitions,
-      gaps: reopened.gaps,
-      markers: reopened.markers,
-      captionTracks: reopened.captionTracks,
-      mediaAssets: reopened.mediaAssets,
-      mainVideoTrackId: reopened.mainVideoTrackId,
+      ...toProjectHydrationPayload(reopened),
       skipOpfsPatches: true,
     });
     expect(useTimelineStore.getState().captionTracks[0]?.kineticGroups?.[0]?.id).toBe("group-1");
@@ -108,14 +102,7 @@ describe("kinetic caption project file persistence", () => {
     const savedAgain = validateAndMigrateProjectPayload(readFileSync(file, "utf8"));
     expect(savedAgain.captionTracks?.[0]?.kineticGroups?.[0]?.presetId).toBe("spring-pop");
     await useProjectStore.getState().loadProject(savedAgain.project, {
-      tracks: savedAgain.tracks,
-      clips: savedAgain.clips,
-      transitions: savedAgain.transitions,
-      gaps: savedAgain.gaps,
-      markers: savedAgain.markers,
-      captionTracks: savedAgain.captionTracks,
-      mediaAssets: savedAgain.mediaAssets,
-      mainVideoTrackId: savedAgain.mainVideoTrackId,
+      ...toProjectHydrationPayload(savedAgain),
       skipOpfsPatches: true,
     });
     expect(useTimelineStore.getState().captionTracks[0]?.kineticGroups?.[0]?.presetId).toBe("spring-pop");

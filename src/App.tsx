@@ -45,6 +45,7 @@ import { TransferPanel } from "./components/ui/TransferPanel";
 import { useSettingsStore } from "@/store/settingsStore";
 import { importMediaPaths, getMediaType } from "@/hooks/useMediaImport";
 import { installNativeDiagnostics } from "@/core/runtime/nativeDiagnostics";
+import { toProjectHydrationPayload } from "@/core/runtime/projectHydrationPayload";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
 import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 import {
@@ -864,15 +865,7 @@ const App = () => {
       );
 
       const t0Hydrate = performance.now();
-      await loadProject(project, {
-        mediaAssets: normalized.mediaAssets,
-        tracks: normalized.tracks,
-        clips: normalized.clips,
-        transitions: normalized.transitions,
-        gaps: normalized.gaps,
-        markers: normalized.markers,
-        mainVideoTrackId: normalized.mainVideoTrackId,
-      });
+      await loadProject(project, toProjectHydrationPayload(normalized));
       const t1Hydrate = performance.now();
       void recordColdStartSpan(
         "s2_store_hydrate",
@@ -1120,13 +1113,16 @@ const App = () => {
 
       // Hydrate project store (sets active project)
       await loadProject(project, {
-        tracks,
-        clips,
-        transitions,
-        gaps: gaps ?? [],
-        markers: markers ?? [],
-        mediaAssets,
-        mainVideoTrackId,
+        ...toProjectHydrationPayload({
+          tracks,
+          clips,
+          transitions,
+          gaps: gaps ?? [],
+          markers,
+          mediaAssets,
+          captionTracks: pendingRecovery.captionTracks,
+          mainVideoTrackId,
+        }),
         // BUG-CRD-001 fix: The IndexedDB crash-recovery snapshot already
         // incorporates all OPFS delta patches that existed at snapshot time.
         // Replaying those patches again would duplicate every clip/track that
