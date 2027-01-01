@@ -14,7 +14,7 @@
 
 import type { ClipRole } from "../compositor/types";
 import type { RenderResourceHandle } from "../resources/types";
-import type { CanvasBackgroundConfig, ClipKind } from "@/types";
+import type { CanvasBackgroundConfig, ClipKind, TextClip } from "@/types";
 
 /**
  * Base properties shared by all visual layers.
@@ -295,6 +295,8 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   readonly activeWordIndex?: number;
   readonly captionPreset?: import("@clypra-studio/engine").CaptionPresetDefinition;
   /** Resolved from the owning caption group or an independent text template. */
+  readonly convertedKinetic?: boolean;
+  readonly convertedKineticBounds?: TextClip["convertedKineticBounds"];
   readonly resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan;
   /** Local caption playback time in milliseconds for shared cue animation. */
   readonly captionTimeMs?: number;

@@ -1001,6 +1001,9 @@ export interface TextClip extends Clip {
   /** Fingerprint of the track-owned choreography, for derived caption bars. */
   captionPlanHash?: string;
   captionCueIds?: string[];
+  /** Independent text layer created from a kinetic group. */
+  convertedKinetic?: boolean;
+  convertedKineticBounds?: { x: number; y: number; width: number; height: number; rotation: number };
   resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan;
   kineticOverrides?: Record<string, import("@clypra-studio/engine").BeatOverrideDelta>;
   /** ID of the source media clip on the timeline linked to this caption */

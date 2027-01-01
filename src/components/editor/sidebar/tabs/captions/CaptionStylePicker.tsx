@@ -17,7 +17,8 @@ import { planKineticCaptionApplication } from "@/features/subtitles/applyKinetic
 import type { TextClip } from "@/types";
 import type { CaptionStylePickerProps } from "./types";
 import { useI18n } from "@/i18n";
-import { KineticCaptionPreview } from "./KineticCaptionPreview";
+import { Button } from "@/components/ui/Button";
+import { ConvertKineticGroupsButton } from "./ConvertKineticGroupsButton";
 import { KineticSelectionActions } from "./KineticSelectionActions";
 import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 
@@ -276,18 +277,16 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
               );
             })}
           </div>
+          {isKineticV1DevEnabled() && <ConvertKineticGroupsButton onConverted={() => setPreviewStyle(null)} />}
           {previewStyle && isKineticV1DevEnabled() && (
             <KineticSelectionActions style={previewStyle} reduceMotion={reduceMotion}
               onClose={() => setPreviewStyle(null)}
               onApplied={() => onKineticStyleApplied(previewStyle.id)} />
           )}
           {previewStyle && !isKineticV1DevEnabled() && (
-            <KineticCaptionPreview
-              key={previewStyle.id}
-              style={previewStyle}
-              reduceMotion={reduceMotion}
-              onApply={() => handleApplyKinetic(previewStyle)}
-            />
+            <Button onClick={() => { handleApplyKinetic(previewStyle); setPreviewStyle(null); }}>
+              {t("captions.design.apply")}
+            </Button>
           )}
         </div>
       )}

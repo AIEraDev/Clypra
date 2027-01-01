@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "字幕デザインを削除できませんでした。",
   "captions.design.nameRequired": "保存する前に名前を入力してください。",
   "captions.design.empty": "カスタムデザインはまだありません。",
+  "captions.convertToTextLayers": "テキストレイヤーに変換",
   "captions.design.apply": "適用",
   "captions.design.deleteLabel": "カスタム字幕デザイン {{name}} を削除",
   "captions.director.title": "キネティックディレクター",

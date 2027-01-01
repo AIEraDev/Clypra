@@ -53,8 +53,6 @@ import { toast } from "@/lib/toast";
 import {
   generateSrt,
   generateVtt,
-  generateSrtFromClips,
-  generateVttFromClips,
 } from "@/lib/captions/exportSidecar";
 import { createTextClip } from "@/lib/text/textClip";
 import type { TextClip, Track } from "@/types";
@@ -718,21 +716,8 @@ export function useCaptionsTab() {
   // ── Export ─────────────────────────────────────────────────────────────────
 
   const handleExport = (format: "srt" | "vtt") => {
-    const clipsToExport =
-      timelineCaptionClips.length > 0 ? timelineCaptionClips : null;
-    let content = "";
-
-    if (clipsToExport && clipsToExport.length > 0) {
-      content =
-        format === "vtt"
-          ? generateVttFromClips(clipsToExport)
-          : generateSrtFromClips(clipsToExport);
-    } else if (activeTrack && cues.length > 0) {
-      content =
-        format === "vtt" ? generateVtt(activeTrack) : generateSrt(activeTrack);
-    } else {
-      return;
-    }
+    if (!activeTrack || !cues.length) return;
+    const content = format === "vtt" ? generateVtt(activeTrack) : generateSrt(activeTrack);
 
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);

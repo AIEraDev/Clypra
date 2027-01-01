@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "Impossible de supprimer ce style.",
   "captions.design.nameRequired": "Saisissez un nom avant d’enregistrer.",
   "captions.design.empty": "Aucun style personnalisé enregistré.",
+  "captions.convertToTextLayers": "Convertir en calques de texte",
   "captions.design.apply": "Appliquer",
   "captions.design.deleteLabel": "Supprimer le style de sous-titres {{name}}",
   "captions.director.title": "Directeur cinétique",

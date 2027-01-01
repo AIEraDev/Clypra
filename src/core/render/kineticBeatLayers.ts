@@ -249,3 +249,24 @@ export function orderKineticBeatsWithSubjectMatte<TCutout>(
   }
   return ordered;
 }
+
+/** Apply independent clip transforms around the original conversion bounds. */
+export function transformConvertedKineticBeat(
+  layer: { x: number; y: number; width: number; height: number; rotation: number;
+    convertedKineticBounds?: { x: number; y: number; width: number; height: number; rotation: number } },
+  centerX: number, centerY: number, width: number, height: number, rotation: number,
+) {
+  const base = layer.convertedKineticBounds;
+  if (!base) return { centerX, centerY, width, height, rotation };
+  const sx = layer.width / Math.max(1, base.width);
+  const sy = layer.height / Math.max(1, base.height);
+  const angle = (layer.rotation - base.rotation) * Math.PI / 180;
+  const dx = (centerX - (base.x + base.width / 2)) * sx;
+  const dy = (centerY - (base.y + base.height / 2)) * sy;
+  return {
+    centerX: layer.x + layer.width / 2 + dx * Math.cos(angle) - dy * Math.sin(angle),
+    centerY: layer.y + layer.height / 2 + dx * Math.sin(angle) + dy * Math.cos(angle),
+    width: width * sx, height: height * sy,
+    rotation: rotation + layer.rotation - base.rotation,
+  };
+}

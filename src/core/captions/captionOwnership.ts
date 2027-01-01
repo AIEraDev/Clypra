@@ -112,6 +112,7 @@ export function rebuildCaptionProjections(
         : [cue];
       if (!members.length) continue;
       members.forEach((member) => used.add(member.id));
+      if (group?.convertedToText) continue;
       const first = members[0];
       const last = members[members.length - 1];
       const base = existing.find((clip) => clip.captionCueId === first.id && clip.id !== captionProjectionId(first.id)) ??

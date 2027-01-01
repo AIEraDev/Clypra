@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "No se pudo eliminar el diseño.",
   "captions.design.nameRequired": "Escribe un nombre antes de guardar.",
   "captions.design.empty": "Todavía no hay diseños personalizados.",
+  "captions.convertToTextLayers": "Convertir en capas de texto",
   "captions.design.apply": "Aplicar",
   "captions.design.deleteLabel": "Eliminar diseño de subtítulos {{name}}",
   "captions.director.title": "Director cinético",

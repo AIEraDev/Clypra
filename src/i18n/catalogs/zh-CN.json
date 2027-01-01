@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "无法删除此字幕设计。",
   "captions.design.nameRequired": "保存前请输入名称。",
   "captions.design.empty": "尚无自定义设计。",
+  "captions.convertToTextLayers": "转换为文本图层",
   "captions.design.apply": "应用",
   "captions.design.deleteLabel": "删除自定义字幕设计 {{name}}",
   "captions.director.title": "动态导演",

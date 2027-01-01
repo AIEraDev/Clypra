@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "자막 디자인을 삭제하지 못했습니다.",
   "captions.design.nameRequired": "저장하기 전에 이름을 입력하세요.",
   "captions.design.empty": "저장된 사용자 지정 디자인이 없습니다.",
+  "captions.convertToTextLayers": "텍스트 레이어로 변환",
   "captions.design.apply": "적용",
   "captions.design.deleteLabel": "사용자 지정 자막 디자인 {{name}} 삭제",
   "captions.director.title": "키네틱 디렉터",

@@ -97,6 +97,8 @@ export interface KineticCaptionGroup {
   kineticOverrides: Record<string, BeatOverrideDelta>;
   solverVersion?: string;
   renderMode?: "choreography";
+  /** Cues remain available for sidecar export after conversion. */
+  convertedToText?: boolean;
   /** Stable contributors used to remap sparse overrides when a group is solved again. */
   beatWordIds?: Record<string, string[]>;
 }

@@ -70,6 +70,7 @@ import {
 import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
 import {
   resolveKineticBeatLayersAt,
+  transformConvertedKineticBeat,
   orderKineticBeatsWithSubjectMatte,
   type RetainedKineticBeatEntry,
   type KineticBeatLayerSnapshot,
@@ -1417,7 +1418,7 @@ export class NativeRasterBridge {
     for (const layer of layers) {
       const plan = (layer as { resolvedChoreography?: ResolvedChoreographyPlan })
         .resolvedChoreography;
-      if ((kineticFlagOn || layer.textRole === "caption") && plan && Array.isArray(plan.beats)) {
+      if ((kineticFlagOn || layer.textRole === "caption" || layer.convertedKinetic) && plan && Array.isArray(plan.beats)) {
         const requestsBehind = plan.beats.some(
           (beat) => beat.layerPlaneIntent === "behind" || beat.layerPlane === "behind",
         );
@@ -1513,16 +1514,19 @@ export class NativeRasterBridge {
         for (const snap of beatOut.snapshots) {
           const dispW = snap.widthPx / safeScale;
           const dispH = snap.heightPx / safeScale;
+          const placement = transformConvertedKineticBeat(layer,
+            snap.transform.translateX * outW, snap.transform.translateY * outH,
+            dispW * snap.transform.scaleX, dispH * snap.transform.scaleY, snap.transform.rotateDeg);
           retainedResults.push({
             layerId: `${layer.layerId}:${snap.beatId}`,
             assetId: snap.assetId,
             width: snap.widthPx,
             height: snap.heightPx,
-            displayWidth: dispW * snap.transform.scaleX,
-            displayHeight: dispH * snap.transform.scaleY,
-            x: snap.transform.translateX * outW - (dispW * snap.transform.scaleX) / 2,
-            y: snap.transform.translateY * outH - (dispH * snap.transform.scaleY) / 2,
-            rotation: snap.transform.rotateDeg,
+            displayWidth: placement.width,
+            displayHeight: placement.height,
+            x: placement.centerX - placement.width / 2,
+            y: placement.centerY - placement.height / 2,
+            rotation: placement.rotation,
             opacity: snap.opacity * (layer.opacity ?? 1),
             zIndex: layer.zIndex,
             blendMode: layer.blendMode || "normal",

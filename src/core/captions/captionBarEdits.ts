@@ -200,7 +200,10 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
     const style = KINETIC_CAPTION_PACK.find((item) => item.id === group.presetId);
     if (!style) continue;
     const run = createKineticCaptionRun(next, group.cueIds, style, dimensions.width, dimensions.height, dimensions.fps, group, dimensions.speechWords);
-    next = run.track;
+    next = group.convertedToText
+      ? { ...run.track, kineticGroups: run.track.kineticGroups?.map((item) =>
+          item.id === group.id ? { ...item, convertedToText: true } : item) }
+      : run.track;
   }
   return next;
 }

@@ -1434,6 +1434,7 @@
   "captions.design.deleteFailed": "Не удалось удалить стиль.",
   "captions.design.nameRequired": "Введите название перед сохранением.",
   "captions.design.empty": "Пользовательских стилей пока нет.",
+  "captions.convertToTextLayers": "Преобразовать в текстовые слои",
   "captions.design.apply": "Применить",
   "captions.design.deleteLabel": "Удалить пользовательский стиль субтитров {{name}}",
   "captions.director.title": "Кинетический режиссёр",

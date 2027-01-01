@@ -9,6 +9,7 @@ import { generateCommandId } from "../Command";
 import type { Clip } from "@/types";
 import { synchronizeClipAudioProperties } from "@/types/audio";
 import type { TextClip } from "@/types";
+import { updateConvertedKineticText } from "@/features/subtitles/convertedKineticText";
 
 interface TimelineState {
   clips: Clip[];
@@ -75,13 +76,18 @@ export class UpdateClipCommand implements Command {
       const linkOffsetSeconds = this.newProperties.startTime !== undefined && linkedSource
         ? this.newProperties.startTime - linkedSource.startTime
         : synchronized.audio?.linkOffsetSeconds;
-      this.afterSnapshot = cloneClipSnapshot({
+      const next = {
         ...currentClip,
         ...synchronized,
         ...(synchronized.audio && linkOffsetSeconds !== undefined
           ? { audio: { ...synchronized.audio, linkOffsetSeconds } }
           : {}),
-      });
+      };
+      const text = (this.newProperties as Partial<TextClip>).text;
+      this.afterSnapshot = cloneClipSnapshot(
+        currentClip.kind === "text" && (currentClip as TextClip).convertedKinetic && text !== undefined
+          ? updateConvertedKineticText(next as TextClip, text) : next,
+      );
     }
 
     return {

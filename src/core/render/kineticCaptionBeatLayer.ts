@@ -45,7 +45,7 @@ export function createKineticBeatTextLayer(
     color: beat.style.color,
     textAlign: "center",
     textRuns: runs,
-    ...(layer.textRole === "caption" ? {
+    ...((layer.textRole === "caption" || layer.convertedKinetic) ? {
       stroke: { color: "#111827", width: Math.max(1, fontSize * 0.035) },
       shadow: { color: "rgba(0,0,0,0.55)", blur: fontSize * 0.09, offsetX: 0, offsetY: fontSize * 0.04 },
       background: undefined,

@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "Untertitelstil konnte nicht entfernt werden.",
   "captions.design.nameRequired": "Gib vor dem Speichern einen Namen ein.",
   "captions.design.empty": "Noch keine eigenen Stile gespeichert.",
+  "captions.convertToTextLayers": "In Textebenen umwandeln",
   "captions.design.apply": "Anwenden",
   "captions.design.deleteLabel": "Eigenen Untertitelstil {{name}} löschen",
   "captions.director.title": "Kinetic Director",

@@ -549,7 +549,9 @@ export function evaluateTimelineScene(
     const isTextClip = clip.kind === "text" || clip.kind === "text-template";
 
     if (isTextClip) {
-      const textClip = resolveCaptionRenderClip(clip as unknown as TextClip, captionTracks, project?.transcripts, clips);
+      const sourceText = clip as unknown as TextClip;
+      if (captionGroupForClip(sourceText, captionTracks)?.convertedToText) continue;
+      const textClip = resolveCaptionRenderClip(sourceText, captionTracks, project?.transcripts, clips);
       const templateArtifact =
         clip.kind === "text-template"
           ? resolveTextTemplateArtifact((clip as any).templateSnapshot)
@@ -779,6 +781,8 @@ export function evaluateTimelineScene(
             : animationState.operation,
         animationType: animationState.animationType,
         textRole: textClip.textRole,
+        convertedKinetic: textClip.convertedKinetic,
+        convertedKineticBounds: textClip.convertedKineticBounds,
         maxWidth: textClip.maxWidth,
         baseWidth: (textClip as any).baseWidth ?? evalW,
         baseHeight: (textClip as any).baseHeight ?? evalH,

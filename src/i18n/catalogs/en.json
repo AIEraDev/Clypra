@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "Could not remove this caption design.",
   "captions.design.nameRequired": "Enter a name before saving.",
   "captions.design.empty": "No custom designs saved yet.",
+  "captions.convertToTextLayers": "Convert to text layers",
   "captions.design.apply": "Apply",
   "captions.design.deleteLabel": "Delete custom caption design {{name}}",
   "captions.director.title": "Kinetic Director",

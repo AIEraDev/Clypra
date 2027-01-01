@@ -1430,6 +1430,7 @@
   "captions.design.deleteFailed": "無法刪除此字幕設計。",
   "captions.design.nameRequired": "儲存前請輸入名稱。",
   "captions.design.empty": "尚無自訂設計。",
+  "captions.convertToTextLayers": "轉換為文字圖層",
   "captions.design.apply": "套用",
   "captions.design.deleteLabel": "刪除自訂字幕設計 {{name}}",
   "captions.director.title": "動態導演",
