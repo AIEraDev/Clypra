@@ -20,6 +20,7 @@ import {
 import { getCursorForHandle } from "../calculator";
 import type { TextClip, TransformHandle, TransformState } from "@/types";
 import { createTextClip, resolveTextClipContentTransform } from "@/lib/text/textClip";
+import { deleteTextVisualSnapshot, setTextVisualSnapshot } from "@/core/render/textVisualSnapshotRegistry";
 
 describe("TransformOverlay resize policy", () => {
   it("fits legacy caption preset clips to measured caption content", () => {
@@ -515,6 +516,56 @@ describe("resolveClipVisualBounds", () => {
       clip.x + clip.width / 2,
       5,
     );
+  });
+
+  it("uses the live kinetic beat union for caption selection and hit-testing", () => {
+    const clip = {
+      ...createTextClip({
+        trackId: "captions", startTime: 0, duration: 4, text: "A kinetic caption",
+        canvasWidth: 1920, canvasHeight: 1080, fontSize: 48, textRole: "caption",
+      }),
+      id: "kinetic-caption-proxy",
+      captionGroupId: "kinetic-group",
+      x: 100,
+      y: 800,
+      width: 400,
+      height: 90,
+    } as TextClip;
+    const visual = {
+      x: 790, y: 390, displayWidth: 340, displayHeight: 120,
+      pivotX: 960, pivotY: 450, selectionBoundsTight: true,
+    };
+    const session = vi.spyOn(ProjectSession, "getActiveSessionOrNull").mockReturnValue({
+      nativeRasterBridge: { getTextVisualSnapshot: () => visual },
+    } as any);
+
+    try {
+      expect(resolveClipVisualBounds(clip, 1920, 1080)).toMatchObject({
+        x: visual.x, y: visual.y, width: visual.displayWidth, height: visual.displayHeight,
+        source: "kinetic-caption",
+      });
+      expect(resolveClipHitTestBounds(clip, 1920, 1080)).toMatchObject({
+        x: visual.x, y: visual.y, width: visual.displayWidth, height: visual.displayHeight,
+      });
+      expect(getHitTestCandidates(
+        [clip], [{ id: "captions", visible: true, locked: false } as any],
+        1, visual.x + visual.displayWidth / 2, visual.y + visual.displayHeight / 2, 1920, 1080,
+        "native-surface",
+      ).map((candidate) => candidate.id)).toEqual([clip.id]);
+
+      const browserVisual = {
+        x: 540, y: 650, displayWidth: 410, displayHeight: 150,
+        pivotX: 745, pivotY: 725, selectionBoundsTight: true,
+      };
+      setTextVisualSnapshot(clip.id, browserVisual);
+      expect(resolveClipVisualBounds(clip, 1920, 1080, "dom-canvas")).toMatchObject({
+        x: browserVisual.x, y: browserVisual.y,
+        width: browserVisual.displayWidth, height: browserVisual.displayHeight,
+      });
+    } finally {
+      deleteTextVisualSnapshot(clip.id);
+      session.mockRestore();
+    }
   });
 
   it("honors committed authored bounds after plain-text resize", () => {

@@ -43,6 +43,14 @@ import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 import { createKineticBeatTextLayer } from "@/core/render/kineticCaptionBeatLayer";
 import { resolveKineticBeatLayersAt, kineticSnapshotsBounds, type KineticBeatLayerSnapshot, type RetainedKineticBeatEntry } from "@/core/render/kineticBeatLayers";
 import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
+import {
+  clearTextVisualSnapshots,
+  deleteTextVisualSnapshot,
+  getTextVisualSnapshot,
+  setTextVisualSnapshot,
+  subscribeToTextVisualSnapshot,
+  type TextVisualSnapshot,
+} from "@/core/render/textVisualSnapshotRegistry";
 
 const browserKineticCache = new Map<string, RetainedKineticBeatEntry>();
 const browserKineticAssets = new Map<string, NativeTextRasterAsset>();
@@ -196,17 +204,7 @@ export function measureVisibleAlphaBounds(
  * clip transform, these bounds describe the exact quad painted by a renderer
  * after point-text expansion, raster bleed, and display scaling.
  */
-export interface TextVisualSnapshot {
-  x: number;
-  y: number;
-  displayWidth: number;
-  displayHeight: number;
-  /** Canvas-space pivot used by the canvas renderer for this texture. */
-  pivotX: number;
-  pivotY: number;
-  /** Whether this geometry is known to exclude point-text layout slack. */
-  selectionBoundsTight: boolean;
-}
+export type { TextVisualSnapshot } from "@/core/render/textVisualSnapshotRegistry";
 
 /**
  * Browser program-preview bridge for text layers. Desktop uses the native
@@ -215,35 +213,11 @@ export interface TextVisualSnapshot {
  * semantics remain package-owned and only final bitmap placement lives here.
  */
 const browserImageCache = new Map<string, HTMLImageElement>();
-const browserTextVisualSnapshotsByLayerId = new Map<
-  string,
-  TextVisualSnapshot
->();
-const browserTextVisualSnapshotListenersByLayerId = new Map<
-  string,
-  Set<() => void>
->();
-
 function setBrowserTextVisualSnapshot(
   layerId: string,
   snapshot: TextVisualSnapshot,
 ): void {
-  const previous = browserTextVisualSnapshotsByLayerId.get(layerId);
-  browserTextVisualSnapshotsByLayerId.set(layerId, snapshot);
-  if (
-    previous?.x === snapshot.x &&
-    previous.y === snapshot.y &&
-    previous.displayWidth === snapshot.displayWidth &&
-    previous.displayHeight === snapshot.displayHeight &&
-    previous.pivotX === snapshot.pivotX &&
-    previous.pivotY === snapshot.pivotY &&
-    previous.selectionBoundsTight === snapshot.selectionBoundsTight
-  ) {
-    return;
-  }
-  browserTextVisualSnapshotListenersByLayerId
-    .get(layerId)
-    ?.forEach((listener) => listener());
+  setTextVisualSnapshot(layerId, snapshot);
 }
 
 /**
@@ -254,7 +228,7 @@ function setBrowserTextVisualSnapshot(
 export function getBrowserTextVisualSnapshot(
   layerId: string,
 ): TextVisualSnapshot | undefined {
-  return browserTextVisualSnapshotsByLayerId.get(layerId);
+  return getTextVisualSnapshot(layerId);
 }
 
 /** Subscribe to one browser-painted layer's visual-geometry changes. */
@@ -262,18 +236,7 @@ export function subscribeToBrowserTextVisualSnapshot(
   layerId: string,
   listener: () => void,
 ): () => void {
-  let listeners = browserTextVisualSnapshotListenersByLayerId.get(layerId);
-  if (!listeners) {
-    listeners = new Set();
-    browserTextVisualSnapshotListenersByLayerId.set(layerId, listeners);
-  }
-  listeners.add(listener);
-  return () => {
-    listeners?.delete(listener);
-    if (listeners?.size === 0) {
-      browserTextVisualSnapshotListenersByLayerId.delete(layerId);
-    }
-  };
+  return subscribeToTextVisualSnapshot(layerId, listener);
 }
 
 /** Exported for testing only. */
@@ -345,11 +308,7 @@ export async function paintCanvasLayersToCanvas(
       browserTextAssetByLayerId.delete(layerId);
       browserTextAssetKeyByLayerId.delete(layerId);
       browserTextLayoutKeyByLayerId.delete(layerId);
-      if (browserTextVisualSnapshotsByLayerId.delete(layerId)) {
-        browserTextVisualSnapshotListenersByLayerId
-          .get(layerId)
-          ?.forEach((listener) => listener());
-      }
+      deleteTextVisualSnapshot(layerId);
     }
   }
 
@@ -928,8 +887,7 @@ export function _clearBrowserTextRasterCache(): void {
   browserTextAssetByLayerId.clear();
   browserTextAssetKeyByLayerId.clear();
   browserTextLayoutKeyByLayerId.clear();
-  browserTextVisualSnapshotsByLayerId.clear();
-  browserTextVisualSnapshotListenersByLayerId.clear();
+  clearTextVisualSnapshots();
 }
 
 /** Exported for testing only. */

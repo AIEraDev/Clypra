@@ -33,7 +33,10 @@ export function createKineticBeatTextLayer(
     height: Math.max(16, Math.round(beat.placement.maxHeight * outputHeight)) + padPx * 2,
     baseWidth: undefined,
     baseHeight: undefined,
-    maxWidth: undefined,
+    // The beat layer is not a caption-role layer, so the shared text rasterizer
+    // needs an explicit width constraint to wrap long beats instead of painting
+    // one unbounded line that gets clipped by the project frame.
+    maxWidth: Math.max(16, Math.round(beat.placement.maxWidth * outputWidth)),
     x: 0,
     y: 0,
     fontFamily: resolveCanonicalFamily(beat.style.fontFamily),

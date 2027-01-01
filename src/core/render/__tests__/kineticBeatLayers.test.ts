@@ -17,6 +17,9 @@ import {
   resolveKineticBeatLayersAt,
   type RetainedKineticBeatEntry,
 } from "../kineticBeatLayers";
+import { createKineticBeatTextLayer } from "../kineticCaptionBeatLayer";
+import { buildPlainTextEffectConfig } from "../textRasterizer";
+import type { EvaluatedTextLayer } from "../../evaluation/types";
 
 describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
   const buildPlan = (text = "Stop scrolling and watch this kinetic reveal") => {
@@ -61,6 +64,18 @@ describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width * 0.95 + 1);
       expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height * 0.95 + 1);
     }
+  });
+
+  it("gives kinetic beat rasters an explicit width so long copy wraps inside the safe box", () => {
+    const plan = buildPlan("A long kinetic caption must wrap before it reaches the portrait frame edge");
+    const beat = plan.beats[0]!;
+    const layer = createKineticBeatTextLayer({
+      layerType: "text", layerId: "kinetic-caption", textRole: "caption",
+    } as EvaluatedTextLayer, beat, 1080, 1920, 0);
+    const config = buildPlainTextEffectConfig(layer, layer.width, layer.height, layer.fontSize, 1, 1);
+
+    expect(layer.maxWidth).toBe(Math.round(beat.placement.maxWidth * 1080));
+    expect(config.wrapText).toBe(true);
   });
 
   it("keeps an oversized and off-center legacy transform within the solver safe box", () => {

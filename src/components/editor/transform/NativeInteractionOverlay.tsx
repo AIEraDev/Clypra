@@ -504,6 +504,7 @@ export const NativeInteractionOverlay: React.FC<
         point.y,
         canvasWidth,
         canvasHeight,
+        activePresenter,
       );
 
       const target = event.target as HTMLElement | null;

@@ -33,6 +33,7 @@ import {
 import {
   type ProgramPreviewPresenter,
 } from "@/components/editor/preview/programPreviewPresenterState";
+import { getTextVisualSnapshot } from "@/core/render/textVisualSnapshotRegistry";
 
 export { isClipActiveAtTime };
 
@@ -209,8 +210,39 @@ export interface CanvasVisualBounds {
   source?:
     | "browser-tight"
     | "native-tight"
+    | "kinetic-caption"
     | "authored-fallback"
     | "layout-box";
+}
+
+/**
+ * A kinetic caption's rendered beats can move away from the flat cue layout.
+ * Use the retained beat union as its live selection and hit-test proxy so the
+ * user's pointer follows the pixels currently on the preview.
+ */
+function resolveKineticCaptionVisualBounds(
+  clip: Clip,
+  presenter: ProgramPreviewPresenter | null = null,
+): CanvasVisualBounds | undefined {
+  if (clip.kind !== "text" || (clip as TextClip).textRole !== "caption" ||
+      !(clip as TextClip).captionGroupId) return undefined;
+  const nativeSnapshot = getActiveSessionOrNull()?.nativeRasterBridge?.getTextVisualSnapshot(clip.id);
+  const browserSnapshot = getTextVisualSnapshot(clip.id);
+  const snapshot = presenter === "native-surface"
+    ? nativeSnapshot
+    : presenter === "dom-canvas"
+      ? browserSnapshot
+      : nativeSnapshot ?? browserSnapshot;
+  if (!snapshot || snapshot.displayWidth <= 0 || snapshot.displayHeight <= 0) return undefined;
+  return {
+    x: snapshot.x,
+    y: snapshot.y,
+    width: snapshot.displayWidth,
+    height: snapshot.displayHeight,
+    pivotX: snapshot.pivotX,
+    pivotY: snapshot.pivotY,
+    source: "kinetic-caption",
+  };
 }
 
 /**
@@ -316,6 +348,9 @@ export function resolveClipVisualBounds(
     }
     return { x, y, width, height };
   }
+
+  const kineticCaptionBounds = resolveKineticCaptionVisualBounds(clip, presenter);
+  if (kineticCaptionBounds) return kineticCaptionBounds;
 
   // Generated captions may retain a legacy templateId for their visual preset.
   // That identifier must not make the selection box use template-artboard
@@ -506,7 +541,11 @@ export function resolveClipHitTestBounds(
   canvasWidth?: number,
   canvasHeight?: number,
   currentTime?: number,
+  presenter: ProgramPreviewPresenter | null = null,
 ): CanvasVisualBounds {
+  const kineticCaptionBounds = resolveKineticCaptionVisualBounds(clip, presenter);
+  if (kineticCaptionBounds) return kineticCaptionBounds;
+
   if (
     clip.kind === "text" &&
     canvasWidth &&
@@ -594,6 +633,7 @@ export function getHitTestCandidateDiagnostics(
   canvasY: number,
   canvasWidth?: number,
   canvasHeight?: number,
+  presenter: ProgramPreviewPresenter | null = null,
 ): HitTestCandidateDiagnostic[] {
   const interactiveTrackIds = new Set(
     tracks
@@ -625,6 +665,7 @@ export function getHitTestCandidateDiagnostics(
         canvasWidth,
         canvasHeight,
         currentTime,
+        presenter,
       );
       const bounds = {
         x: visual.x,
@@ -678,6 +719,7 @@ export function getHitTestCandidates(
   canvasY: number,
   canvasWidth?: number,
   canvasHeight?: number,
+  presenter: ProgramPreviewPresenter | null = null,
 ): Clip[] {
   return getHitTestCandidateDiagnostics(
     clips,
@@ -687,6 +729,7 @@ export function getHitTestCandidates(
     canvasY,
     canvasWidth,
     canvasHeight,
+    presenter,
   )
     .filter(({ hit }) => hit)
     .map(({ clip }) => clip);
