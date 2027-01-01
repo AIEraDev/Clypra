@@ -598,7 +598,9 @@ export const useTimelineStore = create<TimelineStore>(
         const lanes = ensureCaptionLanes(ownership.tracks, finalTracks, ownership.clips);
         const projectedClips = rebuildCaptionProjections(ownership.clips, lanes.tracks,
           project?.canvasWidth, project?.canvasHeight);
-        dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts });
+        const reasonCounts: Record<string, number> = {};
+        for (const { reason } of ownership.reasons) reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
+        dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts, reasonCounts });
         set({
           tracks: lanes.lanes,
           clips: projectedClips,

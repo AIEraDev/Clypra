@@ -74,6 +74,8 @@ export interface CaptionCue {
   effectVersion?: number;
   groupId?: string;
   timingSource?: "speech" | "typed";
+  /** Origin of a cue reconstructed from a legacy caption bar. */
+  source?: "migrated-from-clip";
 }
 
 export interface CaptionWordTick {
@@ -82,6 +84,7 @@ export interface CaptionWordTick {
   text: string;
   startTicks: number;
   endTicks: number;
+  probability?: number;
 }
 
 export interface KineticCaptionGroup {

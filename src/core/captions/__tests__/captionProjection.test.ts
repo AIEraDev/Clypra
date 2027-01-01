@@ -23,15 +23,41 @@ describe("caption ownership", () => {
     expect(rebuildCaptionProjections(rebuilt, [track])).toEqual(rebuilt);
     expect(resolveCaptionRenderClip(stale, [track]).text).toBe("Original");
   });
-  it("links unique legacy matches and preserves unmatched or ambiguous bars as detached", () => {
+  it("links unique legacy matches and synthesizes unmatched or ambiguous captions", () => {
     const match = legacy(" original ", 1);
     const unmatched = legacy("Different", 1);
     const result = migrateCaptionOwnership([match, unmatched], [track]);
-    expect(result.counts).toEqual({ linked: 0, healed: 1, detached: 1 });
-    expect(result.clips[1]).toMatchObject({ captionDetached: true });
+    expect(result.counts).toEqual({ linked: 0, healed: 1, synthesized: 1, detached: 0 });
+    expect(result.reasons.map((item) => item.reason)).toEqual(["matched", "text-mismatch"]);
+    expect(result.tracks[0].cues[1]).toMatchObject({ text: "Different", source: "migrated-from-clip" });
     const ambiguous = migrateCaptionOwnership([match], [{ ...track, cues: [...track.cues, { ...track.cues[0], id: "other" }] }]);
-    expect(ambiguous.counts.detached).toBe(1);
+    expect(ambiguous.counts.synthesized).toBe(1);
+    expect(ambiguous.reasons[0].reason).toBe("ambiguous");
     expect(rebuildCaptionProjections(result.clips, result.tracks)).toHaveLength(2);
+  });
+  it("recovers legacy bars without a cue track, preserving word timing and presentation", () => {
+    const bar = { ...legacy("First phrase", 4), words: [
+      { word: "First", start: 0.12, end: 0.7, probability: 0.9 },
+      { word: "phrase", start: 0.8, end: 1.8 },
+    ] };
+    const result = migrateCaptionOwnership([bar, legacy("Next", 7)], []);
+    expect(result.counts).toEqual({ linked: 0, healed: 0, synthesized: 2, detached: 0 });
+    expect(result.reasons.map((item) => item.reason)).toEqual(["no-cue-track", "no-cue-track"]);
+    const cue = result.tracks[0].cues[0];
+    expect(cue).toMatchObject({ text: bar.text, startTicks: 4_000_000, endTicks: 6_000_000, source: "migrated-from-clip" });
+    expect(result.tracks[0].syntheticWordTicksByCueId?.[cue.id][0]).toMatchObject({
+      text: "First", startTicks: 4_120_000, endTicks: 4_700_000, probability: 0.9,
+    });
+    const projected = rebuildCaptionProjections(result.clips, result.tracks);
+    const resolved = resolveCaptionRenderClip(projected[0] as typeof bar, result.tracks);
+    expect(resolved.words?.[0]).toMatchObject(bar.words[0]);
+    const reopened = migrateCaptionOwnership(projected, result.tracks);
+    expect(reopened.counts).toEqual({ linked: 2, healed: 0, synthesized: 0, detached: 0 });
+    expect(rebuildCaptionProjections(reopened.clips, reopened.tracks)).toEqual(projected);
+  });
+  it("distinguishes time and normalized text mismatches", () => {
+    const result = migrateCaptionOwnership([legacy(" ORIGINAL  ", 1), legacy("Original", 9)], [track]);
+    expect(result.reasons.map((item) => item.reason)).toEqual(["matched", "time-mismatch"]);
   });
   it("round-trips through the project serializer with stable bar IDs and renamed lanes", () => {
     const project: Project = { id: "project", name: "Test", createdAt: 1, updatedAt: 2,
@@ -52,7 +78,9 @@ describe("caption ownership", () => {
     const bars = rebuildCaptionProjections([], [track]);
     const saved = JSON.parse(JSON.stringify({ tracks: [{ ...track, name: "French" }], bars }));
     const loaded = migrateCaptionOwnership(saved.bars, saved.tracks);
-    expect(loaded.counts).toEqual({ linked: 1, healed: 0, detached: 0 });
-    expect(rebuildCaptionProjections(loaded.clips, loaded.tracks)).toEqual(bars);
+    expect(loaded.counts).toEqual({ linked: 1, healed: 0, synthesized: 0, detached: 0 });
+    expect(JSON.parse(JSON.stringify(rebuildCaptionProjections(loaded.clips, loaded.tracks)))).toEqual(
+      JSON.parse(JSON.stringify(bars)),
+    );
   });
 });

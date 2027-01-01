@@ -1,7 +1,8 @@
 import type { Clip, TextClip, Track } from "@/types";
 import type { CaptionCue, CaptionTrack, KineticCaptionGroup, Transcript } from "@/types/captions";
 import { createTextClip } from "@/lib/text/textClip";
-import { TICKS_PER_SECOND } from "@/types/captions";
+import i18n from "@/i18n/i18nInstance";
+import { CAPTION_MODEL_VERSION, DEFAULT_CAPTION_STYLE, TICKS_PER_SECOND } from "@/types/captions";
 
 export const captionProjectionId = (cueId: string) => `caption-projection-${cueId}`;
 export const isCaptionProjection = (clip: Clip): clip is TextClip =>
@@ -73,6 +74,7 @@ export function resolveCaptionRenderClip(
   const words = synthetic.length ? synthetic.map((word) => ({
     word: word.text, start: Math.max(0, (word.startTicks - start) / TICKS_PER_SECOND),
     end: Math.max(0, (word.endTicks - start) / TICKS_PER_SECOND),
+    probability: word.probability,
   })) : speechWords?.map((word) => ({
     word: word.text, start: Math.max(0, (word.startMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
     end: Math.min((end - start) / TICKS_PER_SECOND, (word.endMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
@@ -127,27 +129,40 @@ export function rebuildCaptionProjections(
   return [...other, ...projections];
 }
 
-export interface CaptionMigrationCounts { linked: number; healed: number; detached: number }
+export type CaptionMigrationReason = "linked" | "matched" | "no-cue-track" | "time-mismatch" | "text-mismatch" | "ambiguous" | "detached";
+export interface CaptionMigrationCounts { linked: number; healed: number; synthesized: number; detached: number }
 
 /** Match only unique exact normalized text with both boundaries within 150 ms. */
 export function migrateCaptionOwnership(clips: Clip[], tracks: CaptionTrack[]) {
   const nextTracks = tracks.map((track) => ({ ...track }));
-  const counts: CaptionMigrationCounts = { linked: 0, healed: 0, detached: 0 };
+  const originalCueIds = new Set(tracks.flatMap((track) => track.cues.map((cue) => cue.id)));
+  const counts: CaptionMigrationCounts = { linked: 0, healed: 0, synthesized: 0, detached: 0 };
+  const reasons: Array<{ clipId: string; reason: CaptionMigrationReason }> = [];
   const claimed = new Set<string>();
   const migrated = clips.map((clip): Clip => {
-    if (clip.kind !== "text" || (clip as TextClip).textRole !== "caption" || (clip as TextClip).captionDetached) return clip;
+    if (clip.kind !== "text") return clip;
     const text = clip as TextClip;
+    if (text.textRole !== "caption") {
+      if (text.captionDetached) {
+        counts.detached++;
+        reasons.push({ clipId: clip.id, reason: "detached" });
+      }
+      return clip;
+    }
     const direct = nextTracks.find((track) => track.cues.some((cue) => cue.id === text.captionCueId));
     if (direct) {
       counts.linked++;
+      reasons.push({ clipId: clip.id, reason: "linked" });
       if (text.captionCueId) claimed.add(text.captionCueId);
       direct.timelineTrackId ??= clip.trackId;
-      return clip;
+      if (!text.captionDetached) return text;
+      const { captionDetached: _detached, ...managed } = text;
+      return managed;
     }
     const start = Math.round(clip.startTime * TICKS_PER_SECOND);
     const end = Math.round((clip.startTime + clip.duration) * TICKS_PER_SECOND);
     const matches = nextTracks.flatMap((track) => track.cues
-      .filter((cue) => !claimed.has(cue.id) && normalizedText(cue.text) === normalizedText(text.text) &&
+      .filter((cue) => originalCueIds.has(cue.id) && !claimed.has(cue.id) && normalizedText(cue.text) === normalizedText(text.text) &&
         Math.abs(cue.startTicks - start) <= LEGACY_CAPTION_MATCH_TOLERANCE_TICKS &&
         Math.abs(cue.endTicks - end) <= LEGACY_CAPTION_MATCH_TOLERANCE_TICKS)
       .map((cue) => ({ track, cue })));
@@ -156,10 +171,40 @@ export function migrateCaptionOwnership(clips: Clip[], tracks: CaptionTrack[]) {
       claimed.add(cue.id);
       track.timelineTrackId ??= clip.trackId;
       counts.healed++;
-      return { ...text, captionCueId: cue.id } as TextClip;
+      reasons.push({ clipId: clip.id, reason: "matched" });
+      return { ...text, captionCueId: cue.id, captionDetached: false } as TextClip;
     }
-    counts.detached++;
-    return { ...text, captionDetached: true } as TextClip;
+    const hasCues = originalCueIds.size > 0;
+    const hasTimeMatch = nextTracks.some((track) => track.cues.some((cue) =>
+      originalCueIds.has(cue.id) && Math.abs(cue.startTicks - start) <= LEGACY_CAPTION_MATCH_TOLERANCE_TICKS &&
+      Math.abs(cue.endTicks - end) <= LEGACY_CAPTION_MATCH_TOLERANCE_TICKS));
+    const reason: CaptionMigrationReason = !hasCues ? "no-cue-track" :
+      matches.length > 1 ? "ambiguous" : hasTimeMatch ? "text-mismatch" : "time-mismatch";
+    reasons.push({ clipId: clip.id, reason });
+    // Preserve every caption, including unmatched legacy bars, in its original lane.
+    let track = nextTracks.find((item) => item.timelineTrackId === text.trackId);
+    if (!track) {
+      track = { id: `migrated-caption-track-${text.trackId}`, timelineTrackId: text.trackId,
+        captionModelVersion: CAPTION_MODEL_VERSION, name: i18n.t("captions.title"), visible: true,
+        locked: false, defaultStyle: { ...DEFAULT_CAPTION_STYLE }, cues: [] };
+      nextTracks.push(track);
+    }
+    const cueId = `migrated-cue-${text.id}`;
+    const cue: CaptionCue = { id: cueId, startTicks: start, endTicks: end, text: text.text,
+      styleVersion: 1, source: "migrated-from-clip" };
+    track.cues = [...track.cues, cue];
+    if (text.words?.length) {
+      track.syntheticWordTicksByCueId = { ...track.syntheticWordTicksByCueId,
+        [cueId]: text.words.map((word, i) => ({
+          id: `${cueId}-word-${i}`, cueId, text: word.word,
+          startTicks: start + Math.round(word.start * TICKS_PER_SECOND),
+          endTicks: start + Math.round(word.end * TICKS_PER_SECOND),
+          probability: word.probability,
+        })) };
+    }
+    claimed.add(cueId);
+    counts.synthesized++;
+    return { ...text, captionCueId: cueId, captionDetached: false } as TextClip;
   });
   for (const clip of migrated) {
     if (!isCaptionProjection(clip) || !clip.captionCueId || !clip.resolvedChoreography) continue;
@@ -176,5 +221,5 @@ export function migrateCaptionOwnership(clips: Clip[], tracks: CaptionTrack[]) {
       kineticOverrides: clip.kineticOverrides ?? {},
     }];
   }
-  return { clips: migrated, tracks: nextTracks, counts };
+  return { clips: migrated, tracks: nextTracks, counts, reasons };
 }
