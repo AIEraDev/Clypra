@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "Keine passenden Untertitel. Untertitel oder Quellmedium auswählen oder die Spur entsperren.",
   "captions.kineticApply.success": "Kinetischer Stil auf {{count}} Untertitelclips angewendet.",
   "captions.kineticApply.failed": "Der kinetische Stil konnte nicht angewendet werden.",
+  "captions.ownership.detached": "Losgelöst",
   "captions.kineticPreview.sample": "Jedes Wort zählt. Bleib in Bewegung.",
   "captions.kineticPreview.failed": "Die Vorschau konnte nicht gerendert werden.",
   "captions.design.livePreview": "Live-Vorschau",

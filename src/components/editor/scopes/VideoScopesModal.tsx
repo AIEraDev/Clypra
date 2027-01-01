@@ -32,6 +32,7 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
   const clock = usePlaybackClock();
   const tracks = useTimelineStore((s) => s.tracks);
   const clips = useTimelineStore((s) => s.clips);
+  const captionTracks = useTimelineStore((s) => s.captionTracks);
   const transitions = useTimelineStore((s) => s.transitions);
   const epoch = useTimelineStore((s) => s.epoch);
   const project = useProjectStore((s) => s.project);
@@ -47,6 +48,7 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
     clockTime: clock.time,
     tracks,
     clips,
+    captionTracks,
     transitions,
     epoch,
     project,
@@ -60,6 +62,7 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
     clockTime: clock.time,
     tracks,
     clips,
+    captionTracks,
     transitions,
     epoch,
     project,
@@ -96,6 +99,8 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
           snap.project,
           snap.epoch,
           snap.transitions,
+          undefined,
+          snap.captionTracks,
         );
 
         const nativeReq = buildNativeFrameRequest(

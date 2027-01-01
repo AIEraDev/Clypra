@@ -51,6 +51,7 @@ export type VideoExportProgress = ExportProgress;
  * Video export configuration.
  */
 export interface VideoExportConfig {
+  captionTracks?: import("@/types/captions").CaptionTrack[];
   /** Timeline clips */
   clips: Clip[];
 
@@ -461,6 +462,8 @@ export async function exportVideo(
         project,
         epoch,
         renderTransitions,
+        undefined,
+        config.captionTracks,
       );
       let frameBytes: Uint8Array;
       const frameKey = startFrameIndex + i;

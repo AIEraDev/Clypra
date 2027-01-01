@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "No applicable captions. Select a caption or its source media, or unlock the caption track.",
   "captions.kineticApply.success": "Kinetic style applied to {{count}} caption clips.",
   "captions.kineticApply.failed": "Could not apply the kinetic style.",
+  "captions.ownership.detached": "Detached",
   "captions.kineticPreview.sample": "Make every word count. Keep it moving.",
   "captions.kineticPreview.failed": "Unable to render the preview.",
   "captions.design.livePreview": "Live preview",

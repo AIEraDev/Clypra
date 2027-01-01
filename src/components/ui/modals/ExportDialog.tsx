@@ -164,7 +164,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 }) => {
   const { t } = useI18n();
   const { project, mediaAssets, renameProject } = useProjectStore();
-  const { clips, tracks, transitions, epoch, getTimelineEndTime } =
+  const { clips, tracks, transitions, captionTracks, epoch, getTimelineEndTime } =
     useTimelineStore();
   const exportHistory = useExportHistoryStore((state) => state.entries);
   const addExportHistoryEntry = useExportHistoryStore(
@@ -546,6 +546,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         const { exportVideo } = await exportVideoModule();
 
         const exportResult = await exportVideo({
+          captionTracks,
           clips,
           tracks,
           transitions,

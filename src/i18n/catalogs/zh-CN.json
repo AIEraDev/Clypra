@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "没有可应用的字幕。请选择字幕或源媒体，或解锁字幕轨道。",
   "captions.kineticApply.success": "已将动态样式应用到 {{count}} 个字幕片段。",
   "captions.kineticApply.failed": "无法应用动态样式。",
+  "captions.ownership.detached": "已分离",
   "captions.kineticPreview.sample": "字字重要。保持节奏。",
   "captions.kineticPreview.failed": "无法渲染预览。",
   "captions.design.livePreview": "实时预览",

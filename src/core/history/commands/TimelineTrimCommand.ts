@@ -3,7 +3,8 @@ import type { Gap } from "@/types/gap";
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { CaptionTrack } from "@/types/captions";
-import { syncCaptionProjection } from "@/core/captions/captionProjection";
+import { editCaptionTrack } from "@/core/captions/captionBarEdits";
+import type { TextClip } from "@/types";
 
 interface TimelineState {
   clips: Clip[];
@@ -35,6 +36,11 @@ export class TimelineTrimCommand implements Command {
   readonly timestamp = Date.now();
   readonly undoable = true;
 
+  private dimensions = { width: 1920, height: 1080, fps: 30 };
+  private beforeTracks?: CaptionTrack[];
+  private afterTracks?: CaptionTrack[];
+  setCaptionDimensions(dimensions: { width: number; height: number; fps: number }) { this.dimensions = dimensions; }
+
   private readonly beforeClips: Clip[];
   private readonly afterClips: Clip[];
   private readonly beforeGaps: Gap[];
@@ -53,11 +59,19 @@ export class TimelineTrimCommand implements Command {
   }
 
   apply(state: TimelineState): TimelineState {
-    let captionTracks = state.captionTracks;
-    if (captionTracks) {
-      for (const clip of this.afterClips) {
-        captionTracks = syncCaptionProjection(captionTracks, clip as import("@/types").TextClip);
+    if (!this.beforeTracks && state.captionTracks) this.beforeTracks = state.captionTracks;
+    let captionTracks = this.afterTracks ?? state.captionTracks;
+    if (!this.afterTracks && captionTracks) {
+      for (const before of this.beforeClips) {
+        const after = this.afterClips.find((clip) => clip.id === before.id);
+        const caption = before as TextClip;
+        if (!after || caption.textRole !== "caption" || caption.captionDetached ||
+          (before.startTime === after.startTime && before.duration === after.duration)) continue;
+        captionTracks = captionTracks.map((track) => track.cues.some((cue) => cue.id === caption.captionCueId)
+          ? editCaptionTrack(track, caption, { type: "update", clipId: before.id,
+              startTime: after.startTime, duration: after.duration }, this.dimensions) : track);
       }
+      this.afterTracks = captionTracks;
     }
     return {
       ...state,
@@ -69,12 +83,11 @@ export class TimelineTrimCommand implements Command {
   }
 
   invert(): TimelineTrimCommand {
-    return new TimelineTrimCommand(
-      this.afterClips,
-      this.beforeClips,
-      this.afterGaps,
-      this.beforeGaps,
-    );
+    const inverse = new TimelineTrimCommand(this.afterClips, this.beforeClips, this.afterGaps, this.beforeGaps);
+    inverse.dimensions = this.dimensions;
+    inverse.beforeTracks = this.afterTracks;
+    inverse.afterTracks = this.beforeTracks;
+    return inverse;
   }
 
   toJSON(): Record<string, unknown> {

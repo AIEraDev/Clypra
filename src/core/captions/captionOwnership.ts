@@ -1,0 +1,180 @@
+import type { Clip, TextClip, Track } from "@/types";
+import type { CaptionCue, CaptionTrack, KineticCaptionGroup, Transcript } from "@/types/captions";
+import { createTextClip } from "@/lib/text/textClip";
+import { TICKS_PER_SECOND } from "@/types/captions";
+
+export const captionProjectionId = (cueId: string) => `caption-projection-${cueId}`;
+export const isCaptionProjection = (clip: Clip): clip is TextClip =>
+  clip.kind === "text" && (clip as TextClip).textRole === "caption" && !(clip as TextClip).captionDetached;
+
+const normalizedText = (text: string) => text.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("en");
+export const LEGACY_CAPTION_MATCH_TOLERANCE_TICKS = 150_000;
+
+interface CaptionIndex {
+  cues: Map<string, { track: CaptionTrack; cue: CaptionCue }>;
+  groups: Map<string, KineticCaptionGroup>;
+}
+const indexes = new WeakMap<CaptionTrack[], CaptionIndex>();
+function indexCaptionTracks(tracks: CaptionTrack[]): CaptionIndex {
+  const cached = indexes.get(tracks);
+  if (cached) return cached;
+  const index: CaptionIndex = { cues: new Map(), groups: new Map() };
+  for (const track of tracks) {
+    for (const cue of track.cues) index.cues.set(cue.id, { track, cue });
+    for (const group of track.kineticGroups ?? []) index.groups.set(group.id, group);
+  }
+  indexes.set(tracks, index);
+  return index;
+}
+export function captionGroupForClip(clip: TextClip, tracks: CaptionTrack[]): KineticCaptionGroup | undefined {
+  if (!isCaptionProjection(clip) || !clip.captionCueId) return undefined;
+  const index = indexCaptionTracks(tracks);
+  const cue = index.cues.get(clip.captionCueId)?.cue;
+  return cue?.groupId ? index.groups.get(cue.groupId) : undefined;
+}
+
+/** Associate each caption track with a stable timeline lane on load. */
+export function ensureCaptionLanes(captions: CaptionTrack[], lanes: Track[], clips: Clip[]) {
+  const nextLanes = [...lanes];
+  const tracks = captions.map((track) => {
+    const existing = clips.find((clip) => isCaptionProjection(clip) &&
+      track.cues.some((cue) => cue.id === clip.captionCueId));
+    const laneId = track.timelineTrackId ?? existing?.trackId ?? `caption-lane-${track.id}`;
+    if (!nextLanes.some((lane) => lane.id === laneId)) {
+      nextLanes.push({ id: laneId, type: "text", name: track.name, visible: track.visible,
+        locked: track.locked, muted: false, height: 40 });
+    }
+    return { ...track, timelineTrackId: laneId };
+  });
+  return { tracks, lanes: nextLanes };
+}
+
+/** Resolve render payload from the owning track, even if a materialized bar is stale. */
+export function resolveCaptionRenderClip(
+  clip: TextClip, tracks: CaptionTrack[], transcripts?: Record<string, Transcript>, clips: Clip[] = [],
+): TextClip {
+  if (!isCaptionProjection(clip)) return clip;
+  const entry = clip.captionCueId ? indexCaptionTracks(tracks).cues.get(clip.captionCueId) : undefined;
+  if (!entry) return clip;
+  const { track, cue } = entry;
+  const group = cue.groupId ? track.kineticGroups?.find((item) => item.id === cue.groupId) : undefined;
+  const members = group ? group.cueIds.map((id) => track.cues.find((item) => item.id === id))
+    .filter((item): item is CaptionCue => Boolean(item)) : [cue];
+  const start = members[0].startTicks;
+  const end = members[members.length - 1].endTicks;
+  const synthetic = members.flatMap((member) => track.syntheticWordTicksByCueId?.[member.id] ?? []);
+  const source = clip.linkedClipId ? clips.find((item) => item.id === clip.linkedClipId) : undefined;
+  const transcript = clip.transcriptId ? transcripts?.[clip.transcriptId] : undefined;
+  const sourceInMs = source ? (source.trimIn ?? 0) * 1000 : 0;
+  const sourceStartMs = source ? source.startTime * 1000 : 0;
+  const speechWords = transcript?.words.filter((word) =>
+    word.endMs > start / 1000 - sourceStartMs + sourceInMs &&
+    word.startMs < end / 1000 - sourceStartMs + sourceInMs);
+  const words = synthetic.length ? synthetic.map((word) => ({
+    word: word.text, start: Math.max(0, (word.startTicks - start) / TICKS_PER_SECOND),
+    end: Math.max(0, (word.endTicks - start) / TICKS_PER_SECOND),
+  })) : speechWords?.map((word) => ({
+    word: word.text, start: Math.max(0, (word.startMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
+    end: Math.min((end - start) / TICKS_PER_SECOND, (word.endMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
+    probability: word.probability,
+  }));
+  return { ...clip, text: members.map((item) => item.text).join(" "),
+    startTime: start / TICKS_PER_SECOND, duration: (end - start) / TICKS_PER_SECOND,
+    words, resolvedChoreography: group?.resolvedChoreography, kineticOverrides: group?.kineticOverrides };
+}
+
+/** Rebuild bars from canonical cues. Existing bars contribute presentation and media links only. */
+export function rebuildCaptionProjections(
+  clips: Clip[], tracks: CaptionTrack[], canvasWidth = 1920, canvasHeight = 1080,
+): Clip[] {
+  const existing = clips.filter(isCaptionProjection);
+  const other = clips.filter((clip) => !isCaptionProjection(clip));
+  const projections: TextClip[] = [];
+  for (const track of tracks) {
+    const used = new Set<string>();
+    for (const cue of track.cues) {
+      if (used.has(cue.id)) continue;
+      const group = cue.groupId ? track.kineticGroups?.find((g) => g.id === cue.groupId) : undefined;
+      const members = group
+        ? group.cueIds.map((id) => track.cues.find((item) => item.id === id)).filter((c): c is CaptionCue => Boolean(c))
+        : [cue];
+      if (!members.length) continue;
+      members.forEach((member) => used.add(member.id));
+      const first = members[0];
+      const last = members[members.length - 1];
+      const base = existing.find((clip) => clip.captionCueId === first.id && clip.id !== captionProjectionId(first.id)) ??
+        existing.find((clip) => clip.captionCueId === first.id) ??
+        existing.find((clip) => clip.captionGroupId && clip.captionGroupId === group?.id);
+      const trackId = track.timelineTrackId ?? base?.trackId ?? existing.find((clip) =>
+        track.cues.some((item) => item.id === clip.captionCueId))?.trackId;
+      if (!trackId || last.endTicks <= first.startTicks) continue;
+      const text = members.map((member) => member.text).join(" ");
+      const startTime = first.startTicks / TICKS_PER_SECOND;
+      const duration = (last.endTicks - first.startTicks) / TICKS_PER_SECOND;
+      const presentation = base ?? createTextClip({
+        trackId, startTime, duration, text, canvasWidth, canvasHeight, textRole: "caption",
+      });
+      const projected: TextClip = {
+        ...presentation, id: captionProjectionId(first.id), trackId, startTime, duration, text,
+        trimIn: 0, trimOut: duration,
+        textRole: "caption", captionCueId: first.id, captionCueIds: members.map((m) => m.id),
+        captionGroupId: group?.id, resolvedChoreography: undefined, kineticOverrides: undefined,
+        words: undefined,
+      };
+      projections.push(projected);
+    }
+  }
+  return [...other, ...projections];
+}
+
+export interface CaptionMigrationCounts { linked: number; healed: number; detached: number }
+
+/** Match only unique exact normalized text with both boundaries within 150 ms. */
+export function migrateCaptionOwnership(clips: Clip[], tracks: CaptionTrack[]) {
+  const nextTracks = tracks.map((track) => ({ ...track }));
+  const counts: CaptionMigrationCounts = { linked: 0, healed: 0, detached: 0 };
+  const claimed = new Set<string>();
+  const migrated = clips.map((clip): Clip => {
+    if (clip.kind !== "text" || (clip as TextClip).textRole !== "caption" || (clip as TextClip).captionDetached) return clip;
+    const text = clip as TextClip;
+    const direct = nextTracks.find((track) => track.cues.some((cue) => cue.id === text.captionCueId));
+    if (direct) {
+      counts.linked++;
+      if (text.captionCueId) claimed.add(text.captionCueId);
+      direct.timelineTrackId ??= clip.trackId;
+      return clip;
+    }
+    const start = Math.round(clip.startTime * TICKS_PER_SECOND);
+    const end = Math.round((clip.startTime + clip.duration) * TICKS_PER_SECOND);
+    const matches = nextTracks.flatMap((track) => track.cues
+      .filter((cue) => !claimed.has(cue.id) && normalizedText(cue.text) === normalizedText(text.text) &&
+        Math.abs(cue.startTicks - start) <= LEGACY_CAPTION_MATCH_TOLERANCE_TICKS &&
+        Math.abs(cue.endTicks - end) <= LEGACY_CAPTION_MATCH_TOLERANCE_TICKS)
+      .map((cue) => ({ track, cue })));
+    if (matches.length === 1) {
+      const { track, cue } = matches[0];
+      claimed.add(cue.id);
+      track.timelineTrackId ??= clip.trackId;
+      counts.healed++;
+      return { ...text, captionCueId: cue.id } as TextClip;
+    }
+    counts.detached++;
+    return { ...text, captionDetached: true } as TextClip;
+  });
+  for (const clip of migrated) {
+    if (!isCaptionProjection(clip) || !clip.captionCueId || !clip.resolvedChoreography) continue;
+    const track = nextTracks.find((item) => item.cues.some((cue) => cue.id === clip.captionCueId));
+    const cue = track?.cues.find((item) => item.id === clip.captionCueId);
+    if (!track || !cue || (cue.groupId && track.kineticGroups?.some((g) => g.id === cue.groupId))) continue;
+    const id = clip.captionGroupId ?? `legacy-kinetic-${cue.id}`;
+    const cueIds = (clip.captionCueIds?.length ? clip.captionCueIds : [cue.id])
+      .filter((key) => track.cues.some((item) => item.id === key));
+    track.cues = track.cues.map((item) => cueIds.includes(item.id) ? { ...item, groupId: id } : item);
+    track.kineticGroups = [...(track.kineticGroups ?? []), {
+      id, cueIds, packId: "kinetic-captions-v1", presetId: clip.presetId ?? "kinetic-spring-pop",
+      rendererVersion: "1.7.0", resolvedChoreography: clip.resolvedChoreography,
+      kineticOverrides: clip.kineticOverrides ?? {},
+    }];
+  }
+  return { clips: migrated, tracks: nextTracks, counts };
+}

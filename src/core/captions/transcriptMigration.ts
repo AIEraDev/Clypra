@@ -207,6 +207,12 @@ export function migrateProjectToTranscripts(
 ): ProjectMigrationResult {
   const { project, clips, captionTracks = [] } = input;
 
+  // Canonical caption tracks already own text and timing. Never synthesize
+  // transcripts from their derived timeline bars on reopen.
+  if (captionTracks.length > 0 && (project.captionModelVersion ?? 1) >= CAPTION_MODEL_VERSION) {
+    return { project, clips, captionTracks, migrated: false };
+  }
+
   // Idempotency check: already migrated if transcripts exists and version >= 2
   if (
     project.transcripts &&

@@ -228,6 +228,8 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
           project,
           timeline.epoch,
           timeline.transitions,
+          undefined,
+          timeline.captionTracks,
         );
         const request = buildNativeFrameRequest(
           scene,

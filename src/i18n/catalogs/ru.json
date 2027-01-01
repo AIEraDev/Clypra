@@ -1416,6 +1416,7 @@
   "captions.kineticApply.noTargets": "Нет подходящих субтитров. Выберите субтитры или исходное медиа либо разблокируйте дорожку.",
   "captions.kineticApply.success": "Кинетический стиль применён к {{count}} клипам субтитров.",
   "captions.kineticApply.failed": "Не удалось применить кинетический стиль.",
+  "captions.ownership.detached": "Отсоединено",
   "captions.kineticPreview.sample": "Каждое слово важно. Продолжайте движение.",
   "captions.kineticPreview.failed": "Не удалось отобразить предпросмотр.",
   "captions.design.livePreview": "Предварительный просмотр в реальном времени",

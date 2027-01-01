@@ -7,9 +7,7 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Clip } from "@/types";
-import type { TextClip } from "@/types";
 import { synchronizeClipAudioProperties } from "@/types/audio";
-import { syncCaptionProjection } from "@/core/captions/captionProjection";
 
 /**
  * Timeline state interface (minimal - only what we need).
@@ -56,6 +54,12 @@ export class TransformClipCommand implements Command {
   private beforeSnapshot: Clip | null;
   private afterSnapshot: Clip | null;
 
+  getCaptionEdit() {
+    if (this.newTransform.startTime === undefined && this.newTransform.duration === undefined) return undefined;
+    return { type: "update" as const, clipId: this.clipId, startTime: this.newTransform.startTime,
+      duration: this.newTransform.duration };
+  }
+
   apply(state: TimelineState): TimelineState {
     const currentClip = state.clips.find((clip) => clip.id === this.clipId);
     if (!currentClip) return state;
@@ -89,10 +93,7 @@ export class TransformClipCommand implements Command {
         if (clip.id !== this.clipId) return clip;
         return cloneClipSnapshot(this.afterSnapshot!);
       }),
-      captionTracks: syncCaptionProjection(
-        state.captionTracks,
-        this.afterSnapshot as TextClip,
-      ),
+      captionTracks: state.captionTracks,
       epoch: state.epoch + 1,
     };
   }

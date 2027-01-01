@@ -254,6 +254,7 @@ export const NativeProgramPreview: React.FC = () => {
   const mediaAssets = useProjectStore((s) => s.mediaAssets);
   const tracks = useTimelineStore((s) => s.tracks);
   const clips = useTimelineStore((s) => s.clips);
+  const captionTracks = useTimelineStore((s) => s.captionTracks);
   const transitions = useTimelineStore((s) => s.transitions);
   const epoch = useTimelineStore((s) => s.epoch);
   const clearSelection = useUIStore((s) => s.clearSelection);
@@ -526,6 +527,7 @@ export const NativeProgramPreview: React.FC = () => {
   volumeRef.current = volume;
 
   const renderStateRef = useRef({
+    captionTracks,
     clips,
     tracks,
     transitions,
@@ -571,6 +573,7 @@ export const NativeProgramPreview: React.FC = () => {
   useEffect(() => {
     wakeNativeRenderLoopRef.current?.();
   }, [compareWipeEnabled, compareWipePosition]);
+  renderStateRef.current.captionTracks = captionTracks;
   renderStateRef.current.clips = clips;
   renderStateRef.current.tracks = tracks;
   renderStateRef.current.transitions = transitions;
@@ -1042,6 +1045,7 @@ export const NativeProgramPreview: React.FC = () => {
             );
             try {
               const out = await exportVideo({
+                captionTracks: tState.captionTracks,
                 clips: tState.clips,
                 tracks: tState.tracks,
                 transitions: tState.transitions,
@@ -2275,6 +2279,7 @@ export const NativeProgramPreview: React.FC = () => {
           state.epoch,
           state.transitions,
           renderSceneVersions,
+          state.captionTracks,
         );
         const textLayers = scene.visualLayers.filter(
           (layer) => layer.layerType === "text",

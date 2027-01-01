@@ -110,6 +110,8 @@ export interface CaptionDirectorDecision {
 export interface CaptionTrack {
   id: string;
   captionModelVersion: number;
+  /** Timeline lane used by derived caption bars. */
+  timelineTrackId?: string;
   name: string;
   visible: boolean;
   locked: boolean;

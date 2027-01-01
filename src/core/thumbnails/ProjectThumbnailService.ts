@@ -18,6 +18,7 @@ import { isTauriRuntime, renderNativeFrame } from "@/lib/platform/tauri";
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 
 export interface ProjectThumbnailSourceState {
+  captionTracks?: import("@/types/captions").CaptionTrack[];
   tracks: Track[];
   clips: Clip[];
   transitions?: TransitionTimelineItem[];
@@ -129,7 +130,7 @@ class ProjectThumbnailService {
     const epoch = source.epoch ?? 0;
 
     const targetTime = this.resolvePosterTimestamp(clips);
-    const scene = evaluateTimelineSceneCached(targetTime, clips, tracks, mediaAssets, project, epoch, transitions);
+    const scene = evaluateTimelineSceneCached(targetTime, clips, tracks, mediaAssets, project, epoch, transitions, undefined, source.captionTracks);
 
     if (!isTauriRuntime()) {
       return undefined;

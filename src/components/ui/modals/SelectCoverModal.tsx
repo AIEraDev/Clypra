@@ -40,6 +40,7 @@ export const SelectCoverModal: React.FC<SelectCoverModalProps> = ({
   const setProjectThumbnail = useProjectStore((s) => s.setProjectThumbnail);
   const tracks = useTimelineStore((s) => s.tracks);
   const clips = useTimelineStore((s) => s.clips);
+  const captionTracks = useTimelineStore((s) => s.captionTracks);
   const transitions = useTimelineStore((s) => s.transitions);
   const registerOverlay = useUIStore((s) => s.registerOverlay);
   const unregisterOverlay = useUIStore((s) => s.unregisterOverlay);
@@ -110,6 +111,7 @@ export const SelectCoverModal: React.FC<SelectCoverModalProps> = ({
     const timer = setTimeout(async () => {
       try {
         const canvas = await renderTimelineFrameAt({
+          captionTracks,
           timestampSeconds: selectedTimeSec,
           project,
           tracks,
@@ -138,7 +140,7 @@ export const SelectCoverModal: React.FC<SelectCoverModalProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isOpen, mode, selectedTimeSec, project, tracks, clips, transitions]);
+  }, [isOpen, mode, selectedTimeSec, project, tracks, clips, transitions, captionTracks]);
 
   // Populate filmstrip thumbnails sequentially when modal opens
   useEffect(() => {
@@ -153,7 +155,8 @@ export const SelectCoverModal: React.FC<SelectCoverModalProps> = ({
         const ts = Math.min(timelineDuration * 0.999, ratio * timelineDuration);
         try {
           const canvas = await renderTimelineFrameAt({
-            timestampSeconds: ts,
+            captionTracks,
+          timestampSeconds: ts,
             project,
             tracks,
             clips,
@@ -176,7 +179,7 @@ export const SelectCoverModal: React.FC<SelectCoverModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, project, tracks, clips, transitions, timelineDuration]);
+  }, [isOpen, project, tracks, clips, transitions, captionTracks, timelineDuration]);
 
   const updateTimeFromClientX = useCallback(
     (clientX: number) => {

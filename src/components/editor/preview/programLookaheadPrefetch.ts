@@ -35,6 +35,7 @@ export interface ProgramLookaheadPrefetchState {
 }
 
 export interface ProgramLookaheadRenderState {
+  captionTracks?: import("@/types/captions").CaptionTrack[];
   project: Project | null | undefined;
   clips: Clip[];
   tracks: Track[];
@@ -166,6 +167,7 @@ export function createProgramLookaheadPrefetch<
         state.epoch,
         state.transitions,
         state.sceneVersions,
+        state.captionTracks,
       );
       const textLayers = scene.visualLayers.filter(
         (layer) => layer.layerType === "text",
@@ -288,6 +290,7 @@ export function createProgramLookaheadPrefetch<
         state.epoch,
         state.transitions,
         state.sceneVersions,
+        state.captionTracks,
       );
 
       const hasVideo = scene.visualLayers.some(
@@ -414,6 +417,7 @@ export function createProgramLookaheadPrefetch<
         state.epoch,
         state.transitions,
         state.sceneVersions,
+        state.captionTracks,
       );
       const hasVideo = scene.visualLayers.some(
         (layer) => layer.layerType === "media",

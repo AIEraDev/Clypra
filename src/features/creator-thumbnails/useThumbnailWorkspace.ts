@@ -26,6 +26,7 @@ export function useThumbnailWorkspace() {
 
   const tracks = useTimelineStore((s) => s.tracks);
   const clips = useTimelineStore((s) => s.clips);
+  const captionTracks = useTimelineStore((s) => s.captionTracks);
   const transitions = useTimelineStore((s) => s.transitions);
 
   const existingThumbnails = project?.creatorThumbnails ?? [];
@@ -108,6 +109,7 @@ export function useThumbnailWorkspace() {
 
       try {
         const canvas = await renderTimelineFrameAt({
+          captionTracks,
           timestampSeconds: timestampSec,
           project,
           tracks,
@@ -127,7 +129,7 @@ export function useThumbnailWorkspace() {
         }
       }
     },
-    [activeVariant.sourceImageDataUrl, project, tracks, clips, transitions],
+    [activeVariant.sourceImageDataUrl, project, tracks, clips, transitions, captionTracks],
   );
 
   // Debounced trigger for base frame fetching

@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "No hay subtítulos aplicables. Selecciona un subtítulo o su medio de origen, o desbloquea la pista.",
   "captions.kineticApply.success": "Estilo cinético aplicado a {{count}} clips de subtítulos.",
   "captions.kineticApply.failed": "No se pudo aplicar el estilo cinético.",
+  "captions.ownership.detached": "Desvinculado",
   "captions.kineticPreview.sample": "Cada palabra cuenta. Sigue en movimiento.",
   "captions.kineticPreview.failed": "No se pudo generar la vista previa.",
   "captions.design.livePreview": "Vista previa en vivo",

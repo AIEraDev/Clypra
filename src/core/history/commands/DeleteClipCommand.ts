@@ -41,6 +41,10 @@ export class DeleteClipCommand implements Command {
     this.timestamp = Date.now();
   }
 
+  getCaptionEdit() {
+    return { type: "delete" as const, clipId: this.clipId };
+  }
+
   apply(state: TimelineState): TimelineState {
     const clip = state.clips.find((c) => c.id === this.clipId);
     this.deletedClip = clip ? cloneClipSnapshot(clip) : null;

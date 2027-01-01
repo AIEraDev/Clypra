@@ -7,9 +7,8 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Clip, TransitionTimelineItem } from "@/types";
-import type { CaptionTrack, CaptionCue } from "@/types/captions";
+import type { CaptionTrack } from "@/types/captions";
 import type { TextClip } from "@/types";
-import { secondsToTicks } from "@/types/captions";
 import { generateId } from "@/lib/utils/id";
 import { snapToFrameBoundary } from "@/lib/utils/frameTime";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
@@ -25,67 +24,6 @@ function cloneCaptionTracks(tracks: CaptionTrack[] | undefined): CaptionTrack[] 
   return tracks ? JSON.parse(JSON.stringify(tracks)) as CaptionTrack[] : undefined;
 }
 
-function splitCaptionCueTracks(
-  tracks: CaptionTrack[] | undefined,
-  clip: Clip,
-  splitTime: number,
-  rightCueId: string,
-): CaptionTrack[] | undefined {
-  const captionClip = clip as TextClip;
-  if (captionClip.textRole !== "caption" || !captionClip.captionCueId || !tracks) return tracks;
-  const sourceCue = tracks.flatMap((track) => track.cues).find((cue) => cue.id === captionClip.captionCueId);
-  if (!sourceCue) return tracks;
-  const splitTicks = secondsToTicks(splitTime);
-  const words = sourceCue.text.trim().split(/\s+/u).filter(Boolean);
-  const ratio = (splitTime - clip.startTime) / Math.max(0.001, clip.duration);
-  const leftWordCount = words.length > 1
-    ? Math.max(1, Math.min(words.length - 1, Math.round(words.length * ratio)))
-    : words.length;
-  const leftText = words.length > 1 ? words.slice(0, leftWordCount).join(" ") : sourceCue.text;
-  const rightText = words.length > 1 ? words.slice(leftWordCount).join(" ") : sourceCue.text;
-  const rightCue: CaptionCue = {
-    ...sourceCue,
-    id: rightCueId,
-    startTicks: splitTicks,
-    text: rightText,
-    groupId: sourceCue.groupId,
-  };
-  return tracks.map((track) => {
-    if (!track.cues.some((cue) => cue.id === sourceCue.id)) return track;
-    const originalCue = track.cues.find((cue) => cue.id === sourceCue.id)!;
-    const synthetic = track.syntheticWordTicksByCueId?.[originalCue.id];
-    const leftTicks = synthetic?.filter((tick) => (tick.startTicks + tick.endTicks) / 2 < splitTicks)
-      .map((tick, index) => ({ ...tick, endTicks: Math.min(tick.endTicks, splitTicks), id: `tw_${originalCue.id}_${index}` }));
-    const rightTicks = synthetic?.filter((tick) => (tick.startTicks + tick.endTicks) / 2 >= splitTicks)
-      .map((tick, index) => ({
-        ...tick,
-        id: `tw_${rightCueId}_${index}`,
-        cueId: rightCueId,
-        startTicks: Math.max(tick.startTicks, splitTicks),
-      }));
-    const syntheticWordTicksByCueId = { ...track.syntheticWordTicksByCueId };
-    if (synthetic) {
-      syntheticWordTicksByCueId[originalCue.id] = leftTicks ?? [];
-      syntheticWordTicksByCueId[rightCueId] = rightTicks ?? [];
-    }
-    return {
-      ...track,
-      cues: [
-        ...track.cues.map((cue) => cue.id === originalCue.id
-          ? { ...cue, endTicks: splitTicks, text: leftText }
-          : cue),
-        rightCue,
-      ].sort((a, b) => a.startTicks - b.startTicks),
-      syntheticWordTicksByCueId,
-      kineticGroups: track.kineticGroups?.map((group) => group.id === sourceCue.groupId
-        ? { ...group, cueIds: group.cueIds.flatMap((id) => id === originalCue.id ? [originalCue.id, rightCueId] : [id]) }
-        : group),
-      directorDecisions: track.directorDecisions?.map((decision) => decision.groupId === sourceCue.groupId
-        ? { ...decision, cueIds: decision.cueIds.flatMap((id) => id === originalCue.id ? [originalCue.id, rightCueId] : [id]) }
-        : decision),
-    };
-  });
-}
 
 function cloneClipSnapshot(clip: Clip): Clip {
   if (typeof structuredClone === "function") return structuredClone(clip);
@@ -117,6 +55,10 @@ export class SplitClipCommand implements Command {
     this.label = "Split Clip";
     this.timestamp = Date.now();
     this.originalClip = cloneClipSnapshot(originalClip);
+  }
+
+  getCaptionEdit() {
+    return { type: "split" as const, clipId: this.clipId, time: snapToFrameBoundary(this.splitTime, this.frameRate) };
   }
 
   apply(state: TimelineState): TimelineState {
@@ -303,12 +245,7 @@ export class SplitClipCommand implements Command {
         leftClip,
         rightClip,
       ],
-      captionTracks: this.afterCaptionTracks ?? splitCaptionCueTracks(
-        state.captionTracks,
-        clip,
-        snappedSplitTime,
-        this.rightCueId ?? "",
-      ),
+      captionTracks: state.captionTracks,
       epoch: state.epoch + 1, // ✅ Epoch increment inside command
     };
 

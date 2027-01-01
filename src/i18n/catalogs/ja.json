@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "適用できる字幕がありません。字幕または元のメディアを選択するか、トラックのロックを解除してください。",
   "captions.kineticApply.success": "{{count}} 個の字幕クリップにキネティックスタイルを適用しました。",
   "captions.kineticApply.failed": "キネティックスタイルを適用できませんでした。",
+  "captions.ownership.detached": "分離済み",
   "captions.kineticPreview.sample": "すべての言葉が大切です。リズムを保ちましょう。",
   "captions.kineticPreview.failed": "プレビューを表示できません。",
   "captions.design.livePreview": "ライブプレビュー",

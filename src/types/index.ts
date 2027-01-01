@@ -992,6 +992,8 @@ export interface TextClip extends Clip {
   customization?: any;
   /** Role of the text clip: caption for subtitles, title for decorative text/graphics */
   textRole?: "caption" | "title";
+  /** Legacy caption without an unambiguous canonical cue. */
+  captionDetached?: boolean;
   /** Canonical CaptionCue projected by this timeline clip. */
   captionCueId?: string;
   /** Canonical kinetic group projected by this timeline clip. */

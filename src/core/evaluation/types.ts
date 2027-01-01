@@ -294,6 +294,8 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   readonly captionCue?: import("@clypra-studio/engine").CaptionCue;
   readonly activeWordIndex?: number;
   readonly captionPreset?: import("@clypra-studio/engine").CaptionPresetDefinition;
+  /** Resolved from the owning caption group or an independent text template. */
+  readonly resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan;
   /** Local caption playback time in milliseconds for shared cue animation. */
   readonly captionTimeMs?: number;
 

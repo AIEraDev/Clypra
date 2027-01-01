@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "적용할 자막이 없습니다. 자막이나 원본 미디어를 선택하거나 트랙 잠금을 해제하세요.",
   "captions.kineticApply.success": "자막 클립 {{count}}개에 키네틱 스타일을 적용했습니다.",
   "captions.kineticApply.failed": "키네틱 스타일을 적용하지 못했습니다.",
+  "captions.ownership.detached": "분리됨",
   "captions.kineticPreview.sample": "모든 단어가 중요합니다. 계속 움직이세요.",
   "captions.kineticPreview.failed": "미리보기를 렌더링할 수 없습니다.",
   "captions.design.livePreview": "실시간 미리보기",

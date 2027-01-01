@@ -1175,7 +1175,9 @@ const ClipInner: React.FC<ClipProps> = ({
               </div>
             )}
             <div className="relative z-20 text-[12px] text-clypra-clip-fg font-medium tracking-[0.01em] truncate max-w-full select-none pointer-events-none flex items-center gap-1.5">
-              <span className="truncate">{getClipDisplayText(clip)}</span>
+              <span className="truncate">{textClip?.captionDetached
+                ? `${t("captions.ownership.detached")} · ${getClipDisplayText(clip)}`
+                : getClipDisplayText(clip)}</span>
               {isBehindSubjectEffectivelyActive({
                 behindSubject: (clip as any).behindSubject,
                 matteArtifact: (clip as any).subjectMatteArtifact,

@@ -40,6 +40,8 @@ import { useTimelineStore } from "./timelineStore";
 import { useUIStore } from "./uiStore";
 import { useProjectStore } from "./projectStore";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
+import { captionOwnedCommand } from "@/core/captions/captionBarEdits";
+import { isCaptionProjection, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
 
 /**
  * History commands update the timeline store with setState directly. That is
@@ -137,7 +139,19 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
       const timelineStore = useTimelineStore.getState();
 
       // Execute command (command handles epoch increment internally)
-      const newState = journal.execute(command, timelineStore);
+      const project = useProjectStore.getState().project;
+      const dimensions = { width: project?.canvasWidth ?? 1920, height: project?.canvasHeight ?? 1080, fps: project?.frameRate ?? 30 };
+      const batchTrim = command as Command & { setCaptionDimensions?: (value: typeof dimensions) => void };
+      batchTrim.setCaptionDimensions?.(dimensions);
+      const owned = captionOwnedCommand(command, timelineStore, dimensions);
+      const newState = journal.execute(owned, timelineStore);
+      const oldBars = timelineStore.clips.filter(isCaptionProjection);
+      const newBars = newState.clips.filter(isCaptionProjection);
+      const barsChanged = oldBars.length !== newBars.length ||
+        newBars.some((bar, index) => bar !== oldBars[index]);
+      if (newState.captionTracks !== timelineStore.captionTracks || barsChanged) {
+        newState.clips = rebuildCaptionProjections(newState.clips, newState.captionTracks, dimensions.width, dimensions.height);
+      }
 
       // Apply the command result, then explicitly notify persistence because
       // this direct setState bypasses the timeline middleware wrapper.
@@ -159,7 +173,9 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
       const newState = journal.undo(timelineStore);
 
       // Apply the historical state, then persist the undo.
-      useTimelineStore.setState({ ...newState, epoch: timelineStore.epoch + 1 });
+      const project = useProjectStore.getState().project;
+      useTimelineStore.setState({ ...newState, clips: rebuildCaptionProjections(newState.clips, newState.captionTracks,
+        project?.canvasWidth, project?.canvasHeight), epoch: timelineStore.epoch + 1 });
       scheduleProjectSaveAfterTimelineMutation();
 
       reconcileSelectionAfterHistoryMutation(newState);
@@ -178,7 +194,9 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
       const newState = journal.redo(timelineStore);
 
       // Apply the historical state, then persist the redo.
-      useTimelineStore.setState({ ...newState, epoch: timelineStore.epoch + 1 });
+      const project = useProjectStore.getState().project;
+      useTimelineStore.setState({ ...newState, clips: rebuildCaptionProjections(newState.clips, newState.captionTracks,
+        project?.canvasWidth, project?.canvasHeight), epoch: timelineStore.epoch + 1 });
       scheduleProjectSaveAfterTimelineMutation();
 
       reconcileSelectionAfterHistoryMutation(newState);
@@ -199,7 +217,9 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
       const { journal } = get();
       const timelineStore = useTimelineStore.getState();
       const newState = journal.rollbackTransaction(timelineStore);
-      useTimelineStore.setState({ ...newState, epoch: timelineStore.epoch + 1 });
+      const project = useProjectStore.getState().project;
+      useTimelineStore.setState({ ...newState, clips: rebuildCaptionProjections(newState.clips, newState.captionTracks,
+        project?.canvasWidth, project?.canvasHeight), epoch: timelineStore.epoch + 1 });
       scheduleProjectSaveAfterTimelineMutation();
     },
 

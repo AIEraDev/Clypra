@@ -5,6 +5,7 @@
  * and proper trimOut setting.
  */
 
+import { captionOwnedCommand } from "@/core/captions/captionBarEdits";
 import { describe, it, expect } from "vitest";
 import { SplitClipCommand } from "../SplitClipCommand";
 import type { Clip, TextClip } from "@/types";
@@ -94,15 +95,17 @@ describe("SplitClipCommand", () => {
         },
       };
       const command = new SplitClipCommand("caption-clip", 5, 30, clip);
-      const split = command.apply({ clips: [clip], captionTracks: [track], epoch: 0 });
-      const rightCueId = (split.clips.find((item) => item.id === command.getRightClipId()) as TextClip).captionCueId;
+      const initial = { clips: [clip], captionTracks: [track], epoch: 0 };
+      const owned = captionOwnedCommand(command, initial, { width: 1920, height: 1080, fps: 30 });
+      const split = owned.apply(initial) as typeof initial;
+      const rightCueId = split.captionTracks?.[0].cues[1].id;
       expect(split.captionTracks?.[0].cues.map((cue) => cue.text)).toEqual(["One two", "three four"]);
       expect(split.captionTracks?.[0].cues.map((cue) => cue.groupId)).toEqual(["group-1", "group-1"]);
       expect(split.captionTracks?.[0].kineticGroups?.[0].cueIds).toEqual(["cue-1", rightCueId]);
       expect(split.captionTracks?.[0].directorDecisions?.[0].cueIds).toEqual(["cue-1", rightCueId]);
       expect(split.captionTracks?.[0].cues.map((cue) => cue.startTicks)).toEqual([0, 5_000_000]);
       expect(Object.keys(split.captionTracks?.[0].syntheticWordTicksByCueId ?? {})).toHaveLength(2);
-      const restored = command.invert().apply(split);
+      const restored = owned.invert().apply(split);
       expect(restored.captionTracks?.[0].cues).toEqual(track.cues);
       expect(restored.captionTracks?.[0].syntheticWordTicksByCueId).toEqual(track.syntheticWordTicksByCueId);
     });

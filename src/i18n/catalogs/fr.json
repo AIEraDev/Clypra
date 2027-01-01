@@ -1412,6 +1412,7 @@
   "captions.kineticApply.noTargets": "Aucun sous-titre applicable. Sélectionnez un sous-titre ou son média source, ou déverrouillez la piste.",
   "captions.kineticApply.success": "Style cinétique appliqué à {{count}} clips de sous-titres.",
   "captions.kineticApply.failed": "Impossible d’appliquer le style cinétique.",
+  "captions.ownership.detached": "Détaché",
   "captions.kineticPreview.sample": "Chaque mot compte. Gardez le rythme.",
   "captions.kineticPreview.failed": "Impossible de générer l’aperçu.",
   "captions.design.livePreview": "Aperçu en direct",

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CaptionTrack } from "@/types/captions";
 import type { TextClip } from "@/types";
+import { captionOwnedCommand } from "@/core/captions/captionBarEdits";
+import type { Command } from "@/core/history/Command";
 import { UpdateClipCommand } from "../UpdateClipCommand";
 import { MoveClipCommand } from "../MoveClipCommand";
 import { TrimClipCommand } from "../TrimClipCommand";
@@ -47,21 +49,25 @@ const caption = {
 } as TextClip;
 
 const baseState = () => ({ clips: [caption], captionTracks: [cueTrack], epoch: 0 });
+function applyOwned(command: Command) {
+  const state = baseState();
+  return captionOwnedCommand(command, state, { width: 1920, height: 1080, fps: 30 }).apply(state) as typeof state;
+}
 
 describe("caption projection timeline commands", () => {
   it("updates canonical cue text in the same undoable clip command", () => {
-    const next = new UpdateClipCommand("clip-caption", {}, { text: "After" } as Partial<TextClip>).apply(baseState());
+    const next = applyOwned(new UpdateClipCommand("clip-caption", {}, { text: "After" } as Partial<TextClip>));
     expect(next.clips[0]).toMatchObject({ text: "After" });
     expect(next.captionTracks?.[0].cues[0].text).toBe("After");
   });
 
   it("moves the cue with its timeline projection", () => {
-    const next = new MoveClipCommand("clip-caption", "track-timeline", "track-timeline", 1, 4).apply(baseState());
+    const next = applyOwned(new MoveClipCommand("clip-caption", "track-timeline", "track-timeline", 1, 4));
     expect(next.captionTracks?.[0].cues[0]).toMatchObject({ startTicks: 4_000_000, endTicks: 6_000_000 });
   });
 
   it("trims the cue end with its timeline projection", () => {
-    const next = new TrimClipCommand("clip-caption", 0, 2, 2, 0, 1.25, 1.25).apply(baseState());
+    const next = applyOwned(new TrimClipCommand("clip-caption", 0, 2, 2, 0, 1.25, 1.25));
     expect(next.captionTracks?.[0].cues[0]).toMatchObject({ startTicks: 1_000_000, endTicks: 2_250_000 });
   });
 });

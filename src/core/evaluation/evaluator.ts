@@ -97,7 +97,8 @@ import {
   toEngineCaptionWords,
   type CanonicalWordTiming,
 } from "@/core/text/wordTimingTicks";
-import { TICKS_PER_SECOND } from "@/types/captions";
+import { TICKS_PER_SECOND, type CaptionTrack } from "@/types/captions";
+import { captionGroupForClip, resolveCaptionRenderClip } from "@/core/captions/captionOwnership";
 
 /**
  * Caption text edits must update the timed word payload used by caption
@@ -181,6 +182,7 @@ export function evaluateTimelineScene(
   transitions: TransitionTimelineItem[] = [],
   prebuiltTree?: TimelineIntervalTree<CompositorClip> | null,
   prebuiltCompositorClips?: CompositorClip[] | null,
+  captionTracks: CaptionTrack[] = [],
 ): EvaluatedScene {
   const evalStartMs = performance.now();
   let keyframeEvaluationsCount = 0;
@@ -547,7 +549,7 @@ export function evaluateTimelineScene(
     const isTextClip = clip.kind === "text" || clip.kind === "text-template";
 
     if (isTextClip) {
-      const textClip = clip as unknown as TextClip;
+      const textClip = resolveCaptionRenderClip(clip as unknown as TextClip, captionTracks, project?.transcripts, clips);
       const templateArtifact =
         clip.kind === "text-template"
           ? resolveTextTemplateArtifact((clip as any).templateSnapshot)
@@ -857,8 +859,12 @@ export function evaluateTimelineScene(
         templateRevisionId: textClip.templateRevisionId,
         templateContentHash: textClip.templateContentHash,
         templateSnapshot: textClip.templateSnapshot,
-        ...((textClip as { resolvedChoreography?: unknown }).resolvedChoreography
-          ? { resolvedChoreography: (textClip as { resolvedChoreography?: unknown }).resolvedChoreography }
+        ...((textClip.textRole === "caption" && !textClip.captionDetached
+          ? captionGroupForClip(textClip, captionTracks)?.resolvedChoreography
+          : textClip.resolvedChoreography)
+          ? { resolvedChoreography: textClip.textRole === "caption" && !textClip.captionDetached
+              ? captionGroupForClip(textClip, captionTracks)?.resolvedChoreography
+              : textClip.resolvedChoreography }
           : {}),
         templateControlValues: textClip.templateControlValues,
         templateDependencySnapshot: textClip.templateDependencySnapshot,
@@ -1768,6 +1774,7 @@ export function evaluateTimelineSceneCached(
   transitions: TransitionTimelineItem[] = [],
   /** Optional: pass memoized hashes to skip O(n log n) recomputation on every RAF tick. */
   precomputed?: PrecomputedSceneVersions,
+  captionTracks: CaptionTrack[] = [],
 ): EvaluatedScene {
   const cache = getEvaluationCache();
 
@@ -1826,6 +1833,7 @@ export function evaluateTimelineSceneCached(
     transitions,
     intervalTree,
     compositorClips,
+    captionTracks,
   );
   cache.set(cacheKey, scene);
   return scene;

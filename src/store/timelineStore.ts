@@ -22,6 +22,8 @@
  */
 
 import { create } from "zustand";
+import { ensureCaptionLanes, migrateCaptionOwnership, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
+import { dlog } from "@/lib/devLog";
 import type {
   Track,
   TrackType,
@@ -590,15 +592,21 @@ export const useTimelineStore = create<TimelineStore>(
         );
 
         // Atomic state update - all or nothing
-        const loadedCaptionTracks = (payload as any)?.captionTracks ?? [];
+        const loadedCaptionTracks: import("@/types/captions").CaptionTrack[] = payload?.captionTracks ?? [];
+        const ownership = migrateCaptionOwnership(normalizedClips, loadedCaptionTracks);
+        const project = useProjectStore.getState().project;
+        const lanes = ensureCaptionLanes(ownership.tracks, finalTracks, ownership.clips);
+        const projectedClips = rebuildCaptionProjections(ownership.clips, lanes.tracks,
+          project?.canvasWidth, project?.canvasHeight);
+        dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts });
         set({
-          tracks: finalTracks,
-          clips: normalizedClips,
+          tracks: lanes.lanes,
+          clips: projectedClips,
           gaps: finalGaps, // Load gaps from project
           transitions: finalTransitions,
           markers: finalMarkers,
-          captionTracks: loadedCaptionTracks,
-          activeCaptionTrackId: loadedCaptionTracks[0]?.id ?? null,
+          captionTracks: lanes.tracks,
+          activeCaptionTrackId: lanes.tracks[0]?.id ?? null,
           scrollLeft: 0,
           zoomLevel: TIMELINE_ZOOM_DEFAULT,
           pixelsPerSecond: TIMELINE_ZOOM_DEFAULT * TIMELINE_PPS_PER_ZOOM,

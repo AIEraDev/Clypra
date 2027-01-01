@@ -10,6 +10,7 @@ import type { Clip, MediaAsset, Project, Track, TransitionTimelineItem } from "@
 import type { PlaybackClock } from "@/core/playback/PlaybackClock";
 
 interface BrowserRenderState {
+  captionTracks?: import("@/types/captions").CaptionTrack[];
   clips: Clip[];
   tracks: Track[];
   transitions: TransitionTimelineItem[];
@@ -86,6 +87,7 @@ export function useProgramBrowserFallback({
           state.epoch,
           state.transitions,
           state.sceneVersions,
+          state.captionTracks,
         );
         if (canvasEl.width !== state.canvasWidth)
           canvasEl.width = state.canvasWidth;
