@@ -202,7 +202,7 @@ describe("NativeRasterBridge", () => {
       isText: true,
     }));
     const bridge = new NativeRasterBridge();
-    await bridge.rasterize({
+    const retained = await bridge.rasterize({
       visualLayers: [{
         layerType: "text", layerId: "kinetic", clipKind: "text-template", textRole: "caption",
         text: "User supplied kinetic copy", width: 500, height: 100,
@@ -212,6 +212,12 @@ describe("NativeRasterBridge", () => {
       }],
       metadata: { canvasWidth: 1080, canvasHeight: 1920 },
     } as unknown as EvaluatedScene, { frameKey: 0 });
+    expect(retained.length).toBeGreaterThan(0);
+    expect(retained.every((snapshot) => snapshot.layerId?.startsWith("kinetic:"))).toBe(true);
+    expect(bridge.getTextVisualSnapshot("kinetic")).toMatchObject({
+      selectionBoundsTight: true,
+    });
+    expect(bridge.getTextVisualSnapshot("kinetic")?.displayWidth).toBeGreaterThan(0);
     expect(mocks.rasterizeText).toHaveBeenCalled();
     for (const [layer] of mocks.rasterizeText.mock.calls) {
       expect(layer.clipKind).toBe("text");

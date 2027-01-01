@@ -38,9 +38,15 @@ function indexCaptionTracks(tracks: CaptionTrack[]): CaptionIndex {
   return index;
 }
 export function captionGroupForClip(clip: TextClip, tracks: CaptionTrack[]): KineticCaptionGroup | undefined {
-  if (!isCaptionProjection(clip) || !clip.captionCueId) return undefined;
+  if (!isCaptionProjection(clip)) return undefined;
   const index = indexCaptionTracks(tracks);
-  const cue = index.cues.get(clip.captionCueId)?.cue;
+  if (clip.captionGroupId) {
+    const explicit = index.groups.get(clip.captionGroupId);
+    if (explicit && (!clip.captionCueIds?.length ||
+      clip.captionCueIds.some((id) => explicit.cueIds.includes(id)))) return explicit;
+  }
+  const ids = [...new Set([...(clip.captionCueIds ?? []), ...(clip.captionCueId ? [clip.captionCueId] : [])])];
+  const cue = ids.map((id) => index.cues.get(id)?.cue).find(Boolean);
   return cue?.groupId ? index.groups.get(cue.groupId) : undefined;
 }
 
@@ -65,10 +71,15 @@ export function resolveCaptionRenderClip(
   clip: TextClip, tracks: CaptionTrack[], transcripts?: Record<string, Transcript>, clips: Clip[] = [],
 ): TextClip {
   if (!isCaptionProjection(clip)) return clip;
-  const entry = clip.captionCueId ? indexCaptionTracks(tracks).cues.get(clip.captionCueId) : undefined;
-  if (!entry) return clip;
-  const { track, cue } = entry;
-  const group = cue.groupId ? track.kineticGroups?.find((item) => item.id === cue.groupId) : undefined;
+  const group = captionGroupForClip(clip, tracks);
+  const track = group
+    ? tracks.find((item) => item.kineticGroups?.some((candidate) => candidate.id === group.id))
+    : clip.captionCueId ? indexCaptionTracks(tracks).cues.get(clip.captionCueId)?.track : undefined;
+  const cue = track
+    ? (group?.cueIds.map((id) => track.cues.find((item) => item.id === id)).find(Boolean) ??
+      (clip.captionCueId ? track.cues.find((item) => item.id === clip.captionCueId) : undefined))
+    : undefined;
+  if (!track || !cue) return clip;
   const members = group ? group.cueIds.map((id) => track.cues.find((item) => item.id === id))
     .filter((item): item is CaptionCue => Boolean(item)) : [cue];
   const start = members[0].startTicks;
@@ -90,7 +101,8 @@ export function resolveCaptionRenderClip(
     end: Math.min((end - start) / TICKS_PER_SECOND, (word.endMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
     probability: word.probability,
   }));
-  return { ...clip, text: members.map((item) => item.text).join(" "),
+  return { ...clip, captionCueId: cue.id, captionCueIds: members.map((item) => item.id),
+    captionGroupId: group?.id, text: members.map((item) => item.text).join(" "),
     startTime: start / TICKS_PER_SECOND, duration: (end - start) / TICKS_PER_SECOND,
     words, resolvedChoreography: group?.resolvedChoreography, kineticOverrides: group?.kineticOverrides };
 }

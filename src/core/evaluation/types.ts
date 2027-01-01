@@ -292,6 +292,8 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
 
   /** Resolved caption cue and active word index for word-timed animated caption rendering */
   readonly captionCue?: import("@clypra-studio/engine").CaptionCue;
+  /** Owning track group for caption projections, including group-only legacy bars. */
+  readonly captionGroupId?: string;
   readonly activeWordIndex?: number;
   readonly captionPreset?: import("@clypra-studio/engine").CaptionPresetDefinition;
   /** Resolved from the owning caption group or an independent text template. */

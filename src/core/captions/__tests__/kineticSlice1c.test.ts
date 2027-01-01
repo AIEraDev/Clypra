@@ -4,6 +4,7 @@ import { DEFAULT_CAPTION_STYLE, type CaptionTrack } from "@/types/captions";
 import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { KINETIC_CAPTION_PACK } from "@/features/subtitles/kineticCaptions";
 import { captionPlanHash, isCaptionProjection, rebuildCaptionProjections } from "../captionOwnership";
+import { captionGroupForClip } from "../captionOwnership";
 import { ConvertKineticGroupsCommand, selectedKineticGroups } from "../convertKineticGroups";
 import { editCaptionTrack } from "../captionBarEdits";
 import { CommandJournal } from "@/core/history/CommandJournal";
@@ -34,6 +35,33 @@ function reopen(state: ReturnType<typeof fixture>) {
 }
 
 describe("kinetic conversion and export", () => {
+  it("resolves track choreography for a group projection with cueIds but no legacy cueId", () => {
+    const state = fixture();
+    const source = state.clips.find(isCaptionProjection)! as TextClip;
+    const group = state.captionTracks[0].kineticGroups![0];
+    const applyStyleProjection = {
+      ...source,
+      id: "kinetic-apply-projection",
+      captionCueId: undefined,
+      captionCueIds: [...group.cueIds],
+      captionGroupId: group.id,
+      resolvedChoreography: undefined,
+    } as TextClip;
+
+    expect(captionGroupForClip(applyStyleProjection, state.captionTracks)?.id).toBe(group.id);
+    const scene = evaluateTimelineSceneCached(1.5, [applyStyleProjection], state.tracks, [], project,
+      state.captionTracks, state.epoch, [], undefined);
+    const textLayers = scene.visualLayers.filter((item) => item.layerType === "text");
+    expect(textLayers).toHaveLength(1);
+    expect(textLayers[0]?.resolvedChoreography).toEqual(group.resolvedChoreography);
+
+    const duplicate = { ...applyStyleProjection, id: "legacy-overlapping-caption-bar" } as TextClip;
+    const duplicateScene = evaluateTimelineSceneCached(1.5, [applyStyleProjection, duplicate], state.tracks, [], project,
+      state.captionTracks, state.epoch + 1, [], undefined);
+    expect(duplicateScene.visualLayers.filter((item) => item.layerType === "text" && item.captionGroupId === group.id))
+      .toHaveLength(1);
+  });
+
   it("keeps previously migrated kinetic projects readable when new ownership writes are disabled", () => {
     vi.stubEnv("VITE_CLYPRA_CAPTION_OWNERSHIP", "0");
     const state = fixture();

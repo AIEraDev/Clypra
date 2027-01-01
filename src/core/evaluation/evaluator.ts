@@ -850,6 +850,9 @@ export function evaluateTimelineScene(
         lineHeight: evalLineHeight,
         letterSpacing: evalLetterSpacing,
         captionCue,
+        captionGroupId: captionOwnershipActive && textClip.textRole === "caption" && !textClip.captionDetached
+          ? captionGroupForClip(textClip, captionTracks)?.id ?? textClip.captionGroupId
+          : textClip.captionGroupId,
         activeWordIndex,
         captionPreset,
         captionTimeMs,
@@ -1396,6 +1399,18 @@ export function evaluateTimelineScene(
     .filter(
       (transition): transition is EvaluatedTransition => transition !== null,
     );
+
+  // A track group owns one drawable block. Legacy caption bars may coexist
+  // with a newer group projection until projection rebuild; retain one proxy
+  // for that group so overlapping representations cannot paint duplicate text.
+  const seenCaptionGroups = new Set<string>();
+  const singleSourceLayers = visualLayers.filter((layer) => {
+    if (layer.layerType !== "text" || layer.textRole !== "caption" || !layer.captionGroupId) return true;
+    if (seenCaptionGroups.has(layer.captionGroupId)) return false;
+    seenCaptionGroups.add(layer.captionGroupId);
+    return true;
+  });
+  visualLayers.splice(0, visualLayers.length, ...singleSourceLayers);
 
   // ─── 6. Metadata ──────────────────────────────────────────────────────────
 

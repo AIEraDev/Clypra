@@ -42,10 +42,11 @@ import { dlog } from "@/lib/devLog";
 import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 import { createKineticBeatTextLayer } from "@/core/render/kineticCaptionBeatLayer";
 import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
-import { resolveKineticBeatLayersAt, type KineticBeatLayerSnapshot, type RetainedKineticBeatEntry } from "@/core/render/kineticBeatLayers";
+import { resolveKineticBeatLayersAt, kineticSnapshotsBounds, type KineticBeatLayerSnapshot, type RetainedKineticBeatEntry } from "@/core/render/kineticBeatLayers";
 
 const browserKineticCache = new Map<string, RetainedKineticBeatEntry>();
 const browserKineticAssets = new Map<string, NativeTextRasterAsset>();
+let lastCaptionLayerDiagnosticMs = 0;
 
 // ─── Module-level worker client singleton ────────────────────────────────────
 //
@@ -386,6 +387,18 @@ export async function paintCanvasLayersToCanvas(
         },
       });
       kineticSnapshotsByLayerId.set(layer.layerId, result.snapshots);
+      const bounds = kineticSnapshotsBounds(result.snapshots, projectWidth, projectHeight);
+      if (bounds) {
+        setBrowserTextVisualSnapshot(layer.layerId, {
+          x: bounds.x,
+          y: bounds.y,
+          displayWidth: bounds.width,
+          displayHeight: bounds.height,
+          pivotX: bounds.x + bounds.width / 2,
+          pivotY: bounds.y + bounds.height / 2,
+          selectionBoundsTight: true,
+        });
+      }
       dlog.info("text", "kinetic.retained.dispatch", {
         layerId: layer.layerId,
         beatsVisible: result.snapshots.length,
@@ -395,6 +408,24 @@ export async function paintCanvasLayersToCanvas(
         path: "retained",
         rendererPath: "webview-canvas",
       });
+    }
+  }
+
+  if (import.meta.env.DEV) {
+    const now = performance.now();
+    if (now - lastCaptionLayerDiagnosticMs >= 750) {
+      lastCaptionLayerDiagnosticMs = now;
+      const visibleLayers = textLayers.flatMap((layer) => {
+        const beats = kineticSnapshotsByLayerId.get(layer.layerId) ?? [];
+        if (kineticLayerIds.has(layer.layerId) && !beats.length) return [];
+        const source = kineticLayerIds.has(layer.layerId) ? "kinetic-beat" as const :
+          layer.clipKind === "text-template" || Boolean(layer.templateId) ? "template" as const : "caption-flat" as const;
+        const common = { cueId: layer.captionCue?.id ?? null, groupId: layer.captionGroupId ?? null };
+        return beats.length
+          ? beats.map((beat) => ({ ...common, source, beatId: beat.beatId }))
+          : [{ ...common, source }];
+      });
+      dlog.info("text", "caption.visible_layers", { time: textLayers[0]?.time ?? null, layers: visibleLayers });
     }
   }
 

@@ -58,6 +58,32 @@ export interface KineticBeatLayerSnapshot {
   padPx: number;
 }
 
+export interface KineticBounds { x: number; y: number; width: number; height: number }
+
+/** Project-space union used by the caption proxy's selection and hit-test geometry. */
+export function kineticSnapshotsBounds(
+  snapshots: readonly KineticBeatLayerSnapshot[],
+  outputWidthPx: number,
+  outputHeightPx: number,
+): KineticBounds | undefined {
+  if (!snapshots.length) return undefined;
+  let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
+  for (const snapshot of snapshots) {
+    const width = snapshot.widthPx * Math.abs(snapshot.transform.scaleX);
+    const height = snapshot.heightPx * Math.abs(snapshot.transform.scaleY);
+    const radians = (snapshot.transform.rotateDeg * Math.PI) / 180;
+    const rotatedWidth = Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
+    const rotatedHeight = Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
+    const centerX = snapshot.transform.translateX * outputWidthPx;
+    const centerY = snapshot.transform.translateY * outputHeightPx;
+    minX = Math.min(minX, centerX - rotatedWidth / 2);
+    maxX = Math.max(maxX, centerX + rotatedWidth / 2);
+    minY = Math.min(minY, centerY - rotatedHeight / 2);
+    maxY = Math.max(maxY, centerY + rotatedHeight / 2);
+  }
+  return { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+}
+
 export interface EvaluateKineticBeatLayersOptions {
   plan: ResolvedChoreographyPlan;
   tTicks: number;
@@ -92,6 +118,39 @@ export function buildKineticBeatRasterKey(rasterKey: string, rasterScale?: numbe
 }
 
 export const KINETIC_MIN_TRANSPARENT_PAD_PX = 2 as const;
+
+/** Keep evaluated text inside the project-safe area even when a stored plan was solved for another aspect. */
+export function fitKineticBeatTransform(
+  transform: EvaluatedBeatState["transform"],
+  placement: ResolvedBeat["placement"],
+  safeInset = 0.05,
+): EvaluatedBeatState["transform"] {
+  const inset = Math.min(0.2, Math.max(0, safeInset));
+  const safeWidth = 1 - inset * 2;
+  const safeHeight = 1 - inset * 2;
+  const boxWidth = Math.max(0, Number.isFinite(placement.maxWidth) ? placement.maxWidth : 0);
+  const boxHeight = Math.max(0, Number.isFinite(placement.maxHeight) ? placement.maxHeight : 0);
+  const scaleX = Math.max(0.001, Math.abs(transform.scaleX));
+  const scaleY = Math.max(0.001, Math.abs(transform.scaleY));
+  const angle = (transform.rotateDeg * Math.PI) / 180;
+  const rotatedWidth = Math.abs(boxWidth * scaleX * Math.cos(angle)) + Math.abs(boxHeight * scaleY * Math.sin(angle));
+  const rotatedHeight = Math.abs(boxWidth * scaleX * Math.sin(angle)) + Math.abs(boxHeight * scaleY * Math.cos(angle));
+  const fit = Math.min(1, rotatedWidth > 0 ? safeWidth / rotatedWidth : 1,
+    rotatedHeight > 0 ? safeHeight / rotatedHeight : 1);
+  const fittedScaleX = transform.scaleX * fit;
+  const fittedScaleY = transform.scaleY * fit;
+  const halfWidth = Math.min(safeWidth / 2,
+    (Math.abs(boxWidth * fittedScaleX * Math.cos(angle)) + Math.abs(boxHeight * fittedScaleY * Math.sin(angle))) / 2);
+  const halfHeight = Math.min(safeHeight / 2,
+    (Math.abs(boxWidth * fittedScaleX * Math.sin(angle)) + Math.abs(boxHeight * fittedScaleY * Math.cos(angle))) / 2);
+  return {
+    ...transform,
+    scaleX: fittedScaleX,
+    scaleY: fittedScaleY,
+    translateX: Math.min(1 - inset - halfWidth, Math.max(inset + halfWidth, transform.translateX)),
+    translateY: Math.min(1 - inset - halfHeight, Math.max(inset + halfHeight, transform.translateY)),
+  };
+}
 
 export function requiredKineticBlurPaddingPx(
   maxBlurFractionOfOutputWidth: number,
@@ -206,7 +265,7 @@ export async function resolveKineticBeatLayersAt(
       fallbackReason,
       phase: state.phase,
       phaseProgress: state.phaseProgress,
-      transform: state.transform,
+      transform: fitKineticBeatTransform(state.transform, beat.placement),
       opacity: state.opacity,
       blurFractionOfOutputWidth: state.blurFractionOfOutputWidth,
       blurRadiusPx,

@@ -10,6 +10,8 @@ import {
 } from "@clypra-studio/engine";
 import {
   buildKineticBeatRasterKey,
+  fitKineticBeatTransform,
+  kineticSnapshotsBounds,
   orderKineticBeatsWithSubjectMatte,
   requiredKineticBlurPaddingPx,
   resolveKineticBeatLayersAt,
@@ -37,6 +39,41 @@ describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
       },
     );
   };
+
+  it("fits long caption beats inside the safe area at portrait, landscape, and square aspect ratios", async () => {
+    const plan = buildPlan("A very long caption phrase that must never spill outside the frame edges at any aspect ratio");
+    const aspects = [[1080, 1920], [1920, 1080], [1080, 1080]] as const;
+    for (const [width, height] of aspects) {
+      const result = await resolveKineticBeatLayersAt({
+        plan, tTicks: 1_000_000, fps: 30, outputWidthPx: width, outputHeightPx: height,
+        hasBakedMatte: false, cache: new Map(),
+        rasterizeBeat: async (beat, spec) => ({
+          assetId: spec.cacheKey,
+          widthPx: Math.round(beat.placement.maxWidth * width) + spec.padPx * 2,
+          heightPx: Math.round(beat.placement.maxHeight * height) + spec.padPx * 2,
+          padPx: spec.padPx,
+        }),
+      });
+      const bounds = kineticSnapshotsBounds(result.snapshots, width, height);
+      expect(bounds).toBeDefined();
+      expect(bounds!.x).toBeGreaterThanOrEqual(width * 0.05 - 1);
+      expect(bounds!.y).toBeGreaterThanOrEqual(height * 0.05 - 1);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width * 0.95 + 1);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height * 0.95 + 1);
+    }
+  });
+
+  it("keeps an oversized and off-center legacy transform within the solver safe box", () => {
+    const fitted = fitKineticBeatTransform(
+      { translateX: 1.2, translateY: -0.1, scaleX: 2, scaleY: 1.5, rotateDeg: 0,
+        skewXDeg: 0, skewYDeg: 0, anchorX: 0.5, anchorY: 0.5 },
+      { anchorX: 0.5, anchorY: 0.5, x: 0, y: 0, maxWidth: 0.8, maxHeight: 0.5,
+        rotationDeg: 0, scaleX: 1, scaleY: 1, skewXDeg: 0, skewYDeg: 0 },
+    );
+    expect(fitted.scaleX).toBeLessThan(2);
+    expect(fitted.translateX).toBeLessThan(0.95);
+    expect(fitted.translateY).toBeGreaterThan(0.05);
+  });
 
   it("re-rasterizes each beat strictly on content/style/scale change and never on time advance", async () => {
     const plan = buildPlan();

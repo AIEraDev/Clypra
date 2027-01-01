@@ -72,6 +72,7 @@ import {
   resolveKineticBeatLayersAt,
   transformConvertedKineticBeat,
   orderKineticBeatsWithSubjectMatte,
+  kineticSnapshotsBounds,
   type RetainedKineticBeatEntry,
   type KineticBeatLayerSnapshot,
 } from "@/core/render/kineticBeatLayers";
@@ -1535,6 +1536,26 @@ export class NativeRasterBridge {
             blurParamsVersion: snap.blurRadiusPx > 0.25 ? 1 : 0,
             blurRadiusPx: snap.blurRadiusPx,
           });
+        }
+        const proxyBounds = kineticSnapshotsBounds(beatOut.snapshots, outW, outH);
+        if (proxyBounds) {
+          const width = Math.max(1, Math.ceil(proxyBounds.width));
+          const height = Math.max(1, Math.ceil(proxyBounds.height));
+          this.setTextSnapshot(layer.layerId, {
+            layerId: layer.layerId,
+            assetId: beatOut.snapshots[0]!.assetId,
+            width,
+            height,
+            displayWidth: width,
+            displayHeight: height,
+            x: proxyBounds.x,
+            y: proxyBounds.y,
+            rotation: 0,
+            opacity: layer.opacity ?? 1,
+            zIndex: layer.zIndex,
+            blendMode: layer.blendMode || "normal",
+            isText: true,
+          }, { x: 0, y: 0, width, height }, true);
         }
         const now = Date.now();
         if (this.textTelemetryWindowStartMs === 0) {
