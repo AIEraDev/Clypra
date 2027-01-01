@@ -62,6 +62,7 @@ import { TemplateRasterizerWorkerClient } from "@/core/render/templateRasterizer
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { resolveTextPresentationGeometry } from "@/core/render/textPresentationGeometry";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
+import type { TextRenderConsumer } from "@/core/render/textRenderSourcePolicy";
 import {
   getCachedClymatteFrame,
   getClymatteInvalidationVersion,
@@ -78,6 +79,7 @@ import {
 } from "@/core/render/kineticBeatLayers";
 import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import type { ResolvedChoreographyPlan } from "@clypra-studio/engine";
+import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 import {
   isBakedBodyEffectRenderer,
   isUsableSubjectMatteStatus,
@@ -118,6 +120,7 @@ export interface NativeTextVisualSnapshot {
 export interface NativeRasterBridgeOptions {
   frameKey: number;
   phase?: TextRenderTracePhase;
+  textRenderConsumer?: TextRenderConsumer;
   stickerPhase?: TelemetryStickerPhase;
   /**
    * Playback is a real-time stream. Cold text assets must never make the
@@ -469,6 +472,7 @@ export class NativeRasterBridge {
             options.phase ?? "visible-playback",
             options.nonBlockingText === true,
             options.rasterScale,
+            options.textRenderConsumer,
           )
         : Promise.resolve([]),
       hasComplexBg
@@ -1383,11 +1387,13 @@ export class NativeRasterBridge {
     phase: TextRenderTracePhase,
     nonBlocking: boolean,
     rasterScale?: number,
+    requestedConsumer?: TextRenderConsumer,
   ): Promise<NativeRasterLayerSnapshot[]> {
     this.lastTextRasterDiagnostics = {};
-    const layers = scene.visualLayers.filter(
-      (layer) => layer.layerType === "text",
-    );
+    const consumer = requestedConsumer ?? (phase === "export" ? "export" : phase === "text-prefetch" ? "prefetch" : "native-preview");
+    const textRoutes = resolveDrawableTextSources(scene, consumer);
+    const layers = textRoutes.map((route) => route.layer);
+    const kineticLayerIds = new Set(textRoutes.filter((route) => route.source === "kinetic-beat").map((route) => route.layer.layerId));
     if (layers.length === 0) return [];
 
     const safeScale =
@@ -1405,7 +1411,6 @@ export class NativeRasterBridge {
     // and NEVER through the flattened `templateRasterizerWorkerClient` path.
     const retainedResults: NativeRasterLayerSnapshot[] = [];
     const regularLayers: typeof layers = [];
-    const kineticFlagOn = isKineticV1DevEnabled();
     const hasBakedMatteLayer = scene.visualLayers.some((vl) =>
       vl.layerType === "media" &&
       vl.effects?.some((effect) =>
@@ -1419,7 +1424,7 @@ export class NativeRasterBridge {
     for (const layer of layers) {
       const plan = (layer as { resolvedChoreography?: ResolvedChoreographyPlan })
         .resolvedChoreography;
-      if ((kineticFlagOn || layer.textRole === "caption" || layer.convertedKinetic) && plan && Array.isArray(plan.beats)) {
+      if (kineticLayerIds.has(layer.layerId) && plan && Array.isArray(plan.beats)) {
         const requestsBehind = plan.beats.some(
           (beat) => beat.layerPlaneIntent === "behind" || beat.layerPlane === "behind",
         );

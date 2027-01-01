@@ -213,19 +213,26 @@ describe("NativeRasterBridge", () => {
       metadata: { canvasWidth: 1080, canvasHeight: 1920 },
     } as unknown as EvaluatedScene, { frameKey: 0 });
     expect(retained.length).toBeGreaterThan(0);
-    expect(retained.every((snapshot) => snapshot.layerId?.startsWith("kinetic:"))).toBe(true);
-    expect(bridge.getTextVisualSnapshot("kinetic")).toMatchObject({
-      selectionBoundsTight: true,
-    });
-    expect(bridge.getTextVisualSnapshot("kinetic")?.displayWidth).toBeGreaterThan(0);
+    expect(retained.some((snapshot) => snapshot.layerId?.startsWith("kinetic:"))).toBe(flag);
+    if (flag) {
+      expect(bridge.getTextVisualSnapshot("kinetic")).toMatchObject({
+        selectionBoundsTight: true,
+      });
+      expect(bridge.getTextVisualSnapshot("kinetic")?.displayWidth).toBeGreaterThan(0);
+    }
     expect(mocks.rasterizeText).toHaveBeenCalled();
     for (const [layer] of mocks.rasterizeText.mock.calls) {
-      expect(layer.clipKind).toBe("text");
-      expect(layer.templateSnapshot).toBeUndefined();
-      expect(layer.captionCue).toBeUndefined();
-      expect(layer.captionPreset).toBeUndefined();
-      expect(layer.fontSize).toBe(Math.max(12, Math.round(plan.beats[0].style.fontSizeFractionOfHeight * 1920)));
-      expect(layer.text).not.toContain("STOP SCROLLING");
+      if (flag) {
+        expect(layer.clipKind).toBe("text");
+        expect(layer.templateSnapshot).toBeUndefined();
+        expect(layer.captionCue).toBeUndefined();
+        expect(layer.captionPreset).toBeUndefined();
+        expect(layer.fontSize).toBe(Math.max(12, Math.round(plan.beats[0].style.fontSizeFractionOfHeight * 1920)));
+        expect(layer.text).not.toContain("STOP SCROLLING");
+      } else {
+        expect(layer.clipKind).toBe("text-template");
+        expect(layer.captionCue?.id).toBe("original");
+      }
     }
     bridge.dispose();
     delete (globalThis as any).__CLYPRA_KINETIC_V1;

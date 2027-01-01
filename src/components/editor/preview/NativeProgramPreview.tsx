@@ -154,6 +154,7 @@ import {
   type CompositionMetricSample,
 } from "@/core/perf/compositionMetrics";
 import { shouldUseNativeFrameRequest } from "./nativeVideoPreview";
+import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
 import { paintCanvasLayersToCanvas } from "./nativeTextPreview";
@@ -2285,8 +2286,8 @@ export const NativeProgramPreview: React.FC = () => {
           state.transitions,
           renderSceneVersions,
         );
-        const textLayers = scene.visualLayers.filter(
-          (layer) => layer.layerType === "text",
+        const textLayers = resolveDrawableTextSources(scene, "native-preview").map(
+          (route) => route.layer,
         );
         const videoLayers = scene.visualLayers.filter(
           (layer) => layer.layerType === "media" && layer.clipKind === "video",
@@ -2609,9 +2610,9 @@ export const NativeProgramPreview: React.FC = () => {
             "preview",
           );
         }
-        const sceneTextLayers = scene.visualLayers.filter(
-          (layer) => layer.layerType === "text",
-        );
+        const sceneTextLayers = resolveDrawableTextSources(scene, "native-preview")
+          .filter((route) => route.source !== "kinetic-beat")
+          .map((route) => route.layer);
         const missingTextSignature = sceneTextLayers
           .map((layer) => `${layer.layerId}|${layer.text}`)
           .join("\u001f");

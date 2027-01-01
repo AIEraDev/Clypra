@@ -15,6 +15,7 @@ import type {
 import { parseColor } from "@/core/evaluation/animation";
 import { resolveFilterToIR, type FilterIR } from "@/core/render/filterIR";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
+import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 import { toNativePath } from "@/lib/platform/pathConversion";
 import { resolvePreviewVideoPath } from "@/core/media/proxyRegistry";
 export {
@@ -2234,9 +2235,12 @@ export function buildNativeVideoProjectRequest(
   const clearColor = getNativeClearColor(scene, rasterLayers);
   if (!clearColor) return null;
 
-  const textLayers = visualLayers.filter(
-    (layer): layer is EvaluatedTextLayer => layer.layerType === "text",
-  );
+  const textLayers = resolveDrawableTextSources(
+    { ...scene, visualLayers } as EvaluatedScene,
+    "native-frame-request",
+  )
+    .filter((route) => route.source !== "kinetic-beat")
+    .map((route) => route.layer) as EvaluatedTextLayer[];
   const drawingLayers = visualLayers.filter(
     (layer): layer is EvaluatedDrawingLayer => layer.layerType === "drawing",
   );
@@ -2643,9 +2647,9 @@ export function getNativePreviewBlockers(
     );
   }
 
-  const textLayers = scene.visualLayers.filter(
-    (layer) => layer.layerType === "text",
-  );
+  const textLayers = resolveDrawableTextSources(scene, "scope")
+    .filter((route) => route.source !== "kinetic-beat")
+    .map((route) => route.layer);
   for (const layer of textLayers) {
     // Background panels are authored by the shared browser rasterizer. The
     // native SDF fallback intentionally has no panel primitive, so submitting

@@ -162,6 +162,7 @@ class ProjectThumbnailService {
       ? await nativeRasterBridge.rasterize(scene, {
           frameKey: frameIndex,
           phase: "export",
+          textRenderConsumer: "thumbnail",
           requireSubjectMattes: activeSubjectCutout,
         })
       : [];

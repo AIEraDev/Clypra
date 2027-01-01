@@ -77,6 +77,7 @@ import {
   installDiagnostics,
 } from "@/core/monitoring/ResourceTracker";
 import { getFrameStartTime } from "@/lib/utils/frameTime";
+import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 import { perfLogService } from "@/services/perfLogService";
 
 type SessionLoadStage =
@@ -369,10 +370,9 @@ export class ProjectSession {
         transitions,
       );
 
-      const textLayers = scene.visualLayers.filter(
-        (layer): layer is import("@/core/evaluation/types").EvaluatedTextLayer =>
-          layer.layerType === "text" && (layer.clipId === clip.id || layer.layerId.startsWith(clip.id)),
-      );
+      const textLayers = resolveDrawableTextSources(scene, "session-prewarm")
+        .map((route) => route.layer)
+        .filter((layer) => layer.clipId === clip.id || layer.layerId.startsWith(clip.id));
       const imageLayers = scene.visualLayers.filter(
         (layer) =>
           layer.layerType === "media" &&
@@ -1398,8 +1398,8 @@ export class ProjectSession {
         project, captionTracks,
         transitions,
       );
-      const textLayers = scene.visualLayers.filter(
-        (layer) => layer.layerType === "text",
+      const textLayers = resolveDrawableTextSources(scene, "session-prewarm").map(
+        (route) => route.layer,
       );
       const imageLayers = scene.visualLayers.filter(
         (layer) =>

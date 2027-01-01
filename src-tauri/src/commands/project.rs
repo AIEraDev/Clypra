@@ -490,6 +490,29 @@ mod tests {
     }
 
     #[test]
+    fn project_serde_round_trip_preserves_kinetic_caption_tracks() {
+        let payload = serde_json::json!({
+            "id": "caption-roundtrip",
+            "name": "Caption round trip",
+            "created_at": 1,
+            "modified_at": 2,
+            "caption_model_version": 1,
+            "caption_tracks": [{
+                "id": "track-1",
+                "name": "English",
+                "cues": [{"id": "cue-1", "groupId": "group-1", "text": "hello", "startTicks": 0, "endTicks": 900000}],
+                "kineticGroups": [{"id": "group-1", "cueIds": ["cue-1"], "presetId": "spring-pop", "rendererVersion": "1.7.0", "solverVersion": "1.2.0", "resolvedChoreography": {"beats": []}, "overrides": {}}]
+            }],
+            "transcripts": {"asset-1": {"words": []}}
+        });
+        let project: Project = serde_json::from_value(payload.clone()).unwrap();
+        let serialized = serde_json::to_value(project).unwrap();
+        assert_eq!(serialized["caption_tracks"], payload["caption_tracks"]);
+        assert_eq!(serialized["transcripts"], payload["transcripts"]);
+        assert_eq!(serialized["caption_model_version"], payload["caption_model_version"]);
+    }
+
+    #[test]
     fn backup_rotation_preserves_previous_verified_generation() {
         let dir = test_dir("backup");
         let primary = dir.join("p.json");

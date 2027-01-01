@@ -41,12 +41,11 @@ import { resolveMotionPhaseDurations } from "@/core/animation/motionPresets";
 import { dlog } from "@/lib/devLog";
 import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 import { createKineticBeatTextLayer } from "@/core/render/kineticCaptionBeatLayer";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import { resolveKineticBeatLayersAt, kineticSnapshotsBounds, type KineticBeatLayerSnapshot, type RetainedKineticBeatEntry } from "@/core/render/kineticBeatLayers";
+import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 
 const browserKineticCache = new Map<string, RetainedKineticBeatEntry>();
 const browserKineticAssets = new Map<string, NativeTextRasterAsset>();
-let lastCaptionLayerDiagnosticMs = 0;
 
 // ─── Module-level worker client singleton ────────────────────────────────────
 //
@@ -322,10 +321,9 @@ export async function paintCanvasLayersToCanvas(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  const textLayers = scene.visualLayers.filter(
-    (layer): layer is EvaluatedTextLayer =>
-      layer.layerType === "text" && layer.opacity > 0,
-  );
+  const textRoutes = resolveDrawableTextSources(scene, "canvas-preview");
+  const textLayers = textRoutes.map((route) => route.layer);
+  const kineticLayerIds = new Set(textRoutes.filter((route) => route.source === "kinetic-beat").map((route) => route.layer.layerId));
   const mediaLayers = scene.visualLayers.filter(
     (layer): layer is EvaluatedMediaLayer =>
       layer.layerType === "media" &&
@@ -359,12 +357,11 @@ export async function paintCanvasLayersToCanvas(
   const projectWidth = Math.max(1, scene.metadata.canvasWidth || canvas.width || 1920);
   const projectHeight = Math.max(1, scene.metadata.canvasHeight || canvas.height || 1080);
   const kineticSnapshotsByLayerId = new Map<string, KineticBeatLayerSnapshot[]>();
-  const kineticLayerIds = new Set<string>();
   {
     for (const layer of textLayers) {
-      const plan = (layer as EvaluatedTextLayer & { resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan }).resolvedChoreography;
-      if (!plan?.beats?.length || (!isKineticV1DevEnabled() && layer.textRole !== "caption")) continue;
-      kineticLayerIds.add(layer.layerId);
+      if (!kineticLayerIds.has(layer.layerId)) continue;
+      const plan = layer.resolvedChoreography;
+      if (!plan?.beats?.length) continue;
       const result = await resolveKineticBeatLayersAt({
         plan,
         tTicks: Math.max(0, Math.round(((layer.time ?? 0) - (layer.clipStartTime ?? 0)) * 1_000_000)),
@@ -408,24 +405,6 @@ export async function paintCanvasLayersToCanvas(
         path: "retained",
         rendererPath: "webview-canvas",
       });
-    }
-  }
-
-  if (import.meta.env.DEV) {
-    const now = performance.now();
-    if (now - lastCaptionLayerDiagnosticMs >= 750) {
-      lastCaptionLayerDiagnosticMs = now;
-      const visibleLayers = textLayers.flatMap((layer) => {
-        const beats = kineticSnapshotsByLayerId.get(layer.layerId) ?? [];
-        if (kineticLayerIds.has(layer.layerId) && !beats.length) return [];
-        const source = kineticLayerIds.has(layer.layerId) ? "kinetic-beat" as const :
-          layer.clipKind === "text-template" || Boolean(layer.templateId) ? "template" as const : "caption-flat" as const;
-        const common = { cueId: layer.captionCue?.id ?? null, groupId: layer.captionGroupId ?? null };
-        return beats.length
-          ? beats.map((beat) => ({ ...common, source, beatId: beat.beatId }))
-          : [{ ...common, source }];
-      });
-      dlog.info("text", "caption.visible_layers", { time: textLayers[0]?.time ?? null, layers: visibleLayers });
     }
   }
 

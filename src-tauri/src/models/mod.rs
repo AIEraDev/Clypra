@@ -68,6 +68,16 @@ pub struct Project {
     pub markers: Vec<serde_json::Value>,
     #[serde(default)]
     pub timeline_schema_version: Option<u32>,
+    /// Caption tracks and kinetic groups are persisted as a forward-compatible
+    /// JSON payload. Rename/load cycles must preserve their nested schema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption_model_version: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption_tracks: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_model_version: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcripts: Option<serde_json::Value>,
     #[serde(default)]
     pub thumbnail: Option<String>,
     #[serde(default)]

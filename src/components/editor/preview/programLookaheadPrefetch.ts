@@ -1,4 +1,5 @@
 import { evaluateTimelineSceneCached } from "@/core/evaluation";
+import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 import type { PrecomputedSceneVersions } from "@/core/evaluation/evaluator";
 import { ensureNativeFontsRegistered } from "@/core/fonts/nativeFontRegistry";
 import type { NativeRasterBridge } from "@/core/render/nativeRasterBridge";
@@ -168,8 +169,8 @@ export function createProgramLookaheadPrefetch<
         state.transitions,
         state.sceneVersions,
       );
-      const textLayers = scene.visualLayers.filter(
-        (layer) => layer.layerType === "text",
+      const textLayers = resolveDrawableTextSources(scene, "prefetch").map(
+        (route) => route.layer,
       );
       const imageLayers = scene.visualLayers.filter(
         (layer) =>
