@@ -1,12 +1,14 @@
 import type { Clip, TextClip } from "@/types";
 import type { CaptionTrack } from "@/types/captions";
-import { createSyntheticWordTicks, secondsToTicks } from "@/types/captions";
+import { createSyntheticWordTicks, secondsToTicks, type CaptionWordTick } from "@/types/captions";
 import type { Command } from "@/core/history/Command";
 import { generateCommandId } from "@/core/history/Command";
 import { generateId } from "@/lib/utils/id";
 import { isCaptionProjection, rebuildCaptionProjections } from "./captionOwnership";
 import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { KINETIC_CAPTION_PACK } from "@/features/subtitles/kineticCaptions";
+import { reconcileCaptionWords } from "@/features/subtitles/reconcileCaptionWords";
+import { speechWordsForCue, type CaptionSpeechWord } from "@/features/subtitles/captionSpeechWords";
 
 export type CaptionBarEdit =
   | { type: "move"; clipId: string; startTime: number; trackId?: string }
@@ -20,8 +22,36 @@ interface CaptionState {
   captionTracks: CaptionTrack[];
   epoch: number;
 }
-interface Dimensions { width: number; height: number; fps: number }
+interface Dimensions { width: number; height: number; fps: number;
+  speechWords?: readonly CaptionSpeechWord[] }
 type EditableCommand = Command & { getCaptionEdit?: () => CaptionBarEdit | undefined };
+
+/** Merge adjacent cues within one choreography group as a single track edit. */
+export function mergeKineticCaptionCues(track: CaptionTrack, leftId: string, rightId: string, dimensions: Dimensions): CaptionTrack {
+  const index = track.cues.findIndex((cue) => cue.id === leftId);
+  const left = track.cues[index];
+  const right = track.cues[index + 1];
+  if (!left || right?.id !== rightId || !left.groupId || left.groupId !== right.groupId) return track;
+  const group = track.kineticGroups?.find((item) => item.id === left.groupId);
+  const style = KINETIC_CAPTION_PACK.find((item) => item.id === group?.presetId);
+  if (!group || group.renderMode !== "choreography" || !style) return track;
+  const words = (cue: typeof left) => track.syntheticWordTicksByCueId?.[cue.id] ??
+    (speechWordsForCue(dimensions.speechWords, cue)
+      .map((word) => ({ ...word, cueId: cue.id })) ?? []);
+  const synthetic = { ...track.syntheticWordTicksByCueId };
+  synthetic[leftId] = [...words(left), ...words(right)].map((word) => ({ ...word, cueId: leftId }));
+  delete synthetic[rightId];
+  const cueIds = group.cueIds.filter((id) => id !== rightId);
+  const next: CaptionTrack = { ...track,
+    cues: track.cues.filter((cue) => cue.id !== rightId).map((cue) => cue.id === leftId
+      ? { ...cue, text: [left.text, right.text].filter(Boolean).join(" "), endTicks: Math.max(left.endTicks, right.endTicks) } : cue),
+    syntheticWordTicksByCueId: synthetic,
+    kineticGroups: track.kineticGroups?.map((item) => item.id === group.id ? { ...item, cueIds } : item),
+    directorDecisions: track.directorDecisions?.map((item) => item.groupId === group.id ? { ...item, cueIds } : item),
+  };
+  return createKineticCaptionRun(next, cueIds, style, dimensions.width, dimensions.height, dimensions.fps, group,
+    dimensions.speechWords).track;
+}
 
 export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: CaptionBarEdit, dimensions: Dimensions): CaptionTrack {
   const ids = new Set(clip.captionCueIds?.length ? clip.captionCueIds : [clip.captionCueId]);
@@ -35,6 +65,15 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
   let cues = [...track.cues];
   let groups = [...(track.kineticGroups ?? [])];
   let decisions = [...(track.directorDecisions ?? [])];
+  const choreography = groups.some((group) =>
+    group.renderMode === "choreography" && group.cueIds.some((id) => ids.has(id)));
+  const affectedGroupIds = new Set(groups.filter((group) => group.cueIds.some((id) => ids.has(id))).map((g) => g.id));
+  const wordsFor = (cue: typeof first): CaptionWordTick[] => synthetic[cue.id] ??
+    (speechWordsForCue(dimensions.speechWords, cue).length
+      ? speechWordsForCue(dimensions.speechWords, cue)
+        .map((word) => ({ ...word, cueId: cue.id })) : undefined) ??
+    createSyntheticWordTicks(cue.id, cue.text, cue.startTicks, cue.endTicks);
+  if (choreography) for (const cue of members) synthetic[cue.id] = wordsFor(cue);
 
   if (edit.type === "delete") {
     cues = cues.filter((cue) => !ids.has(cue.id));
@@ -50,19 +89,22 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
     const member = members.find((cue) => tick > cue.startTicks && tick < cue.endTicks);
     if (!member) return track;
     const rightId = generateId("caption-cue");
+    const timed = choreography ? wordsFor(member) : undefined;
     const words = member.text.trim().split(/\s+/u).filter(Boolean);
     const ratio = (tick - member.startTicks) / (member.endTicks - member.startTicks);
     const cut = words.length > 1 ? Math.max(1, Math.min(words.length - 1, Math.round(words.length * ratio))) : words.length;
+    const leftWords = timed?.filter((word) => (word.startTicks + word.endTicks) / 2 < tick);
+    const rightWords = timed?.filter((word) => (word.startTicks + word.endTicks) / 2 >= tick);
     cues = cues.flatMap((cue) => cue.id === member.id ? [
-      { ...cue, endTicks: tick, text: words.slice(0, cut).join(" ") },
-      { ...cue, id: rightId, startTicks: tick, text: words.slice(cut).join(" ") },
+      { ...cue, endTicks: tick, text: leftWords ? leftWords.map((w) => w.text).join(" ") : words.slice(0, cut).join(" ") },
+      { ...cue, id: rightId, startTicks: tick, text: rightWords ? rightWords.map((w) => w.text).join(" ") : words.slice(cut).join(" ") },
     ] : [cue]);
     if (synthetic[member.id]) {
       const ticks = synthetic[member.id];
       synthetic[member.id] = ticks.filter((word) => (word.startTicks + word.endTicks) / 2 < tick)
         .map((word) => ({ ...word, endTicks: Math.min(tick, word.endTicks) }));
       synthetic[rightId] = ticks.filter((word) => (word.startTicks + word.endTicks) / 2 >= tick)
-        .map((word, index) => ({ ...word, id: `tw_${rightId}_${index}`, cueId: rightId, startTicks: Math.max(tick, word.startTicks) }));
+        .map((word, index) => ({ ...word, id: choreography ? word.id : `tw_${rightId}_${index}`, cueId: rightId, startTicks: Math.max(tick, word.startTicks) }));
     }
     groups = groups.map((group) => ({ ...group, cueIds: group.cueIds.flatMap((id) => id === member.id ? [id, rightId] : [id]) }));
     decisions = decisions.map((decision) => ({ ...decision, cueIds: decision.cueIds.flatMap((id) => id === member.id ? [id, rightId] : [id]) }));
@@ -118,18 +160,46 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
       })).filter((word) => word.endTicks > word.startTicks);
     }
     for (const cue of cues) {
-      if (editedTexts.has(cue.id) && cue.timingSource === "typed")
+      if (editedTexts.has(cue.id) && choreography) {
+        const original = members.find((item) => item.id === cue.id);
+        synthetic[cue.id] = reconcileCaptionWords(cue.id, cue.text, cue.startTicks, cue.endTicks,
+          original ? wordsFor(original) : []);
+      } else if (editedTexts.has(cue.id) && cue.timingSource === "typed")
         synthetic[cue.id] = createSyntheticWordTicks(cue.id, cue.text, cue.startTicks, cue.endTicks);
     }
   }
-  let next: CaptionTrack = { ...track, cues: cues.sort((a, b) => a.startTicks - b.startTicks),
+  cues.sort((a, b) => a.startTicks - b.startTicks);
+  if (choreography) {
+    // Retime can move a cue across another group. Split at every discontinuity.
+    for (const group of [...groups]) {
+      if (!affectedGroupIds.has(group.id)) continue;
+      const members = new Set(group.cueIds);
+      const runs: string[][] = [];
+      let run: string[] = [];
+      for (const cue of cues) {
+        if (members.has(cue.id)) run.push(cue.id);
+        else if (run.length) { runs.push(run); run = []; }
+      }
+      if (run.length) runs.push(run);
+      groups = groups.filter((item) => item.id !== group.id);
+      for (const [index, cueIds] of runs.entries()) {
+        const id = index === 0 ? group.id : generateId("kinetic-group");
+        groups.push({ ...group, id, cueIds });
+        affectedGroupIds.add(id);
+        cues = cues.map((cue) => cueIds.includes(cue.id) ? { ...cue, groupId: id } : cue);
+      }
+      decisions = decisions.flatMap((decision) => decision.groupId !== group.id ? [decision] :
+        runs.length ? [{ ...decision, cueIds: runs[0] }] : []);
+    }
+  }
+  let next: CaptionTrack = { ...track, cues,
     kineticGroups: groups, directorDecisions: decisions, syntheticWordTicksByCueId: synthetic };
   // Solve affected groups once; preserve the stored group identity and sparse overrides.
   for (const group of groups) {
-    if (!group.cueIds.some((id) => ids.has(id))) continue;
+    if (!group.cueIds.some((id) => ids.has(id)) && !(choreography && affectedGroupIds.has(group.id))) continue;
     const style = KINETIC_CAPTION_PACK.find((item) => item.id === group.presetId);
     if (!style) continue;
-    const run = createKineticCaptionRun(next, group.cueIds, style, dimensions.width, dimensions.height, dimensions.fps, group);
+    const run = createKineticCaptionRun(next, group.cueIds, style, dimensions.width, dimensions.height, dimensions.fps, group, dimensions.speechWords);
     next = run.track;
   }
   return next;

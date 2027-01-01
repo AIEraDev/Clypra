@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "Desvinculado",
   "captions.kineticPreview.sample": "Cada palabra cuenta. Sigue en movimiento.",
   "captions.kineticPreview.failed": "No se pudo generar la vista previa.",
+  "captions.kineticSelectionHint": "Selecciona clips de subtítulos para previsualizar y aplicar este estilo.",
+  "captions.applyToTrack": "Aplicar a la pista",
   "captions.design.livePreview": "Vista previa en vivo",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "Ocultar fondo de vista previa",

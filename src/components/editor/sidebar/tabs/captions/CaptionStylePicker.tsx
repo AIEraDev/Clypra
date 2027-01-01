@@ -18,6 +18,8 @@ import type { TextClip } from "@/types";
 import type { CaptionStylePickerProps } from "./types";
 import { useI18n } from "@/i18n";
 import { KineticCaptionPreview } from "./KineticCaptionPreview";
+import { KineticSelectionActions } from "./KineticSelectionActions";
+import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 
 /**
  * Section A — API catalog style picker and apply-scope toggle.
@@ -274,7 +276,12 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
               );
             })}
           </div>
-          {previewStyle && (
+          {previewStyle && isKineticV1DevEnabled() && (
+            <KineticSelectionActions style={previewStyle} reduceMotion={reduceMotion}
+              onClose={() => setPreviewStyle(null)}
+              onApplied={() => onKineticStyleApplied(previewStyle.id)} />
+          )}
+          {previewStyle && !isKineticV1DevEnabled() && (
             <KineticCaptionPreview
               key={previewStyle.id}
               style={previewStyle}

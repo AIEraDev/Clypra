@@ -45,6 +45,7 @@ import {
 } from "@/hooks/usePlaybackClock";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useCaptionKineticPreviewStore } from "@/store/captionKineticPreviewStore";
 import { useUIStore } from "@/store/uiStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import {
@@ -256,7 +257,10 @@ export const NativeProgramPreview: React.FC = () => {
   const clips = useTimelineStore((s) => s.clips);
   const captionTracks = useTimelineStore((s) => s.captionTracks);
   const transitions = useTimelineStore((s) => s.transitions);
-  const epoch = useTimelineStore((s) => s.epoch);
+  const timelineEpoch = useTimelineStore((s) => s.epoch);
+  const captionPreview = useCaptionKineticPreviewStore();
+  const activeCaptionPreview = captionPreview.baseTracks === captionTracks ? captionPreview : null;
+  const epoch = activeCaptionPreview?.tracks ? -(activeCaptionPreview.revision + 1) : timelineEpoch;
   const clearSelection = useUIStore((s) => s.clearSelection);
   const selectedClipIds = useUIStore((s) => s.selectedClipIds);
   const selectedTransitionId = useUIStore((s) => s.selectedTransitionId);
@@ -573,8 +577,8 @@ export const NativeProgramPreview: React.FC = () => {
   useEffect(() => {
     wakeNativeRenderLoopRef.current?.();
   }, [compareWipeEnabled, compareWipePosition]);
-  renderStateRef.current.captionTracks = captionTracks;
-  renderStateRef.current.clips = clips;
+  renderStateRef.current.captionTracks = activeCaptionPreview?.tracks ?? captionTracks;
+  renderStateRef.current.clips = activeCaptionPreview?.clips ?? clips;
   renderStateRef.current.tracks = tracks;
   renderStateRef.current.transitions = transitions;
   renderStateRef.current.mediaAssets = mediaAssets;
@@ -588,7 +592,8 @@ export const NativeProgramPreview: React.FC = () => {
   // the RAF loop. Zustand only triggers a React render when the relevant slices change,
   // so this runs at most once per actual timeline/effects change, not 60× per second.
   renderStateRef.current.sceneVersions = {
-    clipVersion: computeClipVersion(clips, transitions),
+    clipVersion: computeClipVersion(activeCaptionPreview?.clips ?? clips, transitions) +
+      (activeCaptionPreview?.tracks ? `:caption-preview:${activeCaptionPreview.revision}` : ""),
     assetsVersion: computeAssetsVersion(mediaAssets),
     effectsStoreVersion: computeEffectsStoreVersion(
       useEffectsStore.getState().definitions,

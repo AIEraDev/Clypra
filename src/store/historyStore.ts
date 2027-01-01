@@ -39,6 +39,7 @@ import type { Command, CommandJournalState } from "@/core/history";
 import { useTimelineStore } from "./timelineStore";
 import { useUIStore } from "./uiStore";
 import { useProjectStore } from "./projectStore";
+import { captionSpeechWords } from "@/features/subtitles/captionSpeechWords";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
 import { captionOwnedCommand } from "@/core/captions/captionBarEdits";
 import { isCaptionProjection, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
@@ -140,7 +141,10 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
 
       // Execute command (command handles epoch increment internally)
       const project = useProjectStore.getState().project;
-      const dimensions = { width: project?.canvasWidth ?? 1920, height: project?.canvasHeight ?? 1080, fps: project?.frameRate ?? 30 };
+      const dimensions = { width: project?.canvasWidth ?? 1920, height: project?.canvasHeight ?? 1080, fps: project?.frameRate ?? 30,
+        speechWords: timelineStore.captionTracks.some((track) =>
+          track.kineticGroups?.some((group) => group.renderMode === "choreography"))
+          ? captionSpeechWords(timelineStore.clips, { transcripts: timelineStore.transcripts }) : undefined };
       const batchTrim = command as Command & { setCaptionDimensions?: (value: typeof dimensions) => void };
       batchTrim.setCaptionDimensions?.(dimensions);
       const owned = captionOwnedCommand(command, timelineStore, dimensions);

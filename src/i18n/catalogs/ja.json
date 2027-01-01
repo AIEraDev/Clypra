@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "分離済み",
   "captions.kineticPreview.sample": "すべての言葉が大切です。リズムを保ちましょう。",
   "captions.kineticPreview.failed": "プレビューを表示できません。",
+  "captions.kineticSelectionHint": "字幕クリップを選択して、このスタイルをプレビューし適用します。",
+  "captions.applyToTrack": "トラックに適用",
   "captions.design.livePreview": "ライブプレビュー",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "プレビュー背景を非表示",

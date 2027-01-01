@@ -95,6 +95,10 @@ export interface KineticCaptionGroup {
   rendererVersion: string;
   resolvedChoreography: ResolvedChoreographyPlan;
   kineticOverrides: Record<string, BeatOverrideDelta>;
+  solverVersion?: string;
+  renderMode?: "choreography";
+  /** Stable contributors used to remap sparse overrides when a group is solved again. */
+  beatWordIds?: Record<string, string[]>;
 }
 
 export interface CaptionDirectorDecision {

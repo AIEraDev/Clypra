@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "已分離",
   "captions.kineticPreview.sample": "字字重要。保持節奏。",
   "captions.kineticPreview.failed": "無法呈現預覽。",
+  "captions.kineticSelectionHint": "選取字幕片段以預覽和套用此樣式。",
+  "captions.applyToTrack": "套用至軌道",
   "captions.design.livePreview": "即時預覽",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "隱藏預覽背景",

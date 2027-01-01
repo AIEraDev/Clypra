@@ -5,6 +5,16 @@ import i18n from "@/i18n/i18nInstance";
 import { CAPTION_MODEL_VERSION, DEFAULT_CAPTION_STYLE, TICKS_PER_SECOND } from "@/types/captions";
 
 export const captionProjectionId = (cueId: string) => `caption-projection-${cueId}`;
+const planHashes = new WeakMap<object, string>();
+export function captionPlanHash(plan: object): string {
+  const cached = planHashes.get(plan);
+  if (cached) return cached;
+  let hash = 2166136261;
+  for (const char of JSON.stringify(plan)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const value = (hash >>> 0).toString(36);
+  planHashes.set(plan, value);
+  return value;
+}
 export const isCaptionProjection = (clip: Clip): clip is TextClip =>
   clip.kind === "text" && (clip as TextClip).textRole === "caption" && !(clip as TextClip).captionDetached;
 
@@ -122,6 +132,10 @@ export function rebuildCaptionProjections(
         textRole: "caption", captionCueId: first.id, captionCueIds: members.map((m) => m.id),
         captionGroupId: group?.id, resolvedChoreography: undefined, kineticOverrides: undefined,
         words: undefined,
+        captionPlanHash: group?.renderMode === "choreography" ? captionPlanHash(group.resolvedChoreography) : undefined,
+        ...(group?.renderMode === "choreography" ? {
+          templateId: undefined, templateSnapshot: undefined, wordTiming: undefined,
+        } : {}),
       };
       projections.push(projected);
     }
@@ -134,7 +148,11 @@ export interface CaptionMigrationCounts { linked: number; healed: number; synthe
 
 /** Match only unique exact normalized text with both boundaries within 150 ms. */
 export function migrateCaptionOwnership(clips: Clip[], tracks: CaptionTrack[]) {
-  const nextTracks = tracks.map((track) => ({ ...track }));
+  const nextTracks = tracks.map((track) => ({ ...track,
+    ...(track.kineticGroups ? { kineticGroups: track.kineticGroups.map((group) =>
+      group.solverVersion || !group.resolvedChoreography.solverVersion ? group :
+        { ...group, solverVersion: group.resolvedChoreography.solverVersion }) } : {}),
+  }));
   const originalCueIds = new Set(tracks.flatMap((track) => track.cues.map((cue) => cue.id)));
   const counts: CaptionMigrationCounts = { linked: 0, healed: 0, synthesized: 0, detached: 0 };
   const reasons: Array<{ clipId: string; reason: CaptionMigrationReason }> = [];
@@ -218,6 +236,7 @@ export function migrateCaptionOwnership(clips: Clip[], tracks: CaptionTrack[]) {
     track.kineticGroups = [...(track.kineticGroups ?? []), {
       id, cueIds, packId: "kinetic-captions-v1", presetId: clip.presetId ?? "kinetic-spring-pop",
       rendererVersion: "1.7.0", resolvedChoreography: clip.resolvedChoreography,
+      solverVersion: clip.resolvedChoreography.solverVersion,
       kineticOverrides: clip.kineticOverrides ?? {},
     }];
   }

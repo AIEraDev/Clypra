@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "Losgelöst",
   "captions.kineticPreview.sample": "Jedes Wort zählt. Bleib in Bewegung.",
   "captions.kineticPreview.failed": "Die Vorschau konnte nicht gerendert werden.",
+  "captions.kineticSelectionHint": "Wähle Untertitelclips aus, um diesen Stil vorzuschauen und anzuwenden.",
+  "captions.applyToTrack": "Auf Spur anwenden",
   "captions.design.livePreview": "Live-Vorschau",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "Vorschaubild-Hintergrund ausblenden",

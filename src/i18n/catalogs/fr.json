@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "Détaché",
   "captions.kineticPreview.sample": "Chaque mot compte. Gardez le rythme.",
   "captions.kineticPreview.failed": "Impossible de générer l’aperçu.",
+  "captions.kineticSelectionHint": "Sélectionnez des clips de sous-titres pour prévisualiser et appliquer ce style.",
+  "captions.applyToTrack": "Appliquer à la piste",
   "captions.design.livePreview": "Aperçu en direct",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "Masquer l’arrière-plan de l’aperçu",

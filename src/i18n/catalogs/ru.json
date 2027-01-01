@@ -1419,6 +1419,8 @@
   "captions.ownership.detached": "Отсоединено",
   "captions.kineticPreview.sample": "Каждое слово важно. Продолжайте движение.",
   "captions.kineticPreview.failed": "Не удалось отобразить предпросмотр.",
+  "captions.kineticSelectionHint": "Выберите клипы субтитров для просмотра и применения стиля.",
+  "captions.applyToTrack": "Применить к дорожке",
   "captions.design.livePreview": "Предварительный просмотр в реальном времени",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "Скрыть фон предпросмотра",

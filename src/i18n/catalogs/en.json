@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "Detached",
   "captions.kineticPreview.sample": "Make every word count. Keep it moving.",
   "captions.kineticPreview.failed": "Unable to render the preview.",
+  "captions.kineticSelectionHint": "Select caption clips to preview and apply this style.",
+  "captions.applyToTrack": "Apply to track",
   "captions.design.livePreview": "Live preview",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "Hide preview background",

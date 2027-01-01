@@ -600,7 +600,9 @@ export const useTimelineStore = create<TimelineStore>(
           project?.canvasWidth, project?.canvasHeight);
         const reasonCounts: Record<string, number> = {};
         for (const { reason } of ownership.reasons) reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
-        dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts, reasonCounts });
+        const solverVersions = [...new Set(lanes.tracks.flatMap((track) =>
+          (track.kineticGroups ?? []).map((group) => group.solverVersion ?? group.resolvedChoreography.solverVersion ?? "legacy")))];
+        dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts, reasonCounts, solverVersions });
         set({
           tracks: lanes.lanes,
           clips: projectedClips,

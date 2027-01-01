@@ -998,6 +998,8 @@ export interface TextClip extends Clip {
   captionCueId?: string;
   /** Canonical kinetic group projected by this timeline clip. */
   captionGroupId?: string;
+  /** Fingerprint of the track-owned choreography, for derived caption bars. */
+  captionPlanHash?: string;
   captionCueIds?: string[];
   resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan;
   kineticOverrides?: Record<string, import("@clypra-studio/engine").BeatOverrideDelta>;

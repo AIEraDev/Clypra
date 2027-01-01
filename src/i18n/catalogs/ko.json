@@ -1415,6 +1415,8 @@
   "captions.ownership.detached": "분리됨",
   "captions.kineticPreview.sample": "모든 단어가 중요합니다. 계속 움직이세요.",
   "captions.kineticPreview.failed": "미리보기를 렌더링할 수 없습니다.",
+  "captions.kineticSelectionHint": "자막 클립을 선택하여 이 스타일을 미리 보고 적용하세요.",
+  "captions.applyToTrack": "트랙에 적용",
   "captions.design.livePreview": "실시간 미리보기",
   "captions.design.previewSample": "Clypra",
   "captions.design.hidePreviewBackground": "미리 보기 배경 숨기기",

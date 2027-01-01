@@ -39,6 +39,8 @@ import {
 import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
 import { KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle } from "@/features/subtitles/kineticCaptions";
 import { applyGeneratedKineticCaptions, createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
+import { editCaptionTrack } from "@/core/captions/captionBarEdits";
+import { captionSpeechWords } from "@/features/subtitles/captionSpeechWords";
 import { runKineticDirector, type DirectorIntensity, type DirectorProposal } from "@/features/subtitles/kineticDirector";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useTemplateStore } from "@/features/text-templates/templateStore";
@@ -1208,6 +1210,7 @@ export function useCaptionsTab() {
           ? applyGeneratedKineticCaptions(
               generatedTrack, generatedTimelineClips, applyReduceMotionToCaptionStyle(kineticStyle, reduceKineticMotion),
               canvasWidth, canvasHeight, project?.frameRate ?? 30,
+              captionSpeechWords([...clips, ...generatedTimelineClips], { transcripts: useTimelineStore.getState().transcripts }),
             )
           : null;
         const history = useHistoryStore.getState();
@@ -1325,6 +1328,18 @@ export function useCaptionsTab() {
 
   const handleCueTextChange = (cue: CaptionCue, text: string) => {
     if (!activeTrack) return;
+    const group = activeTrack.kineticGroups?.find((item) => item.id === cue.groupId);
+    if (group?.renderMode === "choreography") {
+      const bar = timelineCaptionClips.find((item) => item.captionCueId === cue.id || item.captionCueIds?.includes(cue.id));
+      if (!bar) return;
+      const next = editCaptionTrack(activeTrack, { ...bar, captionCueId: cue.id, captionCueIds: [cue.id] },
+        { type: "update", clipId: bar.id, text }, {
+          width: canvasWidth, height: canvasHeight, fps: project?.frameRate ?? 30,
+          speechWords: captionSpeechWords(clips, { transcripts: useTimelineStore.getState().transcripts }),
+        });
+      useHistoryStore.getState().execute(new UpdateCaptionTrackCommand(activeTrack, next, "Edit Caption"));
+      return;
+    }
     const updatedCue = { ...cue, text };
     let nextTrack: CaptionTrack | null =
       cue.timingSource === "typed"
@@ -1437,6 +1452,17 @@ export function useCaptionsTab() {
     const group = cue?.groupId
       ? activeTrack.kineticGroups?.find((item) => item.id === cue.groupId)
       : undefined;
+    if (cue && group?.renderMode === "choreography") {
+      const bar = timelineCaptionClips.find((item) => item.captionCueId === cueId || item.captionCueIds?.includes(cueId));
+      if (!bar) return;
+      const next = editCaptionTrack(activeTrack, { ...bar, captionCueId: cueId, captionCueIds: [cueId] },
+        { type: "delete", clipId: bar.id }, {
+          width: canvasWidth, height: canvasHeight, fps: project?.frameRate ?? 30,
+          speechWords: captionSpeechWords(clips, { transcripts: useTimelineStore.getState().transcripts }),
+        });
+      useHistoryStore.getState().execute(new UpdateCaptionTrackCommand(activeTrack, next, "Delete Caption"));
+      return;
+    }
     if (!cue || !group) {
       execute(new RemoveCaptionCueCommand(activeTrack, cueId));
       return;
