@@ -70,6 +70,7 @@ import {
   beginOrUpdateDragPreview,
   createDragPreviewSessionState,
   endDragPreview,
+  resolveDragPreviewCaptionTracks,
   resolveDragPreviewRenderClips,
 } from "./dragPreviewGeometry";
 import {
@@ -2281,7 +2282,11 @@ export const NativeProgramPreview: React.FC = () => {
           renderClips,
           state.tracks,
           state.mediaAssets,
-          state.project, state.captionTracks,
+          state.project,
+          resolveDragPreviewCaptionTracks(
+            dragPreviewState, state.clips, state.captionTracks,
+            state.project?.canvasWidth ?? 1920, state.project?.canvasHeight ?? 1080,
+          ),
           state.epoch,
           state.transitions,
           renderSceneVersions,

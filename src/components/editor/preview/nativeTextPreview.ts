@@ -323,6 +323,7 @@ export async function paintCanvasLayersToCanvas(
       if (!plan?.beats?.length) continue;
       const result = await resolveKineticBeatLayersAt({
         plan,
+        groupTransform: layer.captionGroupTransform,
         tTicks: Math.max(0, Math.round(((layer.time ?? 0) - (layer.clipStartTime ?? 0)) * 1_000_000)),
         fps: plan.fps || 30,
         outputWidthPx: projectWidth,

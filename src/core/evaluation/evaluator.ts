@@ -25,6 +25,7 @@ import type {
   TextClip,
   TransitionTimelineItem,
 } from "@/types";
+import { initialKineticCaptionTransform } from "@/core/captions/kineticCaptionTransform";
 import {
   resolveWorldTransform,
   type LocalTransform,
@@ -550,7 +551,8 @@ export function evaluateTimelineScene(
 
     if (isTextClip) {
       const sourceText = clip as unknown as TextClip;
-      if (captionGroupForClip(sourceText, captionTracks)?.convertedToText) continue;
+      const owningCaptionGroup = captionGroupForClip(sourceText, captionTracks);
+      if (owningCaptionGroup?.convertedToText) continue;
       const textClip = resolveCaptionRenderClip(sourceText, captionTracks, project?.transcripts, clips);
       const templateArtifact =
         clip.kind === "text-template"
@@ -849,6 +851,11 @@ export function evaluateTimelineScene(
         captionGroupId: textClip.textRole === "caption" && !textClip.captionDetached
           ? captionGroupForClip(textClip, captionTracks)?.id ?? textClip.captionGroupId
           : textClip.captionGroupId,
+        captionGroupTransform: owningCaptionGroup
+          ? owningCaptionGroup.transform ?? initialKineticCaptionTransform(
+              owningCaptionGroup, sourceText, project?.canvasWidth ?? 1920, project?.canvasHeight ?? 1080,
+            )
+          : undefined,
         activeWordIndex,
         captionPreset,
         captionTimeMs,

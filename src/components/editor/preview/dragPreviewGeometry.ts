@@ -1,5 +1,8 @@
 import type { DragGeometry } from "@/core/interactions";
 import type { Clip, TextClip } from "@/types";
+import type { CaptionTrack } from "@/types/captions";
+import { captionGroupForClip } from "@/core/captions/captionOwnership";
+import { initialKineticCaptionTransform, transformKineticCaptionGroup } from "@/core/captions/kineticCaptionTransform";
 import type { DragPreviewBaseline } from "./dragPreviewDemand";
 
 export interface DragPreviewSessionState {
@@ -24,6 +27,22 @@ export function createDragPreviewSessionState(): DragPreviewSessionState {
     pendingCommit: false,
     commitBaseClips: null,
   };
+}
+
+/** Keep track-owned kinetic geometry in the private preview scene during a drag. */
+export function resolveDragPreviewCaptionTracks(
+  state: DragPreviewSessionState, clips: Clip[], tracks: CaptionTrack[], width: number, height: number,
+): CaptionTrack[] {
+  if (!state.clipId || !state.startGeometry || !state.geometry || state.pendingCommit) return tracks;
+  const clip = clips.find((item) => item.id === state.clipId);
+  if (!clip || clip.kind !== "text") return tracks;
+  const group = captionGroupForClip(clip as TextClip, tracks);
+  if (!group || group.convertedToText) return tracks;
+  const initial = group.transform ?? initialKineticCaptionTransform(group, clip, width, height);
+  const next = transformKineticCaptionGroup(group, initial, state.startGeometry, state.geometry);
+  return tracks.map((track) => track.kineticGroups?.some((item) => item.id === group.id)
+    ? { ...track, kineticGroups: track.kineticGroups.map((item) => item.id === group.id ? next : item) }
+    : track);
 }
 
 export function beginOrUpdateDragPreview(

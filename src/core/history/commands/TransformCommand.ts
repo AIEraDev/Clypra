@@ -6,7 +6,9 @@
 
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
-import type { Clip } from "@/types";
+import type { Clip, TextClip } from "@/types";
+import { captionGroupForClip } from "@/core/captions/captionOwnership";
+import { initialKineticCaptionTransform, transformKineticCaptionGroup } from "@/core/captions/kineticCaptionTransform";
 import { synchronizeClipAudioProperties } from "@/types/audio";
 
 /**
@@ -21,6 +23,8 @@ interface TimelineState {
 interface TransformSnapshots {
   before?: Clip;
   after?: Clip;
+  captionTracksBefore?: import("@/types/captions").CaptionTrack[];
+  captionTracksAfter?: import("@/types/captions").CaptionTrack[];
 }
 
 function cloneClipSnapshot(clip: Clip): Clip {
@@ -49,10 +53,23 @@ export class TransformClipCommand implements Command {
     this.afterSnapshot = snapshots.after
       ? cloneClipSnapshot(snapshots.after)
       : null;
+    this.beforeCaptionTracks = snapshots.captionTracksBefore
+      ? structuredClone(snapshots.captionTracksBefore)
+      : null;
+    this.afterCaptionTracks = snapshots.captionTracksAfter
+      ? structuredClone(snapshots.captionTracksAfter)
+      : null;
   }
 
   private beforeSnapshot: Clip | null;
   private afterSnapshot: Clip | null;
+  private beforeCaptionTracks: import("@/types/captions").CaptionTrack[] | null;
+  private afterCaptionTracks: import("@/types/captions").CaptionTrack[] | null;
+  private captionCanvas = { width: 1920, height: 1080 };
+
+  setCaptionDimensions(dimensions: { width: number; height: number }) {
+    this.captionCanvas = dimensions;
+  }
 
   getCaptionEdit() {
     if (this.newTransform.startTime === undefined && this.newTransform.duration === undefined) return undefined;
@@ -63,6 +80,28 @@ export class TransformClipCommand implements Command {
   apply(state: TimelineState): TimelineState {
     const currentClip = state.clips.find((clip) => clip.id === this.clipId);
     if (!currentClip) return state;
+
+    const captionGroup = currentClip.kind === "text" && state.captionTracks
+      ? captionGroupForClip(currentClip as TextClip, state.captionTracks)
+      : undefined;
+    let captionTracks = this.afterCaptionTracks ?? state.captionTracks;
+    if (!this.afterCaptionTracks && captionGroup && currentClip.kind === "text" && !captionGroup.convertedToText) {
+      this.beforeCaptionTracks ??= state.captionTracks ? structuredClone(state.captionTracks) : null;
+      const before = { ...currentClip, ...this.oldTransform };
+      const after = { ...before, ...this.newTransform };
+      if (before.x !== after.x || before.y !== after.y || before.width !== after.width ||
+          before.height !== after.height || before.rotation !== after.rotation) {
+        const initial = captionGroup.transform ?? initialKineticCaptionTransform(
+          captionGroup, currentClip, this.captionCanvas.width, this.captionCanvas.height,
+        );
+        const next = transformKineticCaptionGroup(captionGroup, initial, before, after);
+        captionTracks = state.captionTracks?.map((track) => ({
+          ...track,
+          kineticGroups: track.kineticGroups?.map((group) => group.id === captionGroup.id ? next : group),
+        }));
+        this.afterCaptionTracks = captionTracks ? structuredClone(captionTracks) : null;
+      }
+    }
 
     // Capture complete snapshots on the first application. The constructor
     // remains patch-based for existing callers, but undo/redo no longer
@@ -93,7 +132,7 @@ export class TransformClipCommand implements Command {
         if (clip.id !== this.clipId) return clip;
         return cloneClipSnapshot(this.afterSnapshot!);
       }),
-      captionTracks: state.captionTracks,
+      captionTracks,
       epoch: state.epoch + 1,
     };
   }
@@ -104,7 +143,13 @@ export class TransformClipCommand implements Command {
       this.newTransform,
       this.oldTransform,
       this.beforeSnapshot && this.afterSnapshot
-        ? { before: this.afterSnapshot, after: this.beforeSnapshot }
+        ? {
+            before: this.afterSnapshot,
+            after: this.beforeSnapshot,
+            ...(this.afterCaptionTracks && this.beforeCaptionTracks
+              ? { captionTracksBefore: this.afterCaptionTracks, captionTracksAfter: this.beforeCaptionTracks }
+              : {}),
+          }
         : {},
     );
   }

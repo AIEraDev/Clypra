@@ -13,6 +13,9 @@ import { UpdateCaptionTrackCommand } from "@/core/history/commands/CaptionComman
 import { CommandJournal } from "@/core/history/CommandJournal";
 import { toRustProject, validateAndMigrateProjectPayload } from "@/types/serialization";
 import { useCaptionKineticPreviewStore } from "@/store/captionKineticPreviewStore";
+import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
+import { kineticPlanAnchor } from "@/core/render/kineticBeatLayers";
+import { beginOrUpdateDragPreview, createDragPreviewSessionState, resolveDragPreviewCaptionTracks } from "@/components/editor/preview/dragPreviewGeometry";
 
 const dimensions = { width: 1080, height: 1920, fps: 30 };
 const style = KINETIC_CAPTION_PACK[0];
@@ -50,6 +53,58 @@ describe("kinetic caption ownership", () => {
     expect(undone.captionTracks).toEqual([track]);
     expect(journal.canUndo()).toBe(false);
     expect(journal.redo(undone).captionTracks).toEqual([after]);
+  });
+
+  it("seeds the group transform at the selected caption's authored canvas position", () => {
+    const source = { ...bar("c0"), x: 280, y: 1480, width: 520, height: 96 } as TextClip;
+    const [track] = planKineticSelection({ tracks: [fixture()], clips: [source],
+      selectedIds: new Set([source.id]), style, ...dimensions });
+    const group = track.kineticGroups?.[0];
+    expect(group?.transform).toBeDefined();
+    const anchor = kineticPlanAnchor(group!.resolvedChoreography, dimensions.fps);
+    expect(anchor.x + group!.transform!.offsetX / dimensions.width)
+      .toBeCloseTo((source.x + source.width / 2) / dimensions.width, 6);
+    expect(anchor.y + group!.transform!.offsetY / dimensions.height)
+      .toBeCloseTo((source.y + source.height / 2) / dimensions.height, 6);
+  });
+
+  it("writes kinetic proxy move, resize, and rotation to the owning group and undoes/redoes it", () => {
+    const source = { ...bar("c0"), x: 280, y: 1480, width: 520, height: 96 } as TextClip;
+    const [track] = planKineticSelection({ tracks: [fixture()], clips: [source],
+      selectedIds: new Set([source.id]), style, ...dimensions });
+    const group = track.kineticGroups![0]!;
+    const proxy = { ...source, captionGroupId: group.id, captionCueIds: group.cueIds };
+    const initial = { clips: [proxy], captionTracks: [track], epoch: 0 };
+    const command = new TransformClipCommand(proxy.id,
+      { x: proxy.x, y: proxy.y, width: proxy.width, height: proxy.height, rotation: proxy.rotation },
+      { x: proxy.x + 40, y: proxy.y - 30, width: proxy.width * 1.2, height: proxy.height * 1.1,
+        rotation: proxy.rotation + 8 });
+    const applied = command.apply(initial);
+    const appliedTransform = applied.captionTracks?.[0]?.kineticGroups?.[0]?.transform;
+    expect(appliedTransform?.offsetX).toBeCloseTo(group.transform!.offsetX + 40 + (proxy.width * 1.2 - proxy.width) / 2);
+    expect(appliedTransform?.offsetY).toBeCloseTo(group.transform!.offsetY - 30 + (proxy.height * 1.1 - proxy.height) / 2);
+    expect(appliedTransform?.scaleX).toBeCloseTo(group.transform!.scaleX * 1.2);
+    expect(appliedTransform?.scaleY).toBeCloseTo(group.transform!.scaleY * 1.1);
+    expect(appliedTransform?.rotationDeg).toBeCloseTo(group.transform!.rotationDeg + 8);
+    const undone = command.invert().apply(applied);
+    expect(undone.captionTracks).toEqual(initial.captionTracks);
+    expect(command.apply(undone).captionTracks).toEqual(applied.captionTracks);
+  });
+
+  it("previews a kinetic drag on the track without mutating the saved group", () => {
+    const source = { ...bar("c0"), x: 280, y: 1480, width: 520, height: 96 } as TextClip;
+    const [track] = planKineticSelection({ tracks: [fixture()], clips: [source],
+      selectedIds: new Set([source.id]), style, ...dimensions });
+    const group = track.kineticGroups![0]!;
+    const proxy = { ...source, captionGroupId: group.id, captionCueIds: group.cueIds };
+    const drag = createDragPreviewSessionState();
+    beginOrUpdateDragPreview(drag, proxy.id, { x: 280, y: 1480, width: 520, height: 96, rotation: 0 }, 1, 0);
+    beginOrUpdateDragPreview(drag, proxy.id, { x: 320, y: 1450, width: 520, height: 96, rotation: 0 }, 1, 1);
+    const preview = resolveDragPreviewCaptionTracks(drag, [proxy], [track], dimensions.width, dimensions.height);
+    expect(preview[0].kineticGroups![0].transform?.offsetX).toBeCloseTo(group.transform!.offsetX + 40);
+    expect(preview[0].kineticGroups![0].transform?.offsetY).toBeCloseTo(group.transform!.offsetY - 30);
+    expect(track.kineticGroups![0]).toBe(group);
+    expect(preview[0].kineticGroups![0]).not.toBe(group);
   });
 
   it("previews without changing the project or history and clears on cancel", () => {

@@ -55,7 +55,14 @@ export function planKineticSelection(options: SelectionOptions): CaptionTrack[] 
       directorDecisions: (original.directorDecisions ?? []).filter((decision) => !affectedIds.has(decision.groupId)),
     };
     const solve = (ids: string[], preset: KineticCaptionStyle, previous?: KineticCaptionGroup) => {
-      const run = createKineticCaptionRun(next, ids, preset, width, height, fps, previous, speechWords);
+      const sourceBounds = clips.find((clip): clip is TextClip => {
+        if (clip.kind !== "text") return false;
+        const text = clip as TextClip;
+        if (text.textRole !== "caption") return false;
+        const cueIds = text.captionCueIds?.length ? text.captionCueIds : [text.captionCueId];
+        return cueIds.some((id) => id && ids.includes(id));
+      });
+      const run = createKineticCaptionRun(next, ids, preset, width, height, fps, previous, speechWords, sourceBounds);
       next = run.track;
     };
     // Preserve the unselected contiguous portions of any replaced group.

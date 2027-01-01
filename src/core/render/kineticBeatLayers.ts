@@ -24,6 +24,7 @@ import {
   type ResolvedBeat,
   type ResolvedChoreographyPlan,
 } from "@clypra-studio/engine";
+import type { KineticCaptionTransform } from "@/types/captions";
 
 export interface RetainedKineticBeatEntry {
   cacheKey: string;
@@ -60,17 +61,74 @@ export interface KineticBeatLayerSnapshot {
 
 export interface KineticBounds { x: number; y: number; width: number; height: number }
 
+const planAnchors = new WeakMap<ResolvedChoreographyPlan, { x: number; y: number }>();
+
+/** Resolve the choreography's initial visual center for anchoring user placement. */
+export function kineticPlanAnchor(plan: ResolvedChoreographyPlan, fps: number): { x: number; y: number } {
+  const cached = planAnchors.get(plan);
+  if (cached) return cached;
+  if (plan.beats.length === 0) return { x: 0.5, y: 0.8 };
+  const firstTick = Math.min(...plan.beats.map((beat) => beat.startTicks));
+  const states = evaluatePlanAt(plan, firstTick, fps);
+  const beatById = new Map(plan.beats.map((beat) => [beat.beatId, beat]));
+  const bounds = states.flatMap((state) => {
+    const beat = beatById.get(state.beatId);
+    if (!beat) return [];
+    const width = beat.placement.maxWidth * Math.abs(state.transform.scaleX);
+    const height = beat.placement.maxHeight * Math.abs(state.transform.scaleY);
+    const radians = (state.transform.rotateDeg * Math.PI) / 180;
+    const rotatedWidth = Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
+    const rotatedHeight = Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
+    return [{
+      left: state.transform.translateX - rotatedWidth / 2,
+      right: state.transform.translateX + rotatedWidth / 2,
+      top: state.transform.translateY - rotatedHeight / 2,
+      bottom: state.transform.translateY + rotatedHeight / 2,
+    }];
+  });
+  if (bounds.length === 0) return { x: 0.5, y: 0.8 };
+  const anchor = {
+    x: (Math.min(...bounds.map((item) => item.left)) + Math.max(...bounds.map((item) => item.right))) / 2,
+    y: (Math.min(...bounds.map((item) => item.top)) + Math.max(...bounds.map((item) => item.bottom))) / 2,
+  };
+  planAnchors.set(plan, anchor);
+  return anchor;
+}
+
+function applyGroupTransform(
+  transform: EvaluatedBeatState["transform"],
+  groupTransform: KineticCaptionTransform | undefined,
+  outputWidthPx: number,
+  outputHeightPx: number,
+): EvaluatedBeatState["transform"] {
+  if (!groupTransform) return transform;
+  const angle = (groupTransform.rotationDeg * Math.PI) / 180;
+  const width = Math.max(1, outputWidthPx);
+  const height = Math.max(1, outputHeightPx);
+  const relativeX = (transform.translateX - groupTransform.anchorX) * width * groupTransform.scaleX;
+  const relativeY = (transform.translateY - groupTransform.anchorY) * height * groupTransform.scaleY;
+  return {
+    ...transform,
+    translateX: groupTransform.anchorX + (relativeX * Math.cos(angle) - relativeY * Math.sin(angle) + groupTransform.offsetX) / width,
+    translateY: groupTransform.anchorY + (relativeX * Math.sin(angle) + relativeY * Math.cos(angle) + groupTransform.offsetY) / height,
+    scaleX: transform.scaleX * groupTransform.scaleX,
+    scaleY: transform.scaleY * groupTransform.scaleY,
+    rotateDeg: transform.rotateDeg + groupTransform.rotationDeg,
+  };
+}
+
 /** Project-space union used by the caption proxy's selection and hit-test geometry. */
 export function kineticSnapshotsBounds(
   snapshots: readonly KineticBeatLayerSnapshot[],
   outputWidthPx: number,
   outputHeightPx: number,
+  rasterScale = 1,
 ): KineticBounds | undefined {
   if (!snapshots.length) return undefined;
   let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
   for (const snapshot of snapshots) {
-    const width = snapshot.widthPx * Math.abs(snapshot.transform.scaleX);
-    const height = snapshot.heightPx * Math.abs(snapshot.transform.scaleY);
+    const width = snapshot.widthPx / Math.max(1, rasterScale) * Math.abs(snapshot.transform.scaleX);
+    const height = snapshot.heightPx / Math.max(1, rasterScale) * Math.abs(snapshot.transform.scaleY);
     const radians = (snapshot.transform.rotateDeg * Math.PI) / 180;
     const rotatedWidth = Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
     const rotatedHeight = Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
@@ -86,6 +144,7 @@ export function kineticSnapshotsBounds(
 
 export interface EvaluateKineticBeatLayersOptions {
   plan: ResolvedChoreographyPlan;
+  groupTransform?: KineticCaptionTransform;
   tTicks: number;
   fps: number;
   outputWidthPx: number;
@@ -180,6 +239,7 @@ export async function resolveKineticBeatLayersAt(
 }> {
   const {
     plan,
+    groupTransform,
     tTicks,
     fps,
     outputWidthPx,
@@ -265,7 +325,10 @@ export async function resolveKineticBeatLayersAt(
       fallbackReason,
       phase: state.phase,
       phaseProgress: state.phaseProgress,
-      transform: fitKineticBeatTransform(state.transform, beat.placement),
+      transform: fitKineticBeatTransform(
+        applyGroupTransform(state.transform, groupTransform, outputWidthPx, outputHeightPx),
+        beat.placement,
+      ),
       opacity: state.opacity,
       blurFractionOfOutputWidth: state.blurFractionOfOutputWidth,
       blurRadiusPx,

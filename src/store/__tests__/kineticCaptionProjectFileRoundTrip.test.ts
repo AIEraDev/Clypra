@@ -59,6 +59,7 @@ const captionTrack: CaptionTrack = {
     solverVersion: "1.2.0",
     resolvedChoreography: { beats: [{ beatId: "beat-1", startTicks: 0, endTicks: 900_000 }] } as unknown as NonNullable<CaptionTrack["kineticGroups"]>[number]["resolvedChoreography"],
     kineticOverrides: {},
+    transform: { anchorX: 0.5, anchorY: 0.8, offsetX: 24, offsetY: -42, scaleX: 1.1, scaleY: 1, rotationDeg: 4 },
   }],
 };
 
@@ -89,6 +90,7 @@ describe("kinetic caption project file persistence", () => {
     const reopened = validateAndMigrateProjectPayload(payload);
     expect(reopened.captionTracks?.[0]?.kineticGroups?.[0]?.id).toBe("group-1");
     expect(reopened.captionTracks?.[0]?.cues[0]?.groupId).toBe("group-1");
+    expect(reopened.captionTracks?.[0]?.kineticGroups?.[0]?.transform).toEqual(captionTrack.kineticGroups?.[0]?.transform);
 
     await useProjectStore.getState().loadProject(reopened.project, {
       ...toProjectHydrationPayload(reopened),

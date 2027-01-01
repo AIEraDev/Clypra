@@ -40,6 +40,8 @@ import {
 } from "@/components/editor/preview/programPreviewPresenterState";
 import { forceRepaintNativeProgramPreview } from "@/core/preview/previewRepaintCoordinator";
 import { dlog } from "@/lib/devLog";
+import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
+import { getTextVisualSnapshot, subscribeToTextVisualSnapshot } from "@/core/render/textVisualSnapshotRegistry";
 
 const MIN_TEXT_CLIP_WIDTH = 24;
 const MIN_TEXT_CLIP_HEIGHT = 10;
@@ -150,7 +152,8 @@ const resolveClipGeometry = (
     y: visual.y ?? clip.y,
     width: Math.max(1, visual.width || clip.width),
     height: Math.max(1, visual.height || clip.height),
-    rotation: clip.rotation ?? 0,
+    // The kinetic snapshot is an axis-aligned union of already rotated beats.
+    rotation: visual.source === "kinetic-caption" ? 0 : (clip.rotation ?? 0),
   };
 };
 
@@ -191,6 +194,21 @@ export const NativeInteractionOverlay: React.FC<
   const clip = useTimelineStore((state) =>
     state.clips.find((candidate) => candidate.id === selectedClipId),
   );
+  const kineticProxyId = clip?.kind === "text" && (clip as TextClip).captionGroupId ? clip.id : undefined;
+  const subscribeToKineticBounds = useCallback((listener: () => void) => {
+    if (!kineticProxyId) return () => {};
+    if (activePresenter === "native-surface") {
+      return getActiveSessionOrNull()?.nativeRasterBridge?.subscribeToTextVisualSnapshot(kineticProxyId, listener) ?? (() => {});
+    }
+    return subscribeToTextVisualSnapshot(kineticProxyId, listener);
+  }, [activePresenter, kineticProxyId]);
+  const readKineticBounds = useCallback(() => {
+    if (!kineticProxyId) return undefined;
+    return activePresenter === "native-surface"
+      ? getActiveSessionOrNull()?.nativeRasterBridge?.getTextVisualSnapshot(kineticProxyId)
+      : getTextVisualSnapshot(kineticProxyId);
+  }, [activePresenter, kineticProxyId]);
+  const kineticBounds = useSyncExternalStore(subscribeToKineticBounds, readKineticBounds, readKineticBounds);
   const activeClips = useTimelineStore(
     useShallow((state) =>
       state.clips.filter((candidate) =>
@@ -256,7 +274,7 @@ export const NativeInteractionOverlay: React.FC<
       currentTime,
       activePresenter,
     );
-  }, [activePresenter, canvasHeight, canvasWidth, clip, currentTime, tracks]);
+  }, [activePresenter, canvasHeight, canvasWidth, clip, currentTime, tracks, kineticBounds]);
 
   const layoutSyncRef = useRef({
     geometry,
@@ -644,6 +662,7 @@ export const NativeInteractionOverlay: React.FC<
       let nextFontSize: number | undefined;
       if (
         session.clip.kind === "text" &&
+        !(session.clip as TextClip).captionGroupId &&
         shouldScaleTextFontForHandle(session.handle)
       ) {
         const textScale = calculateTextResizeScale(
@@ -738,6 +757,7 @@ export const NativeInteractionOverlay: React.FC<
         };
         if (
           session.clip.kind === "text" &&
+          !(session.clip as TextClip).captionGroupId &&
           shouldScaleTextFontForHandle(session.handle)
         ) {
           const textClip = session.clip as TextClip;
@@ -750,7 +770,7 @@ export const NativeInteractionOverlay: React.FC<
             oldTransform,
             newTransform,
           );
-        } else {
+        } else if (!(session.clip.kind === "text" && (session.clip as TextClip).captionGroupId)) {
           assembleBaseWidthForCommit(
             oldTransform,
             newTransform,
@@ -779,6 +799,7 @@ export const NativeInteractionOverlay: React.FC<
         );
         if (
           session.clip.kind === "text" &&
+          !(session.clip as TextClip).captionGroupId &&
           shouldScaleTextFontForHandle(session.handle)
         ) {
           const committedClip = useTimelineStore

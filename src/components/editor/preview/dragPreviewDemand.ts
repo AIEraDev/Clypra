@@ -108,7 +108,8 @@ export function buildDragPreviewRequest(
         };
       }
 
-      if (layer.layerId !== layerId) return layer;
+      // Retained kinetic rasters append the beat ID to the caption proxy ID.
+      if (layer.layerId !== layerId && !layer.layerId?.startsWith(`${layerId}:`)) return layer;
       matchedRaster = true;
 
       const displayWidth = layer.displayWidth ?? layer.width;
@@ -166,7 +167,9 @@ export function buildDragPreviewRequest(
           y: presentation.drawY,
           displayWidth: nextDisplayWidth,
           displayHeight: nextDisplayHeight,
-          rotation: geometry.rotation,
+          rotation: layer.layerId === layerId
+            ? geometry.rotation
+            : (layer.rotation ?? 0) + geometry.rotation - baseline.rotation,
         };
       }
 

@@ -87,6 +87,19 @@ export interface CaptionWordTick {
   probability?: number;
 }
 
+/** User-authored placement transform shared by every beat in a kinetic caption group. */
+export interface KineticCaptionTransform {
+  /** Normalized center of the unmodified choreography used as the transform pivot. */
+  anchorX: number;
+  anchorY: number;
+  /** Project-space offset from the choreography anchor. */
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+}
+
 export interface KineticCaptionGroup {
   id: string;
   cueIds: string[];
@@ -95,6 +108,8 @@ export interface KineticCaptionGroup {
   rendererVersion: string;
   resolvedChoreography: ResolvedChoreographyPlan;
   kineticOverrides: Record<string, BeatOverrideDelta>;
+  /** Placement applied after choreography evaluation, persisted with the track owner. */
+  transform?: KineticCaptionTransform;
   solverVersion?: string;
   renderMode?: "choreography";
   /** Cues remain available for sidecar export after conversion. */

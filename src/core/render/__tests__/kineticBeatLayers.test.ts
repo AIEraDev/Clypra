@@ -11,6 +11,7 @@ import {
 import {
   buildKineticBeatRasterKey,
   fitKineticBeatTransform,
+  kineticPlanAnchor,
   kineticSnapshotsBounds,
   orderKineticBeatsWithSubjectMatte,
   requiredKineticBlurPaddingPx,
@@ -78,6 +79,20 @@ describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
     expect(config.wrapText).toBe(true);
   });
 
+  it("keeps selection bounds in project pixels for high-resolution beat rasters", async () => {
+    const plan = buildPlan();
+    const result = await resolveKineticBeatLayersAt({
+      plan, tTicks: Math.min(...plan.beats.map((beat) => beat.startTicks)), fps: 30,
+      outputWidthPx: 1920, outputHeightPx: 1080, hasBakedMatte: false, cache: new Map(),
+      rasterizeBeat: async (_beat, spec) => ({ assetId: spec.cacheKey, widthPx: 400, heightPx: 120, padPx: 0 }),
+    });
+    expect(result.snapshots.length).toBeGreaterThan(0);
+    const highResolution = result.snapshots.map((snapshot) => ({ ...snapshot,
+      widthPx: snapshot.widthPx * 2, heightPx: snapshot.heightPx * 2 }));
+    expect(kineticSnapshotsBounds(highResolution, 1920, 1080, 2))
+      .toEqual(kineticSnapshotsBounds(result.snapshots, 1920, 1080));
+  });
+
   it("keeps an oversized and off-center legacy transform within the solver safe box", () => {
     const fitted = fitKineticBeatTransform(
       { translateX: 1.2, translateY: -0.1, scaleX: 2, scaleY: 1.5, rotateDeg: 0,
@@ -88,6 +103,36 @@ describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
     expect(fitted.scaleX).toBeLessThan(2);
     expect(fitted.translateX).toBeLessThan(0.95);
     expect(fitted.translateY).toBeGreaterThan(0.05);
+  });
+
+  it("renders the kinetic union at its authored source position and follows the shared group transform", async () => {
+    const plan = buildPlan();
+    const firstTick = Math.min(...plan.beats.map((beat) => beat.startTicks));
+    const anchor = kineticPlanAnchor(plan, 30);
+    const target = { x: 0.47, y: 0.44 };
+    const transform = {
+      anchorX: anchor.x,
+      anchorY: anchor.y,
+      offsetX: (target.x - anchor.x) * 1920,
+      offsetY: (target.y - anchor.y) * 1080,
+      scaleX: 1,
+      scaleY: 1,
+      rotationDeg: 0,
+    };
+    const result = await resolveKineticBeatLayersAt({
+      plan, groupTransform: transform, tTicks: firstTick, fps: 30,
+      outputWidthPx: 1920, outputHeightPx: 1080, hasBakedMatte: false,
+      cache: new Map(),
+      rasterizeBeat: async (beat, spec) => ({
+        assetId: spec.cacheKey,
+        widthPx: Math.round(beat.placement.maxWidth * 1920) + spec.padPx * 2,
+        heightPx: Math.round(beat.placement.maxHeight * 1080) + spec.padPx * 2,
+        padPx: spec.padPx,
+      }),
+    });
+    const bounds = kineticSnapshotsBounds(result.snapshots, 1920, 1080)!;
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(target.x * 1920, 0);
+    expect(bounds.y + bounds.height / 2).toBeCloseTo(target.y * 1080, 0);
   });
 
   it("re-rasterizes each beat strictly on content/style/scale change and never on time advance", async () => {

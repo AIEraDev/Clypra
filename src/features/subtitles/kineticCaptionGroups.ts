@@ -13,6 +13,7 @@ import { remapKineticOverrides } from "./kineticOverrideRemap";
 import { dlog } from "@/lib/devLog";
 import { speechWordsForCue, type CaptionSpeechWord } from "./captionSpeechWords";
 import { captionPlanHash } from "@/core/captions/captionOwnership";
+import { initialKineticCaptionTransform } from "@/core/captions/kineticCaptionTransform";
 
 export interface KineticCaptionRun {
   track: CaptionTrack;
@@ -34,6 +35,7 @@ export function createKineticCaptionRun(
   fps: number,
   existingGroup?: KineticCaptionGroup,
   speechWords?: readonly CaptionSpeechWord[],
+  sourceBounds?: Pick<TextClip, "x" | "y" | "width" | "height" | "rotation">,
 ): KineticCaptionRun {
   const ids = [...new Set(cueIds)];
   const ordered = sourceTrack.cues.filter((cue) => ids.includes(cue.id));
@@ -143,6 +145,8 @@ export function createKineticCaptionRun(
     renderMode: "choreography",
     beatWordIds: beatWords,
   };
+  group.transform = existingGroup?.transform ?? (sourceBounds
+    ? initialKineticCaptionTransform(group, sourceBounds, canvasWidth, canvasHeight) : undefined);
   dlog.info("text", "caption.kinetic.solve", {
     solverVersion: KINETIC_SOLVER_VERSION, cueCount: ordered.length, beatCount: resolvedChoreography.beats.length,
   });
@@ -213,7 +217,7 @@ export function applyGeneratedKineticCaptions(
   const projections = clips.map((clip) => {
     if (!clip.captionCueId) return clip;
     const run = createKineticCaptionRun(
-      track, [clip.captionCueId], style, canvasWidth, canvasHeight, fps, undefined, speechWords,
+      track, [clip.captionCueId], style, canvasWidth, canvasHeight, fps, undefined, speechWords, clip,
     );
     track = run.track;
     return {

@@ -51,6 +51,25 @@ const request = {
 } satisfies NativeFrameRequest;
 
 describe("drag preview native demand", () => {
+  it("moves every retained kinetic beat with its caption proxy, leaving other captions alone", () => {
+    const raster = request.project.rasterLayers[0];
+    const kinetic = { ...request, project: { ...request.project, rasterLayers: [
+      { ...raster, layerId: "caption-1:beat-a", rotation: 4 },
+      { ...raster, layerId: "caption-1:beat-b", x: 440, rotation: -3 },
+      { ...raster, layerId: "caption-2:beat-a" },
+    ] } } satisfies NativeFrameRequest;
+    const next = buildDragPreviewRequest(kinetic, "caption-1",
+      { x: 400, y: 260, width: 320, height: 80, rotation: 0 },
+      { x: 450, y: 290, width: 320, height: 80, rotation: 10 }, "drag-beats", 1);
+    expect(next?.project.rasterLayers).toEqual([
+      expect.objectContaining({ layerId: "caption-1:beat-a", rotation: 14 }),
+      expect.objectContaining({ layerId: "caption-1:beat-b", rotation: 7 }),
+      expect.objectContaining({ layerId: "caption-2:beat-a", x: 400, y: 260, rotation: 0 }),
+    ]);
+    expect(next?.project.rasterLayers?.[0]?.x).toBeGreaterThan(400);
+    expect(next?.project.rasterLayers?.[1]?.x).toBeGreaterThan(440);
+  });
+
   it("updates only compositor geometry while preserving the raster asset", () => {
     const next = buildDragPreviewRequest(
       request,

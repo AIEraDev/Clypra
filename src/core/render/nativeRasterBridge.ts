@@ -1349,6 +1349,7 @@ export class NativeRasterBridge {
    */
   public async evaluateKineticBeatLayers(options: {
     plan: ResolvedChoreographyPlan;
+    groupTransform?: Parameters<typeof resolveKineticBeatLayersAt>[0]["groupTransform"];
     tTicks: number;
     fps: number;
     outputWidthPx: number;
@@ -1439,6 +1440,7 @@ export class NativeRasterBridge {
         const fps = plan.fps > 0 ? plan.fps : 30;
         const beatOut = await this.evaluateKineticBeatLayers({
           plan,
+          groupTransform: layer.captionGroupTransform,
           tTicks,
           fps,
           outputWidthPx: outW,
@@ -1541,7 +1543,7 @@ export class NativeRasterBridge {
             blurRadiusPx: snap.blurRadiusPx,
           });
         }
-        const proxyBounds = kineticSnapshotsBounds(beatOut.snapshots, outW, outH);
+        const proxyBounds = kineticSnapshotsBounds(beatOut.snapshots, outW, outH, safeScale);
         if (proxyBounds) {
           const width = Math.max(1, Math.ceil(proxyBounds.width));
           const height = Math.max(1, Math.ceil(proxyBounds.height));

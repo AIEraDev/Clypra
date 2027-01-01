@@ -15,6 +15,7 @@
 import type { ClipRole } from "../compositor/types";
 import type { RenderResourceHandle } from "../resources/types";
 import type { CanvasBackgroundConfig, ClipKind, TextClip } from "@/types";
+import type { KineticCaptionTransform } from "@/types/captions";
 
 /**
  * Base properties shared by all visual layers.
@@ -294,6 +295,7 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   readonly captionCue?: import("@clypra-studio/engine").CaptionCue;
   /** Owning track group for caption projections, including group-only legacy bars. */
   readonly captionGroupId?: string;
+  readonly captionGroupTransform?: KineticCaptionTransform;
   readonly activeWordIndex?: number;
   readonly captionPreset?: import("@clypra-studio/engine").CaptionPresetDefinition;
   /** Resolved from the owning caption group or an independent text template. */
