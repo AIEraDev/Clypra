@@ -48,7 +48,7 @@ describe("D2 Parenting evaluation", () => {
     child.opacity = 0.8;
     child.parentClipId = "parent-shape";
 
-    const scene = evaluateTimelineScene(1, [parent, child], TRACKS, [], PROJECT);
+    const scene = evaluateTimelineScene(1, [parent, child], TRACKS, [], PROJECT, []);
     const evaluatedChild = scene.visualLayers.find(
       (l): l is EvaluatedDrawingLayer => l.clipId === "child-shape",
     );

@@ -1,0 +1,648 @@
+[
+  {
+    "fixture": "clips-only",
+    "time": 0.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-only",
+        "text": "Legacy clip only",
+        "x": 330,
+        "y": 1779.6,
+        "width": 419.2,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-only",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Legacy",
+              "startMs": 0,
+              "endMs": 471
+            },
+            {
+              "id": "edited_1",
+              "text": "clip",
+              "startMs": 471,
+              "endMs": 786
+            },
+            {
+              "id": "edited_2",
+              "text": "only",
+              "startMs": 786,
+              "endMs": 1100
+            }
+          ],
+          "text": "Legacy clip only",
+          "startMs": 0,
+          "endMs": 1100
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "clips-only",
+    "time": 0.75,
+    "textLayers": [
+      {
+        "clipId": "legacy-only",
+        "text": "Legacy clip only",
+        "x": 330,
+        "y": 1779.6,
+        "width": 419.2,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-only",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Legacy",
+              "startMs": 0,
+              "endMs": 471
+            },
+            {
+              "id": "edited_1",
+              "text": "clip",
+              "startMs": 471,
+              "endMs": 786
+            },
+            {
+              "id": "edited_2",
+              "text": "only",
+              "startMs": 786,
+              "endMs": 1100
+            }
+          ],
+          "text": "Legacy clip only",
+          "startMs": 0,
+          "endMs": 1100
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "clips-only",
+    "time": 1.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-only",
+        "text": "Legacy clip only",
+        "x": 330,
+        "y": 1779.6,
+        "width": 419.2,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-only",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Legacy",
+              "startMs": 0,
+              "endMs": 471
+            },
+            {
+              "id": "edited_1",
+              "text": "clip",
+              "startMs": 471,
+              "endMs": 786
+            },
+            {
+              "id": "edited_2",
+              "text": "only",
+              "startMs": 786,
+              "endMs": 1100
+            }
+          ],
+          "text": "Legacy clip only",
+          "startMs": 0,
+          "endMs": 1100
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "clips-only",
+    "time": 1.75,
+    "textLayers": []
+  },
+  {
+    "fixture": "clips-only",
+    "time": 2.25,
+    "textLayers": []
+  },
+  {
+    "fixture": "clips-and-cues",
+    "time": 0.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-linked",
+        "text": "Matching cue",
+        "x": 381,
+        "y": 1779.6,
+        "width": 318.4,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-linked",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Matching",
+              "startMs": 0,
+              "endMs": 800
+            },
+            {
+              "id": "edited_1",
+              "text": "cue",
+              "startMs": 800,
+              "endMs": 1100
+            }
+          ],
+          "text": "Matching cue",
+          "startMs": 0,
+          "endMs": 1100
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "clips-and-cues",
+    "time": 0.75,
+    "textLayers": [
+      {
+        "clipId": "legacy-linked",
+        "text": "Matching cue",
+        "x": 381,
+        "y": 1779.6,
+        "width": 318.4,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-linked",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Matching",
+              "startMs": 0,
+              "endMs": 800
+            },
+            {
+              "id": "edited_1",
+              "text": "cue",
+              "startMs": 800,
+              "endMs": 1100
+            }
+          ],
+          "text": "Matching cue",
+          "startMs": 0,
+          "endMs": 1100
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "clips-and-cues",
+    "time": 1.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-linked",
+        "text": "Matching cue",
+        "x": 381,
+        "y": 1779.6,
+        "width": 318.4,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-linked",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Matching",
+              "startMs": 0,
+              "endMs": 800
+            },
+            {
+              "id": "edited_1",
+              "text": "cue",
+              "startMs": 800,
+              "endMs": 1100
+            }
+          ],
+          "text": "Matching cue",
+          "startMs": 0,
+          "endMs": 1100
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "clips-and-cues",
+    "time": 1.75,
+    "textLayers": []
+  },
+  {
+    "fixture": "clips-and-cues",
+    "time": 2.25,
+    "textLayers": []
+  },
+  {
+    "fixture": "inline-word-timings",
+    "time": 0.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-words",
+        "text": "Inline words remain",
+        "x": 293,
+        "y": 1779.6,
+        "width": 494.79999999999995,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-words",
+          "words": [
+            {
+              "id": "w_0",
+              "text": "Inline",
+              "startMs": 0,
+              "endMs": 350
+            },
+            {
+              "id": "w_1",
+              "text": "words",
+              "startMs": 380,
+              "endMs": 700
+            },
+            {
+              "id": "w_2",
+              "text": "remain",
+              "startMs": 740,
+              "endMs": 1100
+            }
+          ],
+          "text": "Inline words remain",
+          "startMs": 0,
+          "endMs": 1400
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "inline-word-timings",
+    "time": 0.75,
+    "textLayers": [
+      {
+        "clipId": "legacy-words",
+        "text": "Inline words remain",
+        "x": 293,
+        "y": 1779.6,
+        "width": 494.79999999999995,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-words",
+          "words": [
+            {
+              "id": "w_0",
+              "text": "Inline",
+              "startMs": 0,
+              "endMs": 350
+            },
+            {
+              "id": "w_1",
+              "text": "words",
+              "startMs": 380,
+              "endMs": 700
+            },
+            {
+              "id": "w_2",
+              "text": "remain",
+              "startMs": 740,
+              "endMs": 1100
+            }
+          ],
+          "text": "Inline words remain",
+          "startMs": 0,
+          "endMs": 1400
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "inline-word-timings",
+    "time": 1.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-words",
+        "text": "Inline words remain",
+        "x": 293,
+        "y": 1779.6,
+        "width": 494.79999999999995,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-words",
+          "words": [
+            {
+              "id": "w_0",
+              "text": "Inline",
+              "startMs": 0,
+              "endMs": 350
+            },
+            {
+              "id": "w_1",
+              "text": "words",
+              "startMs": 380,
+              "endMs": 700
+            },
+            {
+              "id": "w_2",
+              "text": "remain",
+              "startMs": 740,
+              "endMs": 1100
+            }
+          ],
+          "text": "Inline words remain",
+          "startMs": 0,
+          "endMs": 1400
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "inline-word-timings",
+    "time": 1.75,
+    "textLayers": []
+  },
+  {
+    "fixture": "inline-word-timings",
+    "time": 2.25,
+    "textLayers": []
+  },
+  {
+    "fixture": "multi-line-multi-lane",
+    "time": 0.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-multiline",
+        "text": "First line\nsecond line",
+        "x": 393,
+        "y": 1678.8,
+        "width": 293.2,
+        "height": 201.2,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-multiline",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "First",
+              "startMs": 0,
+              "endMs": 316
+            },
+            {
+              "id": "edited_1",
+              "text": "line",
+              "startMs": 316,
+              "endMs": 568
+            },
+            {
+              "id": "edited_2",
+              "text": "second",
+              "startMs": 568,
+              "endMs": 947
+            },
+            {
+              "id": "edited_3",
+              "text": "line",
+              "startMs": 947,
+              "endMs": 1200
+            }
+          ],
+          "text": "First line\nsecond line",
+          "startMs": 0,
+          "endMs": 1200
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "multi-line-multi-lane",
+    "time": 0.75,
+    "textLayers": [
+      {
+        "clipId": "legacy-multiline",
+        "text": "First line\nsecond line",
+        "x": 393,
+        "y": 1678.8,
+        "width": 293.2,
+        "height": 201.2,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-multiline",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "First",
+              "startMs": 0,
+              "endMs": 316
+            },
+            {
+              "id": "edited_1",
+              "text": "line",
+              "startMs": 316,
+              "endMs": 568
+            },
+            {
+              "id": "edited_2",
+              "text": "second",
+              "startMs": 568,
+              "endMs": 947
+            },
+            {
+              "id": "edited_3",
+              "text": "line",
+              "startMs": 947,
+              "endMs": 1200
+            }
+          ],
+          "text": "First line\nsecond line",
+          "startMs": 0,
+          "endMs": 1200
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "multi-line-multi-lane",
+    "time": 1.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-multiline",
+        "text": "First line\nsecond line",
+        "x": 393,
+        "y": 1678.8,
+        "width": 293.2,
+        "height": 201.2,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-multiline",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "First",
+              "startMs": 0,
+              "endMs": 316
+            },
+            {
+              "id": "edited_1",
+              "text": "line",
+              "startMs": 316,
+              "endMs": 568
+            },
+            {
+              "id": "edited_2",
+              "text": "second",
+              "startMs": 568,
+              "endMs": 947
+            },
+            {
+              "id": "edited_3",
+              "text": "line",
+              "startMs": 947,
+              "endMs": 1200
+            }
+          ],
+          "text": "First line\nsecond line",
+          "startMs": 0,
+          "endMs": 1200
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "multi-line-multi-lane",
+    "time": 1.75,
+    "textLayers": [
+      {
+        "clipId": "legacy-lane-b",
+        "text": "Other lane caption",
+        "x": 305,
+        "y": 1779.6,
+        "width": 469.59999999999997,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-lane-b",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Other",
+              "startMs": 0,
+              "endMs": 313
+            },
+            {
+              "id": "edited_1",
+              "text": "lane",
+              "startMs": 313,
+              "endMs": 563
+            },
+            {
+              "id": "edited_2",
+              "text": "caption",
+              "startMs": 563,
+              "endMs": 1000
+            }
+          ],
+          "text": "Other lane caption",
+          "startMs": 0,
+          "endMs": 1000
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "multi-line-multi-lane",
+    "time": 2.25,
+    "textLayers": [
+      {
+        "clipId": "legacy-lane-b",
+        "text": "Other lane caption",
+        "x": 305,
+        "y": 1779.6,
+        "width": 469.59999999999997,
+        "height": 100.4,
+        "fontFamily": "Outfit Variable",
+        "fontSize": 42,
+        "color": "#ffffff",
+        "opacity": 1,
+        "captionCue": {
+          "id": "cue_legacy-lane-b",
+          "words": [
+            {
+              "id": "edited_0",
+              "text": "Other",
+              "startMs": 0,
+              "endMs": 313
+            },
+            {
+              "id": "edited_1",
+              "text": "lane",
+              "startMs": 313,
+              "endMs": 563
+            },
+            {
+              "id": "edited_2",
+              "text": "caption",
+              "startMs": 563,
+              "endMs": 1000
+            }
+          ],
+          "text": "Other lane caption",
+          "startMs": 0,
+          "endMs": 1000
+        }
+      }
+    ]
+  }
+]

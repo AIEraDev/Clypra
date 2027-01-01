@@ -108,7 +108,7 @@ describe("Adjustment Layer evaluation (Release 7)", () => {
       },
     ];
 
-    const scene = evaluateTimelineScene(1.0, clips, TRACKS, ASSETS, PROJECT);
+    const scene = evaluateTimelineScene(1.0, clips, TRACKS, ASSETS, PROJECT, []);
 
     // Adjustment clip does not emit its own layer; only bottom-clip and top-clip appear.
     expect(scene.visualLayers.length).toBe(2);

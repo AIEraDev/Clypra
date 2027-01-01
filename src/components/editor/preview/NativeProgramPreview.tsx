@@ -2280,11 +2280,10 @@ export const NativeProgramPreview: React.FC = () => {
           renderClips,
           state.tracks,
           state.mediaAssets,
-          state.project,
+          state.project, state.captionTracks,
           state.epoch,
           state.transitions,
           renderSceneVersions,
-          state.captionTracks,
         );
         const textLayers = scene.visualLayers.filter(
           (layer) => layer.layerType === "text",

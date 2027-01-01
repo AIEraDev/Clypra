@@ -35,7 +35,7 @@ function evaluateAt(time: number) {
     startTime: 0,
   });
 
-  return evaluateTimelineScene(time, [clip], tracks, [], project).visualLayers[0];
+  return evaluateTimelineScene(time, [clip], tracks, [], project, []).visualLayers[0];
 }
 
 describe("Release 8 shared cinematic animation contract", () => {

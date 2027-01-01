@@ -208,7 +208,7 @@ describe("CapCut Parity Text Property Panel", () => {
       [uppercaseClip],
       [mockTrack],
       [],
-      mockProject,
+      mockProject, [],
       [],
     );
 

@@ -60,7 +60,7 @@ describe("Interval Tree Scale Benchmark", () => {
     resetIntervalTreeCache();
 
     // Single warm-up call (builds tree once, caches scene)
-    evaluateTimelineSceneCached(0, clips, tracks, assets, project, 1);
+    evaluateTimelineSceneCached(0, clips, tracks, assets, project, [], 1);
 
     // 300 queries at unique timestamps spanning the full 10-minute timeline
     const QUERIES = 300;
@@ -70,7 +70,7 @@ describe("Interval Tree Scale Benchmark", () => {
     for (let i = 0; i < QUERIES; i++) {
       const time = (i / QUERIES) * totalDuration + 0.5; // avoid t=0 (tree already warm)
       const t0 = performance.now();
-      evaluateTimelineSceneCached(time, clips, tracks, assets, project, 1);
+      evaluateTimelineSceneCached(time, clips, tracks, assets, project, [], 1);
       times.push(performance.now() - t0);
     }
 
@@ -109,10 +109,10 @@ describe("Interval Tree Scale Benchmark", () => {
         clips,
         tracks,
         assets,
-        project,
+        project, [],
         99, // unique epoch so each query hits the evaluator (not scene cache)
       );
-      const linear = evaluateTimelineScene(time, clips, tracks, assets, project);
+      const linear = evaluateTimelineScene(time, clips, tracks, assets, project, []);
 
       const cachedIds = cached.visualLayers.map((l) => l.clipId).sort();
       const linearIds = linear.visualLayers.map((l) => l.clipId).sort();

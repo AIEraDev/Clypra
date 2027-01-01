@@ -232,7 +232,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       expect(scene.visualLayers).toHaveLength(1);
@@ -246,7 +246,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -264,7 +264,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -286,7 +286,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -301,7 +301,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -316,8 +316,8 @@ describe("Request Round-Trip Fixture Contract", () => {
       const clipA = { ...TEXT_CLIP, text: "HELLO" } as any;
       const clipB = { ...TEXT_CLIP, id: "fixture-text-world", text: "WORLD" } as any;
 
-      const sceneA = evaluateTimelineScene(1.0, [clipA], FIXTURE_TRACKS, [], FIXTURE_PROJECT);
-      const sceneB = evaluateTimelineScene(1.0, [clipB], FIXTURE_TRACKS, [], FIXTURE_PROJECT);
+      const sceneA = evaluateTimelineScene(1.0, [clipA], FIXTURE_TRACKS, [], FIXTURE_PROJECT, []);
+      const sceneB = evaluateTimelineScene(1.0, [clipB], FIXTURE_TRACKS, [], FIXTURE_PROJECT, []);
 
       const reqA = buildNativeVideoProjectRequest(sceneA, []);
       const reqB = buildNativeVideoProjectRequest(sceneB, []);
@@ -341,7 +341,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       expect(scene.visualLayers).toHaveLength(1);
@@ -362,7 +362,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []); // No raster layers!
@@ -375,7 +375,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       // Simulate what NativeRasterBridge produces after rasterizing the sticker
@@ -403,7 +403,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const layer = scene.visualLayers[0];
@@ -430,7 +430,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STATIC_STICKER_CLIP],
         FIXTURE_TRACKS,
         [staticAsset],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       expect(scene.visualLayers).toHaveLength(1);
@@ -475,7 +475,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       expect(scene.visualLayers).toHaveLength(0);
@@ -489,7 +489,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -507,7 +507,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const audioLayer = scene.audioLayers[0];
@@ -529,7 +529,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP, STICKER_CLIP, AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       // Text + sticker = 2 visual layers; audio = 1 audio layer
@@ -547,7 +547,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP, STICKER_CLIP, AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const stickerRaster: NativeRasterLayerSnapshot = {
@@ -584,7 +584,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP, STICKER_CLIP, AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -597,7 +597,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP, STICKER_CLIP, AUDIO_CLIP],
         FIXTURE_TRACKS,
         [AUDIO_ASSET],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const stickerRaster: NativeRasterLayerSnapshot = {
@@ -631,7 +631,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       expect(scene.visualLayers).toHaveLength(0);
@@ -644,7 +644,7 @@ describe("Request Round-Trip Fixture Contract", () => {
     });
 
     it("RT-EMPTY-02: empty scene request matches committed golden fixture file", () => {
-      const scene = evaluateTimelineScene(0, [], FIXTURE_TRACKS, [], FIXTURE_PROJECT);
+      const scene = evaluateTimelineScene(0, [], FIXTURE_TRACKS, [], FIXTURE_PROJECT, []);
       const request = buildNativeVideoProjectRequest(scene, []);
       expect(request).not.toBeNull();
 
@@ -660,19 +660,19 @@ describe("Request Round-Trip Fixture Contract", () => {
   describe("Scenario 6: Temporal correctness", () => {
     it("RT-TIME-01: text clip absent before startTime", () => {
       const clip = { ...TEXT_CLIP, startTime: 2.0, duration: 3.0, trimIn: 0, trimOut: 3.0 } as any;
-      const scene = evaluateTimelineScene(1.0, [clip], FIXTURE_TRACKS, [], FIXTURE_PROJECT);
+      const scene = evaluateTimelineScene(1.0, [clip], FIXTURE_TRACKS, [], FIXTURE_PROJECT, []);
       expect(scene.visualLayers).toHaveLength(0);
     });
 
     it("RT-TIME-02: text clip absent after startTime + duration", () => {
       const clip = { ...TEXT_CLIP, startTime: 0, duration: 2.0, trimIn: 0, trimOut: 2.0 } as any;
-      const scene = evaluateTimelineScene(3.0, [clip], FIXTURE_TRACKS, [], FIXTURE_PROJECT);
+      const scene = evaluateTimelineScene(3.0, [clip], FIXTURE_TRACKS, [], FIXTURE_PROJECT, []);
       expect(scene.visualLayers).toHaveLength(0);
     });
 
     it("RT-TIME-03: text clip present within its time window", () => {
       const clip = { ...TEXT_CLIP, startTime: 1.0, duration: 3.0, trimIn: 0, trimOut: 3.0 } as any;
-      const scene = evaluateTimelineScene(2.5, [clip], FIXTURE_TRACKS, [], FIXTURE_PROJECT);
+      const scene = evaluateTimelineScene(2.5, [clip], FIXTURE_TRACKS, [], FIXTURE_PROJECT, []);
       expect(scene.visualLayers).toHaveLength(1);
     });
 
@@ -683,7 +683,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP, lateStickerClip],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
       // Only text should be visible at t=1.0
       expect(scene.visualLayers).toHaveLength(1);
@@ -703,7 +703,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const frameRequest = buildNativeFrameRequest(
@@ -734,7 +734,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const stickerRaster: NativeRasterLayerSnapshot = {
@@ -778,7 +778,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -798,7 +798,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const stickerRaster: NativeRasterLayerSnapshot = {
@@ -826,7 +826,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [TEXT_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const frameRequest = buildNativeFrameRequest(
@@ -860,7 +860,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [emptyTextClip],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);
@@ -878,7 +878,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [STICKER_CLIP],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       // Provide a raster with wrong assetId prefix
@@ -906,7 +906,7 @@ describe("Request Round-Trip Fixture Contract", () => {
         [zeroOpacityClip],
         FIXTURE_TRACKS,
         [],
-        FIXTURE_PROJECT,
+        FIXTURE_PROJECT, [],
       );
 
       const request = buildNativeVideoProjectRequest(scene, []);

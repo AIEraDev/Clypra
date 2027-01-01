@@ -212,11 +212,10 @@ export async function exportSequence(
           clips,
           tracks,
           assets,
-          project,
+          project, options.captionTracks ?? [],
           epoch,
           transitions,
           undefined,
-          options.captionTracks,
         );
         let blob: Blob;
         const frameKey = startFrameIndex + i;

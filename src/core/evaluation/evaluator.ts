@@ -99,6 +99,7 @@ import {
 } from "@/core/text/wordTimingTicks";
 import { TICKS_PER_SECOND, type CaptionTrack } from "@/types/captions";
 import { captionGroupForClip, resolveCaptionRenderClip } from "@/core/captions/captionOwnership";
+import { shouldResolveCaptionTracks } from "@/core/captions/captionOwnershipMode";
 
 /**
  * Caption text edits must update the timed word payload used by caption
@@ -179,11 +180,12 @@ export function evaluateTimelineScene(
   tracks: Track[],
   assets: MediaAsset[],
   project: Project | null,
+  captionTracks: CaptionTrack[],
   transitions: TransitionTimelineItem[] = [],
   prebuiltTree?: TimelineIntervalTree<CompositorClip> | null,
   prebuiltCompositorClips?: CompositorClip[] | null,
-  captionTracks: CaptionTrack[] = [],
 ): EvaluatedScene {
+  const captionOwnershipActive = shouldResolveCaptionTracks(captionTracks);
   const evalStartMs = performance.now();
   let keyframeEvaluationsCount = 0;
   let springEvaluationsCount = 0;
@@ -550,8 +552,10 @@ export function evaluateTimelineScene(
 
     if (isTextClip) {
       const sourceText = clip as unknown as TextClip;
-      if (captionGroupForClip(sourceText, captionTracks)?.convertedToText) continue;
-      const textClip = resolveCaptionRenderClip(sourceText, captionTracks, project?.transcripts, clips);
+      if (captionOwnershipActive && captionGroupForClip(sourceText, captionTracks)?.convertedToText) continue;
+      const textClip = captionOwnershipActive
+        ? resolveCaptionRenderClip(sourceText, captionTracks, project?.transcripts, clips)
+        : sourceText;
       const templateArtifact =
         clip.kind === "text-template"
           ? resolveTextTemplateArtifact((clip as any).templateSnapshot)
@@ -863,10 +867,10 @@ export function evaluateTimelineScene(
         templateRevisionId: textClip.templateRevisionId,
         templateContentHash: textClip.templateContentHash,
         templateSnapshot: textClip.templateSnapshot,
-        ...((textClip.textRole === "caption" && !textClip.captionDetached
+        ...((captionOwnershipActive && textClip.textRole === "caption" && !textClip.captionDetached
           ? captionGroupForClip(textClip, captionTracks)?.resolvedChoreography
           : textClip.resolvedChoreography)
-          ? { resolvedChoreography: textClip.textRole === "caption" && !textClip.captionDetached
+          ? { resolvedChoreography: captionOwnershipActive && textClip.textRole === "caption" && !textClip.captionDetached
               ? captionGroupForClip(textClip, captionTracks)?.resolvedChoreography
               : textClip.resolvedChoreography }
           : {}),
@@ -1774,11 +1778,11 @@ export function evaluateTimelineSceneCached(
   tracks: Track[],
   assets: MediaAsset[],
   project: Project | null,
+  captionTracks: CaptionTrack[],
   epoch: number = 0,
   transitions: TransitionTimelineItem[] = [],
   /** Optional: pass memoized hashes to skip O(n log n) recomputation on every RAF tick. */
   precomputed?: PrecomputedSceneVersions,
-  captionTracks: CaptionTrack[] = [],
 ): EvaluatedScene {
   const cache = getEvaluationCache();
 
@@ -1833,11 +1837,10 @@ export function evaluateTimelineSceneCached(
     clips,
     tracks,
     assets,
-    project,
+    project, captionTracks,
     transitions,
     intervalTree,
     compositorClips,
-    captionTracks,
   );
   cache.set(cacheKey, scene);
   return scene;

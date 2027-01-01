@@ -133,7 +133,7 @@ describe("Z-Order and Track Compositing", () => {
 
       const clips = [{ ...createVideoClip("overlay", "t1", "i1"), role: "overlay" } as Clip, { ...createVideoClip("primary", "t0", "v1"), role: "primary" } as Clip, createTextClip("text", "t2", "Title") as any];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(3);
 
@@ -157,7 +157,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createImageClip("watermark", "t0", "img"), role: "overlay" } as Clip, // Top track
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
 
@@ -182,7 +182,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createImageClip("bottom", "t2", "i3"), role: "overlay" } as Clip, // trackIdx=2 (bottom in UI)
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(3);
 
@@ -201,7 +201,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createVideoClip("video", "t1", "video"), role: "overlay" } as Clip, // Bottom track, explicit overlay role
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
 
@@ -225,7 +225,7 @@ describe("Z-Order and Track Compositing", () => {
 
       const clips = [{ ...createImageClip("top", "t0", "i1"), role: "overlay" } as Clip, { ...createImageClip("upper", "t1", "i2"), role: "overlay" } as Clip, { ...createVideoClip("middle", "t2", "v0"), role: "primary" } as Clip, { ...createVideoClip("lower", "t3", "v3"), role: "primary" } as Clip, createTextClip("text", "t4", "Caption") as any];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(5);
 
@@ -246,7 +246,7 @@ describe("Z-Order and Track Compositing", () => {
       const assets = [createVideoAsset("v1", "video.mp4")];
       const clips = [createVideoClip("clip1", "t0", "v1")];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(1);
       expect(scene.visualLayers[0].clipId).toBe("clip1");
@@ -257,7 +257,7 @@ describe("Z-Order and Track Compositing", () => {
       const clips: Clip[] = [];
       const assets: MediaAsset[] = [];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(0);
       expect(scene.metadata.isGap).toBe(true);
@@ -274,7 +274,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createVideoClip("c2", "t2", "v3"), role: "overlay" } as Clip,
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
       expect(scene.visualLayers.find((l) => l.clipId === "c1")).toBeUndefined();
@@ -286,7 +286,7 @@ describe("Z-Order and Track Compositing", () => {
 
       const clips = [{ ...createImageClip("low", "t0", "i1"), role: "overlay", zIndex: 5 } as Clip, { ...createImageClip("high", "t0", "i2"), role: "overlay", zIndex: 10 } as Clip];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
       // Lower zIndex draws first
@@ -305,7 +305,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createImageClip("low", "t0", "i1"), role: "overlay", zIndex: 5 } as Clip,
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers.map((layer) => layer.clipId)).toEqual(["low", "high"]);
     });
@@ -327,7 +327,7 @@ describe("Z-Order and Track Compositing", () => {
 
       const clips = [{ ...createVideoClip("video", "t0", "v1"), role: "primary" } as Clip, { ...createVideoClip("audio", "t1", "a1"), role: "audio" } as Clip];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       // Only video clip should create visual layer (audio role + audio type asset = no visual layer)
       expect(scene.visualLayers).toHaveLength(1);
@@ -352,7 +352,7 @@ describe("Z-Order and Track Compositing", () => {
         role: "audio",
       } as Clip;
 
-      const scene = evaluateScene(5, [detachedAudio], tracks, assets, project);
+      const scene = evaluateScene(5, [detachedAudio], tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(0);
       expect(scene.audioLayers).toHaveLength(1);
@@ -383,7 +383,7 @@ describe("Z-Order and Track Compositing", () => {
         ],
       } as Clip;
 
-      const scene = evaluateScene(2, [clip], tracks, assets, project);
+      const scene = evaluateScene(2, [clip], tracks, assets, project, []);
       const layer = scene.audioLayers[0];
 
       // 0.5 static gain × 0.8 automation × 0.5 fade-in = 0.2.
@@ -399,7 +399,7 @@ describe("Z-Order and Track Compositing", () => {
         audioPath: "/path/to/narration.wav",
       } as Clip;
 
-      const scene = evaluateScene(2, [textWithVoiceover], tracks, [], project);
+      const scene = evaluateScene(2, [textWithVoiceover], tracks, [], project, []);
 
       expect(scene.visualLayers.some((layer) => layer.clipId === textWithVoiceover.id)).toBe(true);
       expect(scene.audioLayers).toHaveLength(1);
@@ -412,7 +412,7 @@ describe("Z-Order and Track Compositing", () => {
 
       const clips = [{ ...createImageClip("transparent", "t0", "i1"), role: "overlay", opacity: 0.5 } as Clip, { ...createVideoClip("opaque", "t1", "v1"), role: "overlay" } as Clip];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
       // Both overlay, sorted by trackIndex
@@ -427,7 +427,7 @@ describe("Z-Order and Track Compositing", () => {
 
       const clips = [{ ...createImageClip("blend", "t0", "i1"), role: "overlay", blendMode: "multiply" } as Clip, { ...createVideoClip("base", "t1", "v1"), role: "overlay" } as Clip];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
       expect(scene.visualLayers[0].clipId).toBe("base"); // trackIdx=1
@@ -446,7 +446,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createVideoClip("video-bg", "t2", "video"), role: "primary" } as Clip, // Bottom track, primary role
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
 
@@ -472,7 +472,7 @@ describe("Z-Order and Track Compositing", () => {
         { ...createImageClip("img2", "t2", "i2"), role: "overlay" } as Clip, // Bottom track
       ];
 
-      const scene = evaluateScene(5, clips, tracks, assets, project);
+      const scene = evaluateScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(3);
 
@@ -492,12 +492,12 @@ describe("Z-Order and Track Compositing", () => {
       const clip2 = { ...createVideoClip("clip2", "t0", "v2"), startTime: 5, duration: 5, trimIn: 0, trimOut: 5, role: "primary" } as Clip;
 
       // At time 3, only clip1
-      const scene1 = evaluateScene(3, [clip1, clip2], tracks, assets, project);
+      const scene1 = evaluateScene(3, [clip1, clip2], tracks, assets, project, []);
       expect(scene1.visualLayers).toHaveLength(1);
       expect(scene1.visualLayers[0].clipId).toBe("clip1");
 
       // At time 7, only clip2
-      const scene2 = evaluateScene(7, [clip1, clip2], tracks, assets, project);
+      const scene2 = evaluateScene(7, [clip1, clip2], tracks, assets, project, []);
       expect(scene2.visualLayers).toHaveLength(1);
       expect(scene2.visualLayers[0].clipId).toBe("clip2");
     });
@@ -507,10 +507,10 @@ describe("Z-Order and Track Compositing", () => {
       const assets = [createVideoAsset("v1", "video.mp4")];
       const clip = { ...createVideoClip("clip", "t0", "v1"), startTime: 5, duration: 0.01, trimOut: 0.01, role: "primary" } as Clip;
 
-      const sceneBefore = evaluateScene(4.999, [clip], tracks, assets, project);
+      const sceneBefore = evaluateScene(4.999, [clip], tracks, assets, project, []);
       expect(sceneBefore.visualLayers).toHaveLength(0);
 
-      const sceneAt = evaluateScene(5, [clip], tracks, assets, project);
+      const sceneAt = evaluateScene(5, [clip], tracks, assets, project, []);
       expect(sceneAt.visualLayers).toHaveLength(1);
     });
   });

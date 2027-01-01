@@ -205,7 +205,7 @@ describe("Timeline Invariant Randomized Op Fuzzer (Hardened)", () => {
     const testPoints = [0, maxEnd * 0.25, maxEnd * 0.5, maxEnd * 0.75, maxEnd];
     for (const time of testPoints) {
       if (time >= 0 && Number.isFinite(time)) {
-        evaluateTimelineSceneCached(time, clips, tracks, [mockAsset], mockProject);
+        evaluateTimelineSceneCached(time, clips, tracks, [mockAsset], mockProject, []);
       }
     }
 

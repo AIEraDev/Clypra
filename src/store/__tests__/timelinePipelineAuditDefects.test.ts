@@ -258,7 +258,7 @@ describe("Timeline Pipeline Bug Fix Regressions (CLY-BUG-014 through CLY-BUG-018
       };
 
       // Evaluate at t = 5.0s
-      const scene = evaluateTimelineScene(5.0, [clipA, clipB], tracks, assets as any, null, [transition]);
+      const scene = evaluateTimelineScene(5.0, [clipA, clipB], tracks, assets as any, null, [], [transition]);
       const clipALayer = scene.visualLayers.find((l) => l.clipId === clipA.id);
 
       // Regression: Non-adjacent transition must NOT activate

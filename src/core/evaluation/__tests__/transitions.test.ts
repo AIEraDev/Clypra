@@ -67,7 +67,7 @@ const transition: TransitionTimelineItem = {
 
 describe("timeline transition evaluation", () => {
   it("keeps both adjacent text layers active at transition midpoint", () => {
-    const scene = evaluateTimelineScene(5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [transition]);
+    const scene = evaluateTimelineScene(5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [], [transition]);
 
     expect(scene.visualLayers).toHaveLength(2);
     expect(scene.transitions).toHaveLength(1);
@@ -77,14 +77,14 @@ describe("timeline transition evaluation", () => {
 
   it("carries Studio transition parameters into the evaluated scene", () => {
     const authored = { ...transition, metadata: { params: { color: "#000000" } } };
-    const scene = evaluateTimelineScene(5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [authored]);
+    const scene = evaluateTimelineScene(5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [], [authored]);
 
     expect(scene.transitions[0]?.params).toEqual({ color: "#000000" });
   });
 
   it("evaluates transition start and end opacity deterministically", () => {
-    const start = evaluateTimelineScene(4.5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [transition]);
-    const end = evaluateTimelineScene(5.5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [transition]);
+    const start = evaluateTimelineScene(4.5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [], [transition]);
+    const end = evaluateTimelineScene(5.5, [makeTextClip("left", 0, "A"), makeTextClip("right", 5, "B")], tracks, [], project, [], [transition]);
 
     expect(start.visualLayers.map((layer) => layer.opacity)).toEqual([1, 0]);
     expect(end.visualLayers.map((layer) => layer.opacity)).toEqual([0, 1]);

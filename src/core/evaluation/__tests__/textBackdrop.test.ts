@@ -110,7 +110,7 @@ describe("Task 5: Full-frame video backdrop (dim & blur) behind text", () => {
       [videoClip, makeTextClip("t1")],
       tracks,
       assets,
-      project,
+      project, [],
     );
     const textLayers = scene.visualLayers.filter((l) => l.layerType === "text");
     expect(resolveEffectiveTextBackdrop(textLayers as any)).toBeNull();
@@ -119,7 +119,7 @@ describe("Task 5: Full-frame video backdrop (dim & blur) behind text", () => {
   it("uses strongest-wins stacking when multiple text layers have backdrops", () => {
     const t1 = makeTextClip("t1", { backdrop: { dim: 0.35, blur: 6, scope: "full-frame" } });
     const t2 = makeTextClip("t2", { backdrop: { dim: 0.65, blur: 14, scope: "full-frame" } });
-    const scene = evaluateTimelineScene(1.0, [videoClip, t1, t2], tracks, assets, project);
+    const scene = evaluateTimelineScene(1.0, [videoClip, t1, t2], tracks, assets, project, []);
     const textLayers = scene.visualLayers.filter((l) => l.layerType === "text") as any[];
 
     const effective = resolveEffectiveTextBackdrop(textLayers);
@@ -130,7 +130,7 @@ describe("Task 5: Full-frame video backdrop (dim & blur) behind text", () => {
 
   it("applies backdrop blur to video below text and injects full-frame dim scrim before text rasters", () => {
     const t1 = makeTextClip("t1", { backdrop: { dim: 0.45, blur: 10, scope: "full-frame" } });
-    const scene = evaluateTimelineScene(1.0, [videoClip, t1], tracks, assets, project);
+    const scene = evaluateTimelineScene(1.0, [videoClip, t1], tracks, assets, project, []);
 
     const request = buildNativeVideoProjectRequest(scene, [
       {

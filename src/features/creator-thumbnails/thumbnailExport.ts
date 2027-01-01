@@ -44,11 +44,10 @@ export async function renderTimelineFrameAt(
     clips,
     tracks,
     mediaAssets,
-    project,
+    project, options.captionTracks ?? [],
     epoch,
     transitions,
     undefined,
-    options.captionTracks,
   );
 
   const canvasWidth = project.canvasWidth || 1920;

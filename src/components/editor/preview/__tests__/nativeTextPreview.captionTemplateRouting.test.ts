@@ -115,6 +115,10 @@ describe("caption raster routing", () => {
     vi.stubGlobal("OffscreenCanvas", undefined);
     const context = {
       clearRect: vi.fn(),
+      setTransform: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      measureText: vi.fn(() => ({ width: 100 })),
       drawImage: vi.fn(),
       getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(16) })),
     };

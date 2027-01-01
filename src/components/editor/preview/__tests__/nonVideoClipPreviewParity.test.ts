@@ -133,7 +133,7 @@ describe("Non-Video Clip Preview Parity & Duration Invariants", () => {
         useTimelineStore.getState().clips,
         useTimelineStore.getState().tracks,
         useProjectStore.getState().project?.mediaAssets ?? [],
-        useProjectStore.getState().project,
+        useProjectStore.getState().project, [],
         0,
       );
 
@@ -214,7 +214,7 @@ describe("Non-Video Clip Preview Parity & Duration Invariants", () => {
         useTimelineStore.getState().clips,
         useTimelineStore.getState().tracks,
         useProjectStore.getState().project?.mediaAssets ?? [],
-        useProjectStore.getState().project,
+        useProjectStore.getState().project, [],
         0,
       );
 
@@ -276,7 +276,7 @@ describe("Non-Video Clip Preview Parity & Duration Invariants", () => {
         useTimelineStore.getState().clips,
         useTimelineStore.getState().tracks,
         useProjectStore.getState().project?.mediaAssets ?? [],
-        useProjectStore.getState().project,
+        useProjectStore.getState().project, [],
         0,
       );
 
@@ -385,7 +385,7 @@ describe("Non-Video Clip Preview Parity & Duration Invariants", () => {
         useTimelineStore.getState().clips,
         useTimelineStore.getState().tracks,
         useProjectStore.getState().project?.mediaAssets ?? [],
-        useProjectStore.getState().project,
+        useProjectStore.getState().project, [],
         0,
       );
 
@@ -486,7 +486,7 @@ describe("Non-Video Clip Preview Parity & Duration Invariants", () => {
         useTimelineStore.getState().clips,
         useTimelineStore.getState().tracks,
         useProjectStore.getState().project?.mediaAssets ?? [],
-        useProjectStore.getState().project,
+        useProjectStore.getState().project, [],
         0,
       );
 

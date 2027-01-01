@@ -47,7 +47,7 @@ describe("D3 Motion Path evaluation", () => {
     };
 
     // timeline t=2 => clip-local t=1 (midpoint of arc)
-    const scene = evaluateTimelineScene(2, [clip], TRACKS, [], PROJECT);
+    const scene = evaluateTimelineScene(2, [clip], TRACKS, [], PROJECT, []);
     const layer = scene.visualLayers.find(
       (l): l is EvaluatedDrawingLayer => l.clipId === "path-shape",
     );

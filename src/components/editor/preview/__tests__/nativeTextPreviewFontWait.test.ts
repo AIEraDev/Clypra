@@ -202,7 +202,7 @@ describe("rasterizeTextLayerForNative — fontWaitMs fast paths", () => {
       { visualLayers: [layer], metadata: {} } as any,
       "visible-playback",
     );
-    expect(_getBrowserTextRasterPromise(rasterKey)).toBeDefined();
+    expect(_getBrowserTextRasterPromise(`${rasterKey}:web-rs2`)).toBeDefined();
 
     // 2. Resolve font in background
     resolveFont();
@@ -210,7 +210,7 @@ describe("rasterizeTextLayerForNative — fontWaitMs fast paths", () => {
     await new Promise((r) => setTimeout(r, 10));
 
     // 3. Fallback entry must be evicted from cache
-    expect(_getBrowserTextRasterPromise(rasterKey)).toBeUndefined();
+    expect(_getBrowserTextRasterPromise(`${rasterKey}:web-rs2`)).toBeUndefined();
   });
 });
 

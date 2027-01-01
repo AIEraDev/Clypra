@@ -108,7 +108,7 @@ describe("Visual Property Keyframing & Easing Engine", () => {
       size: 1000,
     };
 
-    const scene = evaluateTimelineScene(1.0, [clip], [track], [asset], project);
+    const scene = evaluateTimelineScene(1.0, [clip], [track], [asset], project, []);
     expect(scene.visualLayers.length).toBe(1);
     const layer = scene.visualLayers[0];
 

@@ -5,6 +5,7 @@ import type { Command } from "@/core/history/Command";
 import { generateCommandId } from "@/core/history/Command";
 import { generateId } from "@/lib/utils/id";
 import { isCaptionProjection, rebuildCaptionProjections } from "./captionOwnership";
+import { syncCaptionProjection } from "./captionProjection";
 import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { KINETIC_CAPTION_PACK } from "@/features/subtitles/kineticCaptions";
 import { reconcileCaptionWords } from "@/features/subtitles/reconcileCaptionWords";
@@ -257,4 +258,39 @@ export function captionOwnedCommand(command: Command, state: CaptionState, dimen
   const edit = (command as EditableCommand).getCaptionEdit?.();
   if (!edit || !state.clips.some((clip) => clip.id === edit.clipId && isCaptionProjection(clip))) return command;
   return new EditCaptionBarsCommand(edit, dimensions, command.label);
+}
+
+/** Preserve the pre-ownership clip-to-cue synchronization behind the release kill switch. */
+class LegacyCaptionSyncCommand implements Command {
+  readonly id: string;
+  readonly timestamp: number;
+  readonly label: string;
+  readonly undoable: boolean;
+  constructor(private readonly inner: Command) {
+    this.id = inner.id;
+    this.timestamp = inner.timestamp;
+    this.label = inner.label;
+    this.undoable = inner.undoable;
+  }
+  apply(state: CaptionState): CaptionState {
+    const next = this.inner.apply(state) as CaptionState;
+    let tracks: CaptionTrack[] | undefined = next.captionTracks;
+    const previous = new Map(state.clips.map((clip) => [clip.id, clip]));
+    for (const clip of next.clips) {
+      if (clip.kind !== "text" || !isCaptionProjection(clip)) continue;
+      const old = previous.get(clip.id);
+      if (old === clip) continue;
+      tracks = syncCaptionProjection(tracks, clip);
+    }
+    return tracks === next.captionTracks ? next : { ...next, captionTracks: tracks ?? [] };
+  }
+  invert(): Command { return new LegacyCaptionSyncCommand(this.inner.invert()); }
+  merge(next: Command): Command | null {
+    const merged = this.inner.merge?.(next instanceof LegacyCaptionSyncCommand ? next.inner : next);
+    return merged ? new LegacyCaptionSyncCommand(merged) : null;
+  }
+}
+
+export function legacyCaptionSynchronizedCommand(command: Command): Command {
+  return new LegacyCaptionSyncCommand(command);
 }

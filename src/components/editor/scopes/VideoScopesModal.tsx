@@ -96,11 +96,10 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
           snap.clips,
           snap.tracks,
           snap.mediaAssets,
-          snap.project,
+          snap.project, snap.captionTracks,
           snap.epoch,
           snap.transitions,
           undefined,
-          snap.captionTracks,
         );
 
         const nativeReq = buildNativeFrameRequest(

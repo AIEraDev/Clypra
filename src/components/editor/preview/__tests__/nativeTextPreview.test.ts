@@ -435,7 +435,7 @@ describe("browser-path concurrent rasterization race elimination", () => {
     const p2 = paintTextLayersToCanvas(canvas2, scene, "interactive-preview");
 
     // The inFlight / browserTextRasterCache promise must exist and be a single shared Promise
-    const sharedPromise = _getBrowserTextRasterPromise(key);
+    const sharedPromise = _getBrowserTextRasterPromise(`${key}:web-rs2`);
     expect(sharedPromise).toBeDefined();
 
     // Fire a third overlapping call for the exact same key
@@ -444,7 +444,7 @@ describe("browser-path concurrent rasterization race elimination", () => {
     canvas3.height = 1080;
     const p3 = paintTextLayersToCanvas(canvas3, scene, "interactive-preview");
 
-    const sharedPromise2 = _getBrowserTextRasterPromise(key);
+    const sharedPromise2 = _getBrowserTextRasterPromise(`${key}:web-rs2`);
     expect(sharedPromise2).toBe(sharedPromise);
 
     // All calls must resolve successfully
@@ -737,7 +737,7 @@ describe("browser preview blend mode painting", () => {
     } as any;
 
     const rasterKey = buildNativeTextRasterKey(layer);
-    _seedBrowserTextRasterCache(rasterKey, prebuiltAsset);
+    _seedBrowserTextRasterCache(`${rasterKey}:web-rs2`, prebuiltAsset);
     let visualSnapshotChanges = 0;
     const unsubscribeVisualSnapshot = subscribeToBrowserTextVisualSnapshot(
       layer.layerId,
@@ -874,7 +874,7 @@ describe("browser preview blend mode painting", () => {
     } as any;
 
     const rasterKey = buildNativeTextRasterKey(layer);
-    _seedBrowserTextRasterCache(rasterKey, prebuiltAsset);
+    _seedBrowserTextRasterCache(`${rasterKey}:web-rs2`, prebuiltAsset);
 
     await paintTextLayersToCanvas(
       canvas,
@@ -932,7 +932,7 @@ describe("browser preview blend mode painting", () => {
     } as any;
 
     const rasterKey = buildNativeTextRasterKey(layer);
-    _seedBrowserTextRasterCache(rasterKey, prebuiltAsset);
+    _seedBrowserTextRasterCache(`${rasterKey}:web-rs2`, prebuiltAsset);
 
     await paintTextLayersToCanvas(
       canvas,

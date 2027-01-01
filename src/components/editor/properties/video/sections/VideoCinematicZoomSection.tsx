@@ -169,6 +169,7 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
             tracks: timeline.tracks,
             clips: timeline.clips,
             transitions: timeline.transitions,
+            captionTracks: timeline.captionTracks,
             mediaAssets: projectState.mediaAssets,
             epoch: timeline.epoch,
             isCancelled: () =>

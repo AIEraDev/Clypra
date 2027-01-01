@@ -91,7 +91,7 @@ describe("Authoritative Diagnostic Matrix: 5 Asset Types on Empty vs Video-Prese
       console.log("Tracks in Store:", tracks.length, tracks.map(t => ({ id: t.id, type: t.type })));
       console.log("Project Duration:", project?.duration, "Timeline Duration:", timelineDuration);
 
-      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project);
+      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project, []);
       console.log("Scene Visual Layers:", scene.visualLayers.length, scene.visualLayers.map(l => ({ layerId: l.layerId, type: l.layerType, clipKind: (l as any).clipKind, src: (l as any).sourcePath, format: (l as any).stickerFormat })));
 
       const nativeRasters = await nativeRasterBridge.rasterize(scene, { frameKey: 0, phase: "interactive-preview" });
@@ -121,7 +121,7 @@ describe("Authoritative Diagnostic Matrix: 5 Asset Types on Empty vs Video-Prese
       console.log("Clips in Store:", clips.length, clips.map(c => ({ id: c.id, kind: c.kind, trackId: c.trackId, start: c.startTime, duration: c.duration, text: (c as any).text })));
       console.log("Tracks in Store:", tracks.length, tracks.map(t => ({ id: t.id, type: t.type })));
 
-      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project);
+      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project, []);
       console.log("Scene Visual Layers:", scene.visualLayers.length, scene.visualLayers.map(l => ({ layerId: l.layerId, type: l.layerType, text: (l as any).text })));
 
       const nativeRasters = await nativeRasterBridge.rasterize(scene, { frameKey: 0, phase: "interactive-preview" });
@@ -158,7 +158,7 @@ describe("Authoritative Diagnostic Matrix: 5 Asset Types on Empty vs Video-Prese
       console.log("Clips in Store:", clips.length, clips.map(c => ({ id: c.id, kind: c.kind, trackId: c.trackId, start: c.startTime, duration: c.duration })));
       console.log("Tracks in Store:", tracks.length, tracks.map(t => ({ id: t.id, type: t.type })));
 
-      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project);
+      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project, []);
       console.log("Scene Visual Layers:", scene.visualLayers.length, "Audio Layers:", scene.audioLayers.length);
 
       const nativeReq = buildNativeFrameRequest(scene, "rev-1", 0, 30, 1920, 1080, []);
@@ -196,7 +196,7 @@ describe("Authoritative Diagnostic Matrix: 5 Asset Types on Empty vs Video-Prese
       console.log("Clips in Store:", clips.length, clips.map(c => ({ id: c.id, kind: c.kind, trackId: c.trackId })));
       console.log("Tracks in Store:", tracks.length, tracks.map(t => ({ id: t.id, type: t.type })));
 
-      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project);
+      const scene = evaluateTimelineSceneCached(0, clips, tracks, useProjectStore.getState().mediaAssets, project, []);
       console.log("Scene Visual Layers:", scene.visualLayers.length, scene.visualLayers.map(l => ({ layerId: l.layerId, type: l.layerType, mediaType: (l as any).mediaType })));
 
       expect(res.success).toBe(true);

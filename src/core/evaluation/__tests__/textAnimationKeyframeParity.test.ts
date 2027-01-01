@@ -136,7 +136,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       });
 
       // At timeline t = 1.0 (local offset = 0.0s) -> exact start keyframe
-      const sceneAtStart = evaluateTimelineScene(1.0, [clip], tracks, [], project);
+      const sceneAtStart = evaluateTimelineScene(1.0, [clip], tracks, [], project, []);
       expect(sceneAtStart.visualLayers).toHaveLength(1);
       const layerAtStart = sceneAtStart.visualLayers[0];
       expect(layerAtStart.layerType).toBe("text");
@@ -150,7 +150,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       }
 
       // At timeline t = 2.0 (local offset = 1.0s, exactly 50% between 0s and 2s)
-      const sceneAtMid = evaluateTimelineScene(2.0, [clip], tracks, [], project);
+      const sceneAtMid = evaluateTimelineScene(2.0, [clip], tracks, [], project, []);
       const layerAtMid = sceneAtMid.visualLayers[0];
       if (layerAtMid.layerType === "text") {
         expect(layerAtMid.x).toBeCloseTo(300, 3);
@@ -162,7 +162,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       }
 
       // At timeline t = 3.0 (local offset = 2.0s) -> exact end keyframe
-      const sceneAtEnd = evaluateTimelineScene(3.0, [clip], tracks, [], project);
+      const sceneAtEnd = evaluateTimelineScene(3.0, [clip], tracks, [], project, []);
       const layerAtEnd = sceneAtEnd.visualLayers[0];
       if (layerAtEnd.layerType === "text") {
         expect(layerAtEnd.x).toBe(500);
@@ -175,7 +175,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
 
       // Boundary condition: At timeline t = 4.0 (local offset = 3.0s, after final keyframe at 2s)
       // Should hold the final keyframe value until clip ends at t = 5.0
-      const sceneAfterKfs = evaluateTimelineScene(4.0, [clip], tracks, [], project);
+      const sceneAfterKfs = evaluateTimelineScene(4.0, [clip], tracks, [], project, []);
       const layerAfterKfs = sceneAfterKfs.visualLayers[0];
       if (layerAfterKfs.layerType === "text") {
         expect(layerAfterKfs.x).toBe(500);
@@ -184,10 +184,10 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       }
 
       // Outside clip time boundaries:
-      const sceneBeforeClip = evaluateTimelineScene(0.5, [clip], tracks, [], project);
+      const sceneBeforeClip = evaluateTimelineScene(0.5, [clip], tracks, [], project, []);
       expect(sceneBeforeClip.visualLayers).toHaveLength(0);
 
-      const sceneAfterClip = evaluateTimelineScene(5.5, [clip], tracks, [], project);
+      const sceneAfterClip = evaluateTimelineScene(5.5, [clip], tracks, [], project, []);
       expect(sceneAfterClip.visualLayers).toHaveLength(0);
     });
   });
@@ -252,7 +252,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       };
 
       // Scene evaluation at t = clip.startTime (offset 0.0s)
-      const sceneAtStart = evaluateTimelineScene(clipWithPreset.startTime, [clipWithPreset], tracks, [], project);
+      const sceneAtStart = evaluateTimelineScene(clipWithPreset.startTime, [clipWithPreset], tracks, [], project, []);
       const layerStart = sceneAtStart.visualLayers[0];
       if (layerStart.layerType === "text") {
         expect(layerStart.y).toBe(690);
@@ -260,7 +260,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       }
 
       // Scene evaluation at t = clip.startTime + 0.25s (mid-flight)
-      const sceneAtMid = evaluateTimelineScene(clipWithPreset.startTime + 0.25, [clipWithPreset], tracks, [], project);
+      const sceneAtMid = evaluateTimelineScene(clipWithPreset.startTime + 0.25, [clipWithPreset], tracks, [], project, []);
       const layerMid = sceneAtMid.visualLayers[0];
       if (layerMid.layerType === "text") {
         // easeOutCubic at t=0.5 of duration:
@@ -273,7 +273,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       }
 
       // Scene evaluation after preset completes (t >= clip.startTime + inDuration)
-      const sceneAtRest = evaluateTimelineScene(clipWithPreset.startTime + 0.6, [clipWithPreset], tracks, [], project);
+      const sceneAtRest = evaluateTimelineScene(clipWithPreset.startTime + 0.6, [clipWithPreset], tracks, [], project, []);
       const layerRest = sceneAtRest.visualLayers[0];
       if (layerRest.layerType === "text") {
         expect(layerRest.y).toBe(540);
@@ -308,10 +308,10 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       };
 
       // End transition should run from local 3.5s to 4.0s (timeline 4.5s to 5.0s)
-      const sceneAtRest4s = evaluateTimelineScene(4.0, [clip4s], tracks, [], project); // local 3.0s -> resting
+      const sceneAtRest4s = evaluateTimelineScene(4.0, [clip4s], tracks, [], project, []); // local 3.0s -> resting
       expect(sceneAtRest4s.visualLayers[0].opacity).toBe(1.0);
 
-      const sceneExiting4s = evaluateTimelineScene(4.75, [clip4s], tracks, [], project); // local 3.75s -> mid exit
+      const sceneExiting4s = evaluateTimelineScene(4.75, [clip4s], tracks, [], project, []); // local 3.75s -> mid exit
       expect(sceneExiting4s.visualLayers[0].opacity).toBeLessThan(1.0);
       expect(sceneExiting4s.visualLayers[0].opacity).toBeGreaterThan(0.0);
 
@@ -324,11 +324,11 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       };
 
       // At timeline 4.75s (local 3.75s), clip8s should still be fully RESTING (opacity 1.0), NOT fading out!
-      const sceneResting8s = evaluateTimelineScene(4.75, [clip8s], tracks, [], project);
+      const sceneResting8s = evaluateTimelineScene(4.75, [clip8s], tracks, [], project, []);
       expect(sceneResting8s.visualLayers[0].opacity).toBe(1.0);
 
       // For clip8s, the exit fade should now occur at timeline 8.5s to 9.0s (local 7.5s to 8.0s)
-      const sceneExiting8s = evaluateTimelineScene(8.75, [clip8s], tracks, [], project); // local 7.75s -> mid exit
+      const sceneExiting8s = evaluateTimelineScene(8.75, [clip8s], tracks, [], project, []); // local 7.75s -> mid exit
       expect(sceneExiting8s.visualLayers[0].opacity).toBeLessThan(1.0);
       expect(sceneExiting8s.visualLayers[0].opacity).toBeGreaterThan(0.0);
     });
@@ -344,9 +344,9 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       });
 
       const sampleTime = 2.37;
-      const eval1 = evaluateTimelineScene(sampleTime, [baseClip], tracks, [], project);
-      const eval2 = evaluateTimelineScene(sampleTime, [baseClip], tracks, [], project);
-      const eval3 = evaluateTimelineScene(sampleTime, [baseClip], tracks, [], project);
+      const eval1 = evaluateTimelineScene(sampleTime, [baseClip], tracks, [], project, []);
+      const eval2 = evaluateTimelineScene(sampleTime, [baseClip], tracks, [], project, []);
+      const eval3 = evaluateTimelineScene(sampleTime, [baseClip], tracks, [], project, []);
 
       const x1 = eval1.visualLayers[0].x;
       const x2 = eval2.visualLayers[0].x;
@@ -483,7 +483,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
       });
 
       // Sample at t = 1.5 (local offset = 0.5s, 50% between keyframes)
-      const scene = evaluateTimelineScene(1.5, [clip], tracks, [], project);
+      const scene = evaluateTimelineScene(1.5, [clip], tracks, [], project, []);
       expect(scene.visualLayers).toHaveLength(1);
 
       const layer = scene.visualLayers[0];
@@ -512,7 +512,7 @@ describe("Text Animation & Visual Keyframe Parity", () => {
         },
       });
 
-      const scene = evaluateTimelineScene(1.5, [clip], tracks, [], project); // local 0.5s -> exactly 0.50 opacity
+      const scene = evaluateTimelineScene(1.5, [clip], tracks, [], project, []); // local 0.5s -> exactly 0.50 opacity
       const layer = scene.visualLayers[0];
       if (layer.layerType === "text") {
         expect(layer.opacity).toBeCloseTo(0.5, 3);

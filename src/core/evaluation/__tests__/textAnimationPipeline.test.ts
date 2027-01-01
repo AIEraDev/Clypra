@@ -123,7 +123,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
       color: "#3B82F6",
       background: { color: "#123456", padding: 12, borderRadius: 8 },
     });
-    const scene = evaluateTimelineScene(0.5, [clip], tracks, [], project);
+    const scene = evaluateTimelineScene(0.5, [clip], tracks, [], project, []);
     const layer = scene.visualLayers[0];
     expect(layer.layerType).toBe("text");
     if (layer.layerType !== "text") throw new Error("Expected a text layer");
@@ -149,8 +149,8 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
 
     // Live text updates can arrive without advancing the timeline epoch.
     // The changed clip content must still produce a fresh scene at the same time.
-    evaluateTimelineSceneCached(0.9, [originalClip], tracks, [], project, 4);
-    const scene = evaluateTimelineSceneCached(0.9, [clip], tracks, [], project, 4);
+    evaluateTimelineSceneCached(0.9, [originalClip], tracks, [], project, [], 4);
+    const scene = evaluateTimelineSceneCached(0.9, [clip], tracks, [], project, [], 4);
     const layer = scene.visualLayers[0];
 
     expect(layer.layerType).toBe("text");
@@ -177,7 +177,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
       ],
     });
 
-    const scene = evaluateTimelineScene(0.8, [clip], tracks, [], project);
+    const scene = evaluateTimelineScene(0.8, [clip], tracks, [], project, []);
     const layer = scene.visualLayers[0];
     if (layer.layerType !== "text") throw new Error("Expected a text layer");
 
@@ -367,30 +367,30 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
       };
 
       // In Phase at t = 0 (progress 0)
-      const sceneAtStart = evaluateTimelineScene(0, [clipWithKeyframes], tracks, [], project);
+      const sceneAtStart = evaluateTimelineScene(0, [clipWithKeyframes], tracks, [], project, []);
       const layerStart = sceneAtStart.visualLayers[0];
       expect(layerStart.opacity).toBeCloseTo(0, 2);
       expect(layerStart.y).toBeCloseTo(500 + 100, 1);
 
       // In Phase at t = 0.25 (progress 0.5 of 0.5s in-duration)
-      const sceneAtInMid = evaluateTimelineScene(0.25, [clipWithKeyframes], tracks, [], project);
+      const sceneAtInMid = evaluateTimelineScene(0.25, [clipWithKeyframes], tracks, [], project, []);
       const layerInMid = sceneAtInMid.visualLayers[0];
       expect(layerInMid.opacity).toBeCloseTo(0.5, 2);
       expect(layerInMid.y).toBeCloseTo(500 + 50, 1);
 
       // Transition to Loop Phase at t = 0.5 (end of in-phase)
-      const sceneAtLoopStart = evaluateTimelineScene(0.5, [clipWithKeyframes], tracks, [], project);
+      const sceneAtLoopStart = evaluateTimelineScene(0.5, [clipWithKeyframes], tracks, [], project, []);
       const layerLoopStart = sceneAtLoopStart.visualLayers[0];
       expect(layerLoopStart.opacity).toBeCloseTo(1.0, 2);
 
       // Out Phase at t = 3.75 (halfway through 0.5s out-duration from 3.5 to 4.0)
-      const sceneAtOutMid = evaluateTimelineScene(3.75, [clipWithKeyframes], tracks, [], project);
+      const sceneAtOutMid = evaluateTimelineScene(3.75, [clipWithKeyframes], tracks, [], project, []);
       const layerOutMid = sceneAtOutMid.visualLayers[0];
       expect(layerOutMid.opacity).toBeCloseTo(0.5, 2);
       expect(layerOutMid.y).toBeCloseTo(500 + 50, 1);
 
       // Out Phase at t = 4.0 (clip end clamped to 3.999 by end-of-timeline guard)
-      const sceneAtEnd = evaluateTimelineScene(4.0, [clipWithKeyframes], tracks, [], project);
+      const sceneAtEnd = evaluateTimelineScene(4.0, [clipWithKeyframes], tracks, [], project, []);
       const layerEnd = sceneAtEnd.visualLayers[0];
       expect(layerEnd.opacity).toBeCloseTo(0, 1);
       expect(layerEnd.y).toBeCloseTo(500 + 100, 0);
@@ -483,7 +483,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
 
       // Evaluate at t=0, t=0.25, and t=0.5
       [0, 0.25, 0.5].forEach((t) => {
-        const scene = evaluateTimelineScene(t, [clipWithKeyframes], tracks, [], project);
+        const scene = evaluateTimelineScene(t, [clipWithKeyframes], tracks, [], project, []);
         const layer = scene.visualLayers[0];
         const currentCenterX = layer.x + layer.width / 2;
         const currentCenterY = layer.y + layer.height / 2;
@@ -544,7 +544,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
         fadeCatalog,
       );
 
-      const scene = evaluateTimelineScene(0, [{ ...clip, visualKeyframes: keyframes }], tracks, [], project);
+      const scene = evaluateTimelineScene(0, [{ ...clip, visualKeyframes: keyframes }], tracks, [], project, []);
       expect(scene.visualLayers).toHaveLength(1);
       expect(scene.visualLayers[0].opacity).toBeCloseTo(0, 2);
     });
@@ -558,7 +558,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
       const kfA = compileClipMotionKeyframes(clipA, clipA.motion!, project.canvasWidth, project.canvasHeight, fadeCatalog);
       const clipWithKfA = { ...clipA, visualKeyframes: kfA };
 
-      const sceneA = evaluateTimelineSceneCached(0, [clipWithKfA], tracks, [], project);
+      const sceneA = evaluateTimelineSceneCached(0, [clipWithKfA], tracks, [], project, []);
       expect(sceneA.visualLayers[0].opacity).toBeCloseTo(0, 2);
 
       // Modify motion to inDuration 1.0
@@ -571,7 +571,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
       const clipWithKfB = { ...clipB, visualKeyframes: kfB };
 
       // Evaluate at t=0.25: with 0.5s duration, opacity was 0.5; with 1.0s duration, opacity is 0.25
-      const sceneBMid = evaluateTimelineSceneCached(0.25, [clipWithKfB], tracks, [], project);
+      const sceneBMid = evaluateTimelineSceneCached(0.25, [clipWithKfB], tracks, [], project, []);
       expect(sceneBMid.visualLayers[0].opacity).toBeCloseTo(0.25, 2);
     });
   });
@@ -645,7 +645,7 @@ describe("Text Animation Pipeline End-to-End Validation", () => {
       }
 
       // Evaluates smoothly at t = 0.2
-      const scene = evaluateTimelineScene(0.2, [{ ...clip, visualKeyframes: keyframes }], tracks, [], project);
+      const scene = evaluateTimelineScene(0.2, [{ ...clip, visualKeyframes: keyframes }], tracks, [], project, []);
       expect(scene.visualLayers[0].opacity).toBeGreaterThan(0);
       expect(scene.visualLayers[0].opacity).toBeLessThanOrEqual(1.0);
     });

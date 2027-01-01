@@ -280,22 +280,22 @@ describe("Clypra — Adversarial Test Suite", () => {
       const assetsV3 = [createMockAssetWithRotation("media-1", "/path/relinked.mp4", 90)]; // modified rotation
 
       // 1. Initial render - caches evaluated scene
-      const scene1 = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV1, null, 1);
+      const scene1 = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV1, null, [], 1);
       
       // 2. Fetching same params returns cached reference (strict equality)
-      const scene1Cached = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV1, null, 1);
+      const scene1Cached = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV1, null, [], 1);
       expect(scene1Cached).toBe(scene1);
 
       // 3. Render with relinking (assetsV2) - must bypass cache and perform new evaluation
-      const scene2 = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV2, null, 1);
+      const scene2 = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV2, null, [], 1);
       expect(scene2).not.toBe(scene1); // Must be a newly evaluated scene object
 
       // 4. Fetching assetsV2 again returns cached scene2
-      const scene2Cached = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV2, null, 1);
+      const scene2Cached = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV2, null, [], 1);
       expect(scene2Cached).toBe(scene2);
 
       // 5. Render with modified asset property rotation (assetsV3) - must bypass cache
-      const scene3 = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV3, null, 1);
+      const scene3 = evaluateTimelineSceneCached(1.0, clips, tracks, assetsV3, null, [], 1);
       expect(scene3).not.toBe(scene2);
     });
 
@@ -487,10 +487,10 @@ describe("Clypra — Adversarial Test Suite", () => {
       const assets = [createAsset("media-1", "/path/to/video.mp4")];
 
       // 1. Evaluate timeline in Project A
-      const sceneProjectA = evaluateTimelineSceneCached(1.0, clips, tracks, assets, null, 1);
+      const sceneProjectA = evaluateTimelineSceneCached(1.0, clips, tracks, assets, null, [], 1);
 
       // 2. Evaluate timeline in Project B (identical timeline parameters)
-      const sceneProjectB = evaluateTimelineSceneCached(1.0, clips, tracks, assets, null, 2);
+      const sceneProjectB = evaluateTimelineSceneCached(1.0, clips, tracks, assets, null, [], 2);
 
       // They must resolve to different references because project ID changed
       expect(sceneProjectB).not.toBe(sceneProjectA);

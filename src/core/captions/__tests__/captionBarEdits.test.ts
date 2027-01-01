@@ -8,7 +8,7 @@ import { SplitClipCommand } from "@/core/history/commands/SplitClipCommand";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import { DeleteClipCommand } from "@/core/history/commands/DeleteClipCommand";
 import { CommandJournal } from "@/core/history/CommandJournal";
-import { captionOwnedCommand } from "../captionBarEdits";
+import { captionOwnedCommand, legacyCaptionSynchronizedCommand } from "../captionBarEdits";
 import { rebuildCaptionProjections } from "../captionOwnership";
 
 const dimensions = { width: 1080, height: 1920, fps: 30 };
@@ -24,6 +24,19 @@ function fixture() {
 }
 
 describe("caption bar commands", () => {
+  it("keeps legacy clip-to-cue synchronization reversible while ownership is disabled", () => {
+    const initial = fixture();
+    const clip = initial.clips[0] as TextClip;
+    const command = legacyCaptionSynchronizedCommand(
+      new MoveClipCommand(clip.id, "lane", "lane", 1, 2),
+    );
+    const moved = command.apply(initial);
+    expect(moved.captionTracks[0].cues[0].startTicks).toBe(2_000_000);
+    const restored = command.invert().apply(moved);
+    expect(restored.captionTracks).toEqual(initial.captionTracks);
+    expect(restored.clips).toEqual(initial.clips);
+  });
+
   it("records a split as one journal entry with stable redo IDs", () => {
     const initial = fixture();
     const journal = new CommandJournal();

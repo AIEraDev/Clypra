@@ -101,7 +101,7 @@ describe("NLE Offline Media Invalidation & Evaluation", () => {
       [imageClip],
       tracks,
       [imageAssetOnline],
-      dummyProject,
+      dummyProject, [],
     );
     expect(sceneOnline.visualLayers.length).toBe(1);
     expect(sceneOnline.visualLayers[0].layerId).toBe("clip-img-1");
@@ -112,7 +112,7 @@ describe("NLE Offline Media Invalidation & Evaluation", () => {
       [imageClip],
       tracks,
       [imageAssetOffline],
-      dummyProject,
+      dummyProject, [],
     );
     expect(sceneOffline.visualLayers.length).toBe(0);
   });
@@ -124,7 +124,7 @@ describe("NLE Offline Media Invalidation & Evaluation", () => {
       [videoClip],
       tracks,
       [videoAssetOnline],
-      dummyProject,
+      dummyProject, [],
     );
     expect(sceneOnline.visualLayers.length).toBe(1);
 
@@ -133,7 +133,7 @@ describe("NLE Offline Media Invalidation & Evaluation", () => {
       [videoClip],
       tracks,
       [videoAssetOffline],
-      dummyProject,
+      dummyProject, [],
     );
     expect(sceneOffline.visualLayers.length).toBe(0);
     expect(sceneOffline.audioLayers.length).toBe(0);

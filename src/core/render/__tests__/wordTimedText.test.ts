@@ -110,11 +110,11 @@ describe("Release 8c: Word-timed text (coming / active / past + stacked lines)",
       wordTiming: WORD_TIMING_PRESETS[0].config,
     };
 
-    const scene = evaluateTimelineScene(1.0, [clip], tracks, [], project);
+    const scene = evaluateTimelineScene(1.0, [clip], tracks, [], project, []);
     expect((scene.visualLayers[0] as any).wordTiming?.enabled).toBe(true);
 
     const legacyClip: TextClip = { ...clip, wordTiming: undefined };
-    const legacyScene = evaluateTimelineScene(1.0, [legacyClip], tracks, [], project);
+    const legacyScene = evaluateTimelineScene(1.0, [legacyClip], tracks, [], project, []);
     expect((legacyScene.visualLayers[0] as any).wordTiming).toBeUndefined();
   });
 

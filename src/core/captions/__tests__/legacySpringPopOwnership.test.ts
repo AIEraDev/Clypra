@@ -28,8 +28,8 @@ describe("legacy Spring Pop ownership", () => {
     const lane: Track = { id: "lane", name: "Captions", type: "text", visible: true, locked: false, muted: false, height: 40 };
     const detached = { ...legacy, captionDetached: true };
     for (const time of [1.05, 1.4, 2.2, 2.9]) {
-      const oldScene = evaluateTimelineScene(time, [detached], [lane], [], null);
-      const newScene = evaluateTimelineScene(time, bars, [lane], [], null, [], undefined, undefined, migrated.tracks);
+      const oldScene = evaluateTimelineScene(time, [detached], [lane], [], null, []);
+      const newScene = evaluateTimelineScene(time, bars, [lane], [], null, migrated.tracks, [], undefined, undefined);
       const oldLayer = oldScene.visualLayers.find((layer) => layer.layerType === "text");
       const newLayer = newScene.visualLayers.find((layer) => layer.layerType === "text");
       expect(newLayer?.resolvedChoreography).toEqual(oldLayer?.resolvedChoreography);

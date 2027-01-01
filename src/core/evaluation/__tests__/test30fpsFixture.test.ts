@@ -19,7 +19,7 @@ describe("project-steady-30fps fixture evaluation", () => {
       snapshot.clips,
       snapshot.tracks,
       snapshot.mediaAssets,
-      snapshot.project,
+      snapshot.project, [],
     );
 
     const req = buildNativeFrameRequest(

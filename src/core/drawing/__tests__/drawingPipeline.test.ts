@@ -59,10 +59,10 @@ describe("drawing pipeline integration", () => {
   };
 
   it("emits EvaluatedDrawingLayer only within [startTime, startTime + duration)", () => {
-    const before = evaluateTimelineScene(1.5, [drawingClip], [track], [], null);
+    const before = evaluateTimelineScene(1.5, [drawingClip], [track], [], null, []);
     expect(before.visualLayers.some((l) => l.layerType === "drawing")).toBe(false);
 
-    const active = evaluateTimelineScene(3.5, [drawingClip], [track], [], null);
+    const active = evaluateTimelineScene(3.5, [drawingClip], [track], [], null, []);
     const layer = active.visualLayers.find((l) => l.layerType === "drawing");
     expect(layer).toBeDefined();
     if (layer && layer.layerType === "drawing") {
@@ -72,7 +72,7 @@ describe("drawing pipeline integration", () => {
       expect(layer.height).toBe(1080);
     }
 
-    const after = evaluateTimelineScene(6.1, [drawingClip], [track], [], null);
+    const after = evaluateTimelineScene(6.1, [drawingClip], [track], [], null, []);
     expect(after.visualLayers.some((l) => l.layerType === "drawing")).toBe(false);
   });
 
@@ -85,7 +85,7 @@ describe("drawing pipeline integration", () => {
       height: 360,
       rotation: 25,
     };
-    const active = evaluateTimelineScene(3.5, [movedClip], [track], [], null);
+    const active = evaluateTimelineScene(3.5, [movedClip], [track], [], null, []);
     const layer = active.visualLayers.find((l) => l.layerType === "drawing");
     expect(layer).toBeDefined();
     if (layer && layer.layerType === "drawing") {
@@ -129,7 +129,7 @@ describe("drawing pipeline integration", () => {
   });
 
   it("accepts drawing layers in native compositor contract when native-drawing raster asset is present", () => {
-    const active = evaluateTimelineScene(3.5, [drawingClip], [track], [], null);
+    const active = evaluateTimelineScene(3.5, [drawingClip], [track], [], null, []);
     const missingBlockers = getNativePreviewBlockers(active, []);
     expect(missingBlockers).not.toContain(
       "The scene contains a visual layer type without a native compositor contract.",
@@ -212,7 +212,7 @@ describe("drawing pipeline integration", () => {
       width: 200,
       height: 150,
     };
-    const active = evaluateTimelineScene(3.5, [movedClip], [track], [], null);
+    const active = evaluateTimelineScene(3.5, [movedClip], [track], [], null, []);
     const rasterAsset = {
       layerId: movedClip.id,
       assetId: `native-drawing:${movedClip.id}:200x150:hash1`,

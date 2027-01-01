@@ -76,7 +76,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
 
     // Evaluated scene maintains full track information for timeline inspectors
     expect(scene.visualLayers).toHaveLength(2);
@@ -139,7 +139,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
 
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     expect(culled).toHaveLength(2);
@@ -188,7 +188,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
 
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     expect(culled).toHaveLength(2);
@@ -232,7 +232,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
 
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     expect(culled).toHaveLength(2);
@@ -291,7 +291,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       textClip,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, allTracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, allTracks, assets, defaultProject, []);
 
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     expect(culled).toHaveLength(2);
@@ -337,7 +337,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
     expect(scene.visualLayers).toHaveLength(2);
 
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
@@ -386,7 +386,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     // MUST retain both the underlying video and the sticker
     expect(culled).toHaveLength(2);
@@ -443,7 +443,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, [...assets, imageAsset], defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, [...assets, imageAsset], defaultProject, []);
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     expect(culled).toHaveLength(2);
     expect(culled[0].clipId).toBe("clip-v1");
@@ -490,7 +490,7 @@ describe("Top-Down Occlusion Culling in NLE Multi-Track Architecture", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, defaultProject, []);
     const culled = cullOccludedVisualLayers(scene.visualLayers, 1920, 1080);
     expect(culled).toHaveLength(2);
     expect(culled[0].clipId).toBe("clip-bottom-video");

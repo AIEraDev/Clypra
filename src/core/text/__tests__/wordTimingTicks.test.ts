@@ -139,7 +139,7 @@ describe("F2 canonical 1 MHz word-timing adapters", () => {
       updatedAt: 0,
     } as Project;
 
-    const scene = evaluateTimelineScene(0.6, [clip], [track], [], project);
+    const scene = evaluateTimelineScene(0.6, [clip], [track], [], project, []);
     const layer = scene.visualLayers.find((l) => l.layerType === "text") as any;
     expect(layer).toBeDefined();
     expect(layer.captionCue.words[0].startMs).toBe(500);

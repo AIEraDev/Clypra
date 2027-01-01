@@ -125,7 +125,7 @@ describe("Filter Evaluation", () => {
       intensity: 0.8,
     } as any;
 
-    const scene = evaluateTimelineScene(2.5, [imageClip, filterClip], tracks, assets, project);
+    const scene = evaluateTimelineScene(2.5, [imageClip, filterClip], tracks, assets, project, []);
 
     // Check if the visual layer for image has the filter applied from the filter track
     const imageLayer = scene.visualLayers.find((l) => l.clipId === "clip-image");
@@ -183,7 +183,7 @@ describe("Filter Evaluation", () => {
       intensity: 0.8,
     } as any;
 
-    const scene = evaluateTimelineScene(2.5, [imageClip, filterClip], hiddenFilterTracks, assets, project);
+    const scene = evaluateTimelineScene(2.5, [imageClip, filterClip], hiddenFilterTracks, assets, project, []);
 
     expect(scene.activeFilter).toBeUndefined();
   });
@@ -224,7 +224,7 @@ describe("Filter Evaluation", () => {
       intensity: 2,
     } as any;
 
-    const scene = evaluateTimelineScene(2.5, [imageClip, filterClip], tracks, assets, project);
+    const scene = evaluateTimelineScene(2.5, [imageClip, filterClip], tracks, assets, project, []);
 
     expect(scene.activeFilter).toEqual({
       id: "filter-vivid",

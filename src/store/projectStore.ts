@@ -1851,6 +1851,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
               projectThumbnailService.generateThumbnail(stateBeforeClose.project, {
                 tracks: tl.tracks,
                 clips: tl.clips,
+                captionTracks: tl.captionTracks,
                 transitions: tl.transitions,
                 mediaAssets: stateBeforeClose.mediaAssets,
                 epoch: tl.epoch,
@@ -1996,6 +1997,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           {
             tracks: snapshot.tracks,
             clips: snapshot.clips,
+            captionTracks: snapshot.captionTracks,
             transitions: snapshot.transitions,
             gaps: snapshot.gaps,
             markers: snapshot.markers,
@@ -2123,6 +2125,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             {
               tracks: snapshot.tracks,
               clips: snapshot.clips,
+              captionTracks: snapshot.captionTracks,
               transitions: snapshot.transitions,
               gaps: snapshot.gaps,
               markers: snapshot.markers,

@@ -84,11 +84,10 @@ export async function exportFrame(options: ExportFrameOptions): Promise<Blob> {
     clips,
     tracks,
     assets,
-    project,
+    project, options.captionTracks ?? [],
     epoch,
     transitions,
     undefined,
-    options.captionTracks,
   );
 
   // Native Tauri export is authoritative for a project-sized scene that the

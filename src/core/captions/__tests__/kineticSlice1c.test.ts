@@ -34,6 +34,15 @@ function reopen(state: ReturnType<typeof fixture>) {
 }
 
 describe("kinetic conversion and export", () => {
+  it("keeps previously migrated kinetic projects readable when new ownership writes are disabled", () => {
+    vi.stubEnv("VITE_CLYPRA_CAPTION_OWNERSHIP", "0");
+    const state = fixture();
+    const scene = evaluateTimelineSceneCached(1.5, state.clips, state.tracks, [], project,
+      state.captionTracks, state.epoch, [], undefined);
+    const layer = scene.visualLayers.find((item) => item.layerType === "text");
+    expect(layer?.resolvedChoreography).toBeDefined();
+  });
+
   it("converts only selected groups in one undo step and retains independent text and cue exports", () => {
     const state = fixture();
     const before = state.captionTracks[0];
@@ -81,7 +90,7 @@ describe("kinetic conversion and export", () => {
     const converted = journal.execute(new ConvertKineticGroupsCommand(
       selectedKineticGroups(state.clips, state.captionTracks, [originalBar.id]), 1920, 1080), state);
     const scene = evaluateTimelineSceneCached(1.5, [...converted.clips, originalBar], converted.tracks,
-      [], project, 42, [], undefined, converted.captionTracks);
+      [], project, converted.captionTracks, 42, [], undefined);
     const layers = scene.visualLayers.filter((layer) => layer.layerType === "text");
     expect(layers).toHaveLength(1);
     expect(layers[0].convertedKinetic).toBe(true);
@@ -122,10 +131,10 @@ describe("kinetic conversion and export", () => {
       .toBe(captionPlanHash(group.resolvedChoreography));
     for (const frame of [31, 35, 45, 65, 85]) {
       const time = frame / 30;
-      const preview = evaluateTimelineSceneCached(time, state.clips, state.tracks, [], project,
-        state.epoch, [], undefined, state.captionTracks);
-      const exportScene = evaluateTimelineSceneCached(time, reopened.clips, reopened.tracks, [], project,
-        1, [], undefined, reopened.captionTracks);
+      const preview = evaluateTimelineSceneCached(time, state.clips, state.tracks, [], project, state.captionTracks,
+        state.epoch, [], undefined);
+      const exportScene = evaluateTimelineSceneCached(time, reopened.clips, reopened.tracks, [], project, reopened.captionTracks ?? [],
+        1, [], undefined);
       const previewLayer = preview.visualLayers.find((l) => l.layerType === "text");
       const exportLayer = exportScene.visualLayers.find((l) => l.layerType === "text");
       expect(previewLayer?.resolvedChoreography).toBeDefined();

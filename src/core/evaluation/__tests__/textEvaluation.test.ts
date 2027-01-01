@@ -64,7 +64,7 @@ describe("Text Layer Evaluation", () => {
       paddingY: 16,
     };
 
-    const scene = evaluateScene(2.5, [textClip as any], tracks, [], project);
+    const scene = evaluateScene(2.5, [textClip as any], tracks, [], project, []);
 
     expect(scene.visualLayers).toHaveLength(1);
 
@@ -115,7 +115,7 @@ describe("Text Layer Evaluation", () => {
       paddingY: 16,
     };
 
-    const scene = evaluateScene(1, [textClip], tracks, [], project);
+    const scene = evaluateScene(1, [textClip], tracks, [], project, []);
     const layer = scene.visualLayers[0];
     expect(layer.layerType).toBe("text");
     if (layer.layerType === "text") expect(layer.text).toBe("");
@@ -163,7 +163,7 @@ describe("Text Layer Evaluation", () => {
       styleId: "neon-effect",
     } as TextClip;
 
-    const scene = evaluateScene(1, [textClip], tracks, [], project);
+    const scene = evaluateScene(1, [textClip], tracks, [], project, []);
     const layer = scene.visualLayers[0];
 
     expect(layer.layerType).toBe("text");
@@ -207,15 +207,15 @@ describe("Text Layer Evaluation", () => {
     };
 
     // Time before clip starts
-    const sceneBefore = evaluateScene(2, [textClip as any], tracks, [], project);
+    const sceneBefore = evaluateScene(2, [textClip as any], tracks, [], project, []);
     expect(sceneBefore.visualLayers).toHaveLength(0);
 
     // Time during clip
-    const sceneDuring = evaluateScene(6, [textClip as any], tracks, [], project);
+    const sceneDuring = evaluateScene(6, [textClip as any], tracks, [], project, []);
     expect(sceneDuring.visualLayers).toHaveLength(1);
 
     // Time after clip ends
-    const sceneAfter = evaluateScene(10, [textClip as any], tracks, [], project);
+    const sceneAfter = evaluateScene(10, [textClip as any], tracks, [], project, []);
     expect(sceneAfter.visualLayers).toHaveLength(0);
   });
 
@@ -259,7 +259,7 @@ describe("Text Layer Evaluation", () => {
       paddingY: 16,
     };
 
-    const scene = evaluateScene(2, [textClip as any], [invisibleTrack], [], project);
+    const scene = evaluateScene(2, [textClip as any], [invisibleTrack], [], project, []);
     expect(scene.visualLayers).toHaveLength(0);
   });
 
@@ -342,7 +342,7 @@ describe("Text Layer Evaluation", () => {
       },
     ];
 
-    const scene = evaluateScene(5, [videoClip, textClip as any], [textTrack, videoTrack], assets, project);
+    const scene = evaluateScene(5, [videoClip, textClip as any], [textTrack, videoTrack], assets, project, []);
 
     expect(scene.visualLayers).toHaveLength(2);
 
@@ -385,7 +385,7 @@ describe("Text Layer Evaluation", () => {
       paddingY: 16,
     };
 
-    const scene = evaluateScene(2, [textClip as any], tracks, [], project);
+    const scene = evaluateScene(2, [textClip as any], tracks, [], project, []);
 
     expect(scene.visualLayers).toHaveLength(1);
 
@@ -431,7 +431,7 @@ describe("Text Layer Evaluation", () => {
       background: { color: "#000000", padding: 12, borderRadius: 8 },
     };
 
-    const scene = evaluateScene(2, [textClip as any], tracks, [], project);
+    const scene = evaluateScene(2, [textClip as any], tracks, [], project, []);
     expect(scene.visualLayers).toHaveLength(1);
 
     const layer = scene.visualLayers[0];
@@ -475,18 +475,18 @@ describe("Text Layer Evaluation", () => {
     };
 
     // Query at exact clipEnd time (5.0) which is also the maxEndTime of the timeline
-    const sceneAtEnd = evaluateScene(5.0, [textClip as any], tracks, [], project);
+    const sceneAtEnd = evaluateScene(5.0, [textClip as any], tracks, [], project, []);
     expect(sceneAtEnd.visualLayers).toHaveLength(1);
     expect(sceneAtEnd.visualLayers[0].clipId).toBe("text-boundary");
     expect(sceneAtEnd.metadata.time).toBeCloseTo(4.999, 3);
 
     // Query slightly past the end time (e.g. 5.0005) - still within 1ms tolerance
-    const sceneSlightlyPast = evaluateScene(5.0005, [textClip as any], tracks, [], project);
+    const sceneSlightlyPast = evaluateScene(5.0005, [textClip as any], tracks, [], project, []);
     expect(sceneSlightlyPast.visualLayers).toHaveLength(1);
     expect(sceneSlightlyPast.metadata.time).toBeCloseTo(4.999, 3);
 
     // Query significantly past the end time (e.g. 5.01) - should render blank
-    const sceneFarPast = evaluateScene(5.01, [textClip as any], tracks, [], project);
+    const sceneFarPast = evaluateScene(5.01, [textClip as any], tracks, [], project, []);
     expect(sceneFarPast.visualLayers).toHaveLength(0);
   });
 
@@ -521,7 +521,7 @@ describe("Text Layer Evaluation", () => {
     };
 
     // Evaluated at frame 180 start (6.0000s)
-    const scene = evaluateScene(6.0, [textClip as any], tracks, [], project);
+    const scene = evaluateScene(6.0, [textClip as any], tracks, [], project, []);
     expect(scene.visualLayers).toHaveLength(1);
     expect(scene.visualLayers[0].clipId).toBe("paused-frame-text");
     expect(scene.visualLayers[0].opacity).toBe(1.0);

@@ -139,7 +139,7 @@ function evaluateNativeProject(time: number) {
     makeProjectClips(),
     tracks,
     assets,
-    project,
+    project, [],
   );
 }
 

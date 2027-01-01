@@ -207,7 +207,7 @@ describe("Composite Media Behavioral Contract", () => {
         [arollClip, brollPipClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
       expect(sceneEarly.visualLayers.length).toBe(1);
@@ -219,7 +219,7 @@ describe("Composite Media Behavioral Contract", () => {
         [arollClip, brollPipClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
       expect(sceneMid.visualLayers.length).toBe(2);
@@ -275,7 +275,7 @@ describe("Composite Media Behavioral Contract", () => {
         [arollClip, imageLogoClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
 
@@ -330,7 +330,7 @@ describe("Composite Media Behavioral Contract", () => {
         [textEffectClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
       expect(sceneEntrance.visualLayers.length).toBe(1);
@@ -345,7 +345,7 @@ describe("Composite Media Behavioral Contract", () => {
         [textEffectClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
       expect(sceneSteady.visualLayers.length).toBe(1);
@@ -357,7 +357,7 @@ describe("Composite Media Behavioral Contract", () => {
         [textEffectClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
       expect(sceneAfter.visualLayers.length).toBe(0);
@@ -395,7 +395,7 @@ describe("Composite Media Behavioral Contract", () => {
         [templateClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
 
@@ -596,7 +596,7 @@ describe("Composite Media Behavioral Contract", () => {
         [arollClip, brollClip, imageClip, textClip, templateClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         0,
       );
 
@@ -615,7 +615,7 @@ describe("Composite Media Behavioral Contract", () => {
         [arollClip, brollClip, imageClip, updatedTextClip, templateClip],
         tracks,
         mediaAssetsList,
-        project,
+        project, [],
         1, // incremented epoch
       );
 

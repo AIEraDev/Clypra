@@ -281,7 +281,7 @@ describe("PHASE 1 Reproduction Matrix & Evidence Capture", () => {
                 [baseClip],
                 TEST_TRACKS,
                 content === "video clip" ? TEST_ASSETS : content === "image clip" ? [TEST_ASSETS[1]] : [],
-                TEST_PROJECT,
+                TEST_PROJECT, [],
                 0,
                 [],
               );
@@ -299,7 +299,7 @@ describe("PHASE 1 Reproduction Matrix & Evidence Capture", () => {
                 [modifiedClip],
                 TEST_TRACKS,
                 content === "video clip" ? TEST_ASSETS : content === "image clip" ? [TEST_ASSETS[1]] : [],
-                TEST_PROJECT,
+                TEST_PROJECT, [],
                 0,
                 [],
                 precomputed,
@@ -453,7 +453,7 @@ describe("PHASE 2 Evidence Capture & Diffs", () => {
       [baseClip],
       TEST_TRACKS,
       TEST_ASSETS,
-      TEST_PROJECT,
+      TEST_PROJECT, [],
       0,
       [],
       {
@@ -469,7 +469,7 @@ describe("PHASE 2 Evidence Capture & Diffs", () => {
       [modifiedClip],
       TEST_TRACKS,
       TEST_ASSETS,
-      TEST_PROJECT,
+      TEST_PROJECT, [],
       0,
       [],
       {

@@ -96,7 +96,7 @@ describe("Task 4: Clip-level blur keyframes on TextClip", () => {
   });
 
   it("leaves legacy clips without blur unchanged (blur === undefined)", () => {
-    const scene = evaluateTimelineScene(1.0, [baseTextClip], tracks, [], project);
+    const scene = evaluateTimelineScene(1.0, [baseTextClip], tracks, [], project, []);
     const layer = scene.visualLayers[0] as any;
     expect(layer.layerType).toBe("text");
     expect(layer.blur).toBeUndefined();
@@ -115,10 +115,10 @@ describe("Task 4: Clip-level blur keyframes on TextClip", () => {
       },
     };
 
-    const atStart = evaluateTimelineScene(0.0, [clipWithBlur], tracks, [], project);
-    const atMidIn = evaluateTimelineScene(0.5, [clipWithBlur], tracks, [], project);
-    const atHold = evaluateTimelineScene(1.5, [clipWithBlur], tracks, [], project);
-    const atMidOut = evaluateTimelineScene(2.5, [clipWithBlur], tracks, [], project);
+    const atStart = evaluateTimelineScene(0.0, [clipWithBlur], tracks, [], project, []);
+    const atMidIn = evaluateTimelineScene(0.5, [clipWithBlur], tracks, [], project, []);
+    const atHold = evaluateTimelineScene(1.5, [clipWithBlur], tracks, [], project, []);
+    const atMidOut = evaluateTimelineScene(2.5, [clipWithBlur], tracks, [], project, []);
 
     expect((atStart.visualLayers[0] as any).blur).toBeCloseTo(16, 4);
     expect((atMidIn.visualLayers[0] as any).blur).toBeCloseTo(8, 4);
@@ -140,17 +140,17 @@ describe("Task 4: Clip-level blur keyframes on TextClip", () => {
 
     const bridge = new NativeRasterBridge();
 
-    const s0 = evaluateTimelineScene(0.0, [clipWithBlur], tracks, [], project);
+    const s0 = evaluateTimelineScene(0.0, [clipWithBlur], tracks, [], project, []);
     const r0 = await bridge.rasterize(s0, { frameKey: 0 });
     expect(r0[0].colorGrade?.blurStrength).toBe(1);
     expect(r0[0].colorGrade?.blurRadius).toBeCloseTo(12, 4);
 
-    const s1 = evaluateTimelineScene(1.5, [clipWithBlur], tracks, [], project);
+    const s1 = evaluateTimelineScene(1.5, [clipWithBlur], tracks, [], project, []);
     const r1 = await bridge.rasterize(s1, { frameKey: 1 });
     expect(r1[0].colorGrade?.blurStrength).toBe(1);
     expect(r1[0].colorGrade?.blurRadius).toBeCloseTo(4, 4);
 
-    const s2 = evaluateTimelineScene(2.8, [clipWithBlur], tracks, [], project);
+    const s2 = evaluateTimelineScene(2.8, [clipWithBlur], tracks, [], project, []);
     const r2 = await bridge.rasterize(s2, { frameKey: 2 });
     expect(r2[0].colorGrade).toBeUndefined();
 

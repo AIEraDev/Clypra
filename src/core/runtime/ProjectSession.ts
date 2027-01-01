@@ -351,7 +351,7 @@ export class ProjectSession {
       const project = projectStore.useProjectStore.getState().project;
       if (!project || project.id !== this.projectId) return;
 
-      const { clips, tracks, transitions } = timelineStore.useTimelineStore.getState();
+      const { clips, tracks, transitions, captionTracks } = timelineStore.useTimelineStore.getState();
       const mediaAssets = projectStore.useProjectStore.getState().mediaAssets;
       const frameRate = Math.max(1, project.frameRate ?? 30);
       const targetTime = atTime ?? clip.startTime;
@@ -365,7 +365,7 @@ export class ProjectSession {
         effectiveClips,
         tracks,
         mediaAssets,
-        project,
+        project, captionTracks,
         transitions,
       );
 
@@ -1329,7 +1329,7 @@ export class ProjectSession {
     const project = projectStore.useProjectStore.getState().project;
     if (!project || project.id !== this.projectId) return false;
 
-    const { clips, tracks, transitions } =
+    const { clips, tracks, transitions, captionTracks } =
       timelineStore.useTimelineStore.getState();
     const mediaAssets = projectStore.useProjectStore.getState().mediaAssets;
     const assetMap = new Map(mediaAssets.map((a) => [a.id, a]));
@@ -1395,7 +1395,7 @@ export class ProjectSession {
         clips,
         tracks,
         mediaAssets,
-        project,
+        project, captionTracks,
         transitions,
       );
       const textLayers = scene.visualLayers.filter(

@@ -165,13 +165,13 @@ describe("Release 8b: Mixed-style phrases (richTextRuns)", () => {
       textRuns: [{ start: 8, end: 13, style: { fontStyle: "italic", fontSizeScale: 1.25 } }],
     };
 
-    const scene = evaluateTimelineScene(1.0, [clip], tracks, [], project);
+    const scene = evaluateTimelineScene(1.0, [clip], tracks, [], project, []);
     const layer = scene.visualLayers[0] as any;
     expect(layer.textRuns).toHaveLength(1);
     expect(layer.textRuns[0].start).toBe(8);
 
     const legacyClip: TextClip = { ...clip, textRuns: undefined };
-    const legacyScene = evaluateTimelineScene(1.0, [legacyClip], tracks, [], project);
+    const legacyScene = evaluateTimelineScene(1.0, [legacyClip], tracks, [], project, []);
     expect((legacyScene.visualLayers[0] as any).textRuns).toBeUndefined();
   });
 });

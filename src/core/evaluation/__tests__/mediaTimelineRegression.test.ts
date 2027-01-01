@@ -127,7 +127,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
       [videoClip],
       [videoTrack],
       [videoAssetWithAudio],
-      baseProject,
+      baseProject, [],
     );
 
     expect(scene.metadata.time).toBe(4);
@@ -173,7 +173,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
       [silentClip],
       [videoTrack],
       [silentVideoAsset],
-      baseProject,
+      baseProject, [],
     );
 
     expect(scene.visualLayers.length).toBe(1);
@@ -212,7 +212,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
       [audioClip],
       [audioTrack],
       [standaloneAudioAsset],
-      baseProject,
+      baseProject, [],
     );
 
     // Audio-only track produces zero visual layers
@@ -275,7 +275,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
       [bgClip, pipClip],
       [trackOverlay, trackBackground],
       [videoAssetWithAudio, silentVideoAsset],
-      baseProject,
+      baseProject, [],
     );
 
     expect(scene.visualLayers.length).toBe(2);
@@ -318,7 +318,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [track],
         [silentVideoAsset],
-        proj,
+        proj, [],
       );
 
       expect(scene.visualLayers.length).toBe(1);
@@ -366,7 +366,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clipWithMissingAsset],
         [track],
         [unprobedAsset],
-        baseProject,
+        baseProject, [],
       );
       expect(scene).toBeDefined();
     }).not.toThrow();
@@ -427,7 +427,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
       deserialized.clips,
       deserialized.tracks,
       deserialized.assets,
-      deserialized.project,
+      deserialized.project, [],
     );
 
     expect(scene.metadata.time).toBe(3);
@@ -502,7 +502,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [conformTrack as any],
         [conformVideoAsset],
-        baseProject,
+        baseProject, [],
       );
 
       expect(scene.visualLayers.length).toBe(1);
@@ -554,7 +554,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [conformTrack as any],
         [conformVideoAsset],
-        baseProject,
+        baseProject, [],
       );
 
       expect(scene.visualLayers.length).toBe(1);
@@ -609,7 +609,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [conformTrack as any],
         [conformVideoAsset],
-        baseProject,
+        baseProject, [],
       );
 
       expect(scene.visualLayers.length).toBe(1);
@@ -655,7 +655,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [conformTrack as any],
         [conformVideoAsset],
-        baseProject,
+        baseProject, [],
       );
       const layer0 = scene0.visualLayers[0];
       expect(layer0.width).toBe(1920);
@@ -671,7 +671,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [conformTrack as any],
         [conformVideoAsset],
-        baseProject,
+        baseProject, [],
       );
       const layer1 = scene1.visualLayers[0];
       expect(layer1.width).toBe(2880);
@@ -687,7 +687,7 @@ describe("Clypra Media & Timeline Regression Suite (Phase 5 Foundation)", () => 
         [clip],
         [conformTrack as any],
         [conformVideoAsset],
-        baseProject,
+        baseProject, [],
       );
       const layer2 = scene2.visualLayers[0];
       expect(layer2.width).toBe(3840);

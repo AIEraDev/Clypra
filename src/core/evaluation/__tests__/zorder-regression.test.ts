@@ -109,7 +109,7 @@ describe("Z-Order Regression — Role Inference Fix", () => {
       // NO explicit roles — rely on inference
       const clips = [createImageClip("png-clip", "t0", "png"), createVideoClip("video-clip", "t1", "video")];
 
-      const scene = evaluateTimelineScene(5, clips, tracks, assets, project);
+      const scene = evaluateTimelineScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(2);
 
@@ -145,7 +145,7 @@ describe("Z-Order Regression — Role Inference Fix", () => {
 
       const clips = [createImageClip("clip0", "t0", "img0"), createImageClip("clip1", "t1", "img1"), createImageClip("clip2", "t2", "img2")];
 
-      const scene = evaluateTimelineScene(5, clips, tracks, assets, project);
+      const scene = evaluateTimelineScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(3);
 
@@ -167,7 +167,7 @@ describe("Z-Order Regression — Role Inference Fix", () => {
       const assets = [createVideoAsset("v", "video.mp4")];
       const clips = [createVideoClip("clip", "t0", "v")];
 
-      const scene = evaluateTimelineScene(5, clips, tracks, assets, project);
+      const scene = evaluateTimelineScene(5, clips, tracks, assets, project, []);
 
       expect(scene.visualLayers).toHaveLength(1);
       expect(scene.visualLayers[0].role).toBe("overlay"); // Changed from "primary"
@@ -202,7 +202,7 @@ describe("Z-Order Regression — Role Inference Fix", () => {
 
       const assets = [createVideoAsset("v1", "video.mp4"), { ...createVideoAsset("a1", "audio.mp3"), type: "audio" as any }];
 
-      const scene = evaluateTimelineScene(5, [videoClip, audioClip, textClip], tracks, assets, project);
+      const scene = evaluateTimelineScene(5, [videoClip, audioClip, textClip], tracks, assets, project, []);
 
       // Video should be overlay
       const videoLayer = scene.visualLayers.find((l) => l.clipId === "video");

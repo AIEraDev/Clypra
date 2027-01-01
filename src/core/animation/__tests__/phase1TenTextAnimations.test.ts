@@ -294,15 +294,15 @@ describe("Phase 1 / A2 — ten shared text animations", () => {
       motion: { loopPreset, loopSpeed: 1, loopIntensity: 1 },
     });
 
-    const trackingStart = evaluateTimelineScene(0, [makeTextClip("tracking-breathe")], tracks, [], project).visualLayers[0] as any;
-    const trackingMid = evaluateTimelineScene(0.8, [makeTextClip("tracking-breathe")], tracks, [], project).visualLayers[0] as any;
-    const trackingEnd = evaluateTimelineScene(1.6, [makeTextClip("tracking-breathe")], tracks, [], project).visualLayers[0] as any;
+    const trackingStart = evaluateTimelineScene(0, [makeTextClip("tracking-breathe")], tracks, [], project, []).visualLayers[0] as any;
+    const trackingMid = evaluateTimelineScene(0.8, [makeTextClip("tracking-breathe")], tracks, [], project, []).visualLayers[0] as any;
+    const trackingEnd = evaluateTimelineScene(1.6, [makeTextClip("tracking-breathe")], tracks, [], project, []).visualLayers[0] as any;
     expect(trackingStart.letterSpacing).toBeCloseTo(0, 4);
     expect(trackingMid.letterSpacing).toBeGreaterThan(0);
     expect(trackingEnd.letterSpacing).toBeCloseTo(0, 4);
 
-    const floatA = evaluateTimelineScene(0.2, [makeTextClip("float-word")], tracks, [], project).visualLayers[0] as any;
-    const floatB = evaluateTimelineScene(0.9, [makeTextClip("float-word")], tracks, [], project).visualLayers[0] as any;
+    const floatA = evaluateTimelineScene(0.2, [makeTextClip("float-word")], tracks, [], project, []).visualLayers[0] as any;
+    const floatB = evaluateTimelineScene(0.9, [makeTextClip("float-word")], tracks, [], project, []).visualLayers[0] as any;
     expect(floatA.motionLoopProgress).toBeGreaterThanOrEqual(0);
     expect(floatA.motionLoopProgress).toBeLessThan(1);
     expect(floatB.motionLoopProgress).not.toBeCloseTo(floatA.motionLoopProgress, 3);

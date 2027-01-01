@@ -25,7 +25,7 @@ describe("evaluateScene (canonical evaluator)", () => {
       ] as any,
       tracks as any,
       assets as any,
-      null,
+      null, [],
     );
     expect(scene.visualLayers).toHaveLength(1);
     expect(scene.visualLayers[0].clipId).toBe("c1");
@@ -44,14 +44,14 @@ describe("evaluateScene (canonical evaluator)", () => {
       ] as any,
       [tracks[0], { ...tracks[1], visible: false }] as any,
       assets as any,
-      null,
+      null, [],
     );
     expect(scene.visualLayers).toHaveLength(1);
     expect(scene.visualLayers[0].clipId).toBe("c2"); // Only t1 is visible
   });
 
   it("returns metadata with canvas dimensions and gap detection", () => {
-    const scene = evaluateScene(0, [], tracks as any, assets as any, { canvasWidth: 1920, canvasHeight: 1080, frameRate: 30 } as any);
+    const scene = evaluateScene(0, [], tracks as any, assets as any, { canvasWidth: 1920, canvasHeight: 1080, frameRate: 30 } as any, []);
     expect(scene.metadata.canvasWidth).toBe(1920);
     expect(scene.metadata.canvasHeight).toBe(1080);
     expect(scene.metadata.frameRate).toBe(30);
@@ -68,7 +68,7 @@ describe("evaluateScene (canonical evaluator)", () => {
       ] as any,
       tracks as any,
       assets as any,
-      null,
+      null, [],
     );
     // Should be sorted by track index (inverted: higher index renders below)
     // t2 (index 1) renders below (drawn first), t1 (index 0) renders on top (drawn last)

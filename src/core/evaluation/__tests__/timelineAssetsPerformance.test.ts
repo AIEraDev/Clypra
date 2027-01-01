@@ -112,7 +112,7 @@ describe("Timeline Assets & Multi-Track Playback Performance Tests", () => {
 
     for (let i = 0; i < iterations; i++) {
       const time = (i * 1.0) / 30.0;
-      const scene = evaluateTimelineScene(time, [clip], tracks, assets, canvasProject);
+      const scene = evaluateTimelineScene(time, [clip], tracks, assets, canvasProject, []);
       const req = buildNativeFrameRequest(scene, "test-epoch", i, 30, 720, 1280);
       expect(req?.project.videoLayers).toHaveLength(1);
     }
@@ -165,7 +165,7 @@ describe("Timeline Assets & Multi-Track Playback Performance Tests", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, canvasProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, canvasProject, []);
     expect(scene.visualLayers).toHaveLength(2);
 
     const culled = cullOccludedVisualLayers(scene.visualLayers, 720, 1280);
@@ -217,7 +217,7 @@ describe("Timeline Assets & Multi-Track Playback Performance Tests", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, canvasProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, canvasProject, []);
     const culled = cullOccludedVisualLayers(scene.visualLayers, 720, 1280);
 
     // Both layers MUST remain because top is only an overlay
@@ -269,7 +269,7 @@ describe("Timeline Assets & Multi-Track Playback Performance Tests", () => {
       } as any,
     ];
 
-    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, canvasProject);
+    const scene = evaluateTimelineScene(2.0, clips, tracks, assets, canvasProject, []);
     const culled = cullOccludedVisualLayers(scene.visualLayers, 720, 1280);
 
     // Bottom clip must be culled via pairwise relative occlusion

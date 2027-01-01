@@ -32,7 +32,7 @@ describe("D1 Shapes evaluation", () => {
       height: 300,
       shapeSpec: { primitive: "ellipse", fill: "#ff0000" },
     });
-    const scene = evaluateTimelineScene(2, [clip], TRACKS, [], PROJECT);
+    const scene = evaluateTimelineScene(2, [clip], TRACKS, [], PROJECT, []);
     const layer = scene.visualLayers.find(
       (l): l is EvaluatedDrawingLayer => l.layerType === "drawing",
     );
@@ -45,7 +45,7 @@ describe("D1 Shapes evaluation", () => {
 
   it("emits no layer outside the shape clip's time range", () => {
     const clip = buildShapeClip({ id: "shape-b", trackId: "t-shape", startTime: 1, duration: 1 });
-    const scene = evaluateTimelineScene(5, [clip], TRACKS, [], PROJECT);
+    const scene = evaluateTimelineScene(5, [clip], TRACKS, [], PROJECT, []);
     expect(scene.visualLayers.filter((l) => l.layerType === "drawing")).toHaveLength(0);
   });
 
@@ -75,7 +75,7 @@ describe("D1 Shapes evaluation", () => {
       ],
       TRACKS,
       [],
-      PROJECT,
+      PROJECT, [],
     );
     const layer = scene.visualLayers.find(
       (l): l is EvaluatedDrawingLayer => l.layerType === "drawing",

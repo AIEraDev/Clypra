@@ -135,7 +135,7 @@ describe("Behind Subject Layer Synthesis", () => {
       behindSubject: false,
     });
 
-    const scene = evaluateScene(2.0, [videoClip, textClip], tracks, assets, project);
+    const scene = evaluateScene(2.0, [videoClip, textClip], tracks, assets, project, []);
 
     // Only 2 visual layers: 1 video media layer, 1 text layer
     expect(scene.visualLayers).toHaveLength(2);
@@ -155,7 +155,7 @@ describe("Behind Subject Layer Synthesis", () => {
       subjectMatteArtifact: readyMatte,
     });
 
-    const scene = evaluateScene(3.0, [videoClip, textClip], tracks, assets, project);
+    const scene = evaluateScene(3.0, [videoClip, textClip], tracks, assets, project, []);
 
     // Should contain:
     // 1) Base video media layer
@@ -200,7 +200,7 @@ describe("Behind Subject Layer Synthesis", () => {
       subjectMatteArtifact: readyMatte,
     });
 
-    const scene = evaluateScene(1.0, [videoClip, textClip], tracks, assets, project);
+    const scene = evaluateScene(1.0, [videoClip, textClip], tracks, assets, project, []);
     const cutoutLayer = scene.visualLayers.find(
       (l) => l.layerType === "media" && l.layerId.endsWith(":subject-cutout"),
     );
@@ -231,7 +231,7 @@ describe("Behind Subject Layer Synthesis", () => {
       },
     });
 
-    const scene = evaluateScene(1.0, [videoClip, textClip], tracks, assets, project);
+    const scene = evaluateScene(1.0, [videoClip, textClip], tracks, assets, project, []);
     const cutoutLayer = scene.visualLayers.find(
       (layer) => layer.layerType === "media" && layer.layerId.endsWith(":subject-cutout"),
     );
@@ -254,7 +254,7 @@ describe("Behind Subject Layer Synthesis", () => {
       subjectMatteArtifact: readyMatte,
     });
 
-    const scene = evaluateScene(4.0, [videoClip, textClip], tracks, assets, project);
+    const scene = evaluateScene(4.0, [videoClip, textClip], tracks, assets, project, []);
 
     // Audio layers must only evaluate real audio sources (1 from videoClip)
     // The synthesized cutout media layer MUST NOT produce any audio layer
@@ -276,7 +276,7 @@ describe("Behind Subject Layer Synthesis", () => {
       [videoClip, secondaryVideoClip, textClip],
       tracks,
       [...assets, secondaryAsset],
-      project,
+      project, [],
     );
     const cutouts = scene.visualLayers.filter(
       (layer) =>
@@ -300,7 +300,7 @@ describe("Behind Subject Layer Synthesis", () => {
       [videoClip, secondaryVideoClip, textClip],
       tracks,
       [...assets, secondaryAsset],
-      project,
+      project, [],
     );
 
     expect(
@@ -323,7 +323,7 @@ describe("Behind Subject Layer Synthesis", () => {
         subjectMatteArtifact: { ...readyMatte, status },
       });
 
-      const scene = evaluateScene(4.0, [videoClip, textClip], tracks, assets, project);
+      const scene = evaluateScene(4.0, [videoClip, textClip], tracks, assets, project, []);
 
       expect(
         scene.visualLayers.some(

@@ -459,11 +459,10 @@ export async function exportVideo(
         renderClips,
         tracks,
         assets,
-        project,
+        project, config.captionTracks ?? [],
         epoch,
         renderTransitions,
         undefined,
-        config.captionTracks,
       );
       let frameBytes: Uint8Array;
       const frameKey = startFrameIndex + i;

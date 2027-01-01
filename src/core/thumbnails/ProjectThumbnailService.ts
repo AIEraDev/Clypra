@@ -130,7 +130,7 @@ class ProjectThumbnailService {
     const epoch = source.epoch ?? 0;
 
     const targetTime = this.resolvePosterTimestamp(clips);
-    const scene = evaluateTimelineSceneCached(targetTime, clips, tracks, mediaAssets, project, epoch, transitions, undefined, source.captionTracks);
+    const scene = evaluateTimelineSceneCached(targetTime, clips, tracks, mediaAssets, project, source.captionTracks ?? [], epoch, transitions, undefined);
 
     if (!isTauriRuntime()) {
       return undefined;
