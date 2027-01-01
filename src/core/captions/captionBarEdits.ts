@@ -1,4 +1,4 @@
-import type { Clip, TextClip } from "@/types";
+import type { Clip, TextClip, Track } from "@/types";
 import type { CaptionTrack } from "@/types/captions";
 import { createSyntheticWordTicks, secondsToTicks, type CaptionWordTick } from "@/types/captions";
 import type { Command } from "@/core/history/Command";
@@ -7,19 +7,21 @@ import { generateId } from "@/lib/utils/id";
 import { isCaptionProjection, rebuildCaptionProjections } from "./captionOwnership";
 import { syncCaptionProjection } from "./captionProjection";
 import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
-import { KINETIC_CAPTION_PACK } from "@/features/subtitles/kineticCaptions";
+import { findCaptionMotionStyle } from "@/features/subtitles/kineticCaptions";
 import { reconcileCaptionWords } from "@/features/subtitles/reconcileCaptionWords";
 import { speechWordsForCue, type CaptionSpeechWord } from "@/features/subtitles/captionSpeechWords";
+import { RippleDeleteRangeCommand } from "@/core/history/commands/RippleDeleteRangeCommand";
 
 export type CaptionBarEdit =
   | { type: "move"; clipId: string; startTime: number; trackId?: string }
   | { type: "trim"; clipId: string; leftDelta: number; duration: number }
   | { type: "split"; clipId: string; time: number }
-  | { type: "update"; clipId: string; text?: string; startTime?: number; duration?: number }
+  | { type: "update"; clipId: string; text?: string; fontFamily?: string; startTime?: number; duration?: number }
   | { type: "delete"; clipId: string };
 
 interface CaptionState {
   clips: Clip[];
+  tracks?: Track[];
   captionTracks: CaptionTrack[];
   epoch: number;
 }
@@ -34,7 +36,7 @@ export function mergeKineticCaptionCues(track: CaptionTrack, leftId: string, rig
   const right = track.cues[index + 1];
   if (!left || right?.id !== rightId || !left.groupId || left.groupId !== right.groupId) return track;
   const group = track.kineticGroups?.find((item) => item.id === left.groupId);
-  const style = KINETIC_CAPTION_PACK.find((item) => item.id === group?.presetId);
+  const style = findCaptionMotionStyle(group?.presetId);
   if (!group || group.renderMode !== "choreography" || !style) return track;
   const words = (cue: typeof left) => track.syntheticWordTicksByCueId?.[cue.id] ??
     (speechWordsForCue(dimensions.speechWords, cue)
@@ -126,6 +128,8 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
     const delta = newStart - start;
     const editedTexts = new Map<string, string>();
     if (edit.type === "update" && edit.text !== undefined) {
+      if (members.length === 1) editedTexts.set(first.id, edit.text);
+      else {
       const words = edit.text.trim().split(/\s+/u).filter(Boolean);
       let offset = 0;
       members.forEach((member, index) => {
@@ -134,6 +138,7 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
         editedTexts.set(member.id, words.slice(offset, offset + count).join(" "));
         offset += count;
       });
+      }
     }
     cues = cues.flatMap((cue) => {
       if (!ids.has(cue.id)) return [cue];
@@ -143,6 +148,8 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
       const b = moving ? cue.endTicks + delta :
         cue.id === last.id ? newEnd : Math.min(newEnd, cue.endTicks);
       return [{ ...cue, startTicks: a, endTicks: Math.max(a + 1, b),
+        ...(edit.type === "update" && edit.fontFamily !== undefined
+          ? { styleOverride: { ...cue.styleOverride, fontFamily: edit.fontFamily } } : {}),
         ...(editedTexts.has(cue.id) ? { text: editedTexts.get(cue.id)! } : {}) }];
     });
     const remaining = new Set(cues.map((cue) => cue.id));
@@ -198,7 +205,7 @@ export function editCaptionTrack(track: CaptionTrack, clip: TextClip, edit: Capt
   // Solve affected groups once; preserve the stored group identity and sparse overrides.
   for (const group of groups) {
     if (!group.cueIds.some((id) => ids.has(id)) && !(choreography && affectedGroupIds.has(group.id))) continue;
-    const style = KINETIC_CAPTION_PACK.find((item) => item.id === group.presetId);
+    const style = findCaptionMotionStyle(group.presetId);
     if (!style) continue;
     const run = createKineticCaptionRun(next, group.cueIds, style, dimensions.width, dimensions.height, dimensions.fps, group, dimensions.speechWords);
     next = group.convertedToText
@@ -216,15 +223,29 @@ class RestoreCaptionBarsCommand implements Command {
   readonly undoable = true;
   constructor(private readonly tracks: CaptionTrack[], private readonly bars: Clip[],
     private readonly inverseTracks: CaptionTrack[], private readonly inverseBars: Clip[],
-    private readonly dimensions: Dimensions) {}
+    private readonly dimensions: Dimensions, private readonly lanes?: Track[], private readonly inverseLanes?: Track[]) {}
   apply(state: CaptionState): CaptionState {
     const clips = [...state.clips.filter((clip) => !isCaptionProjection(clip)), ...this.bars];
-    return { ...state, captionTracks: this.tracks, clips: rebuildCaptionProjections(clips, this.tracks,
+    return { ...state, ...(this.lanes ? { tracks: this.lanes } : {}), captionTracks: this.tracks, clips: rebuildCaptionProjections(clips, this.tracks,
       this.dimensions.width, this.dimensions.height), epoch: state.epoch + 1 };
   }
   invert(): Command {
-    return new RestoreCaptionBarsCommand(this.inverseTracks, this.inverseBars, this.tracks, this.bars, this.dimensions);
+    return new RestoreCaptionBarsCommand(this.inverseTracks, this.inverseBars, this.tracks, this.bars, this.dimensions,
+      this.inverseLanes, this.lanes);
   }
+}
+
+/** Remove a caption lane only when this edit emptied it and no other clips or caption tracks use it. */
+function pruneEmptiedCaptionLanes(state: CaptionState, captions: CaptionTrack[], clips: Clip[]): Pick<CaptionState, "captionTracks" | "tracks"> {
+  if (!state.tracks) return { captionTracks: captions };
+  const emptied = new Set(state.captionTracks.filter((track) => track.cues.length > 0 &&
+    captions.find((next) => next.id === track.id)?.cues.length === 0 && track.timelineTrackId).map((track) => track.id));
+  if (!emptied.size) return { captionTracks: captions, tracks: state.tracks };
+  const remaining = captions.filter((track) => !emptied.has(track.id));
+  const lanes = new Set(state.captionTracks.filter((track) => emptied.has(track.id)).map((track) => track.timelineTrackId));
+  return { captionTracks: remaining, tracks: state.tracks.filter((lane) =>
+    !lanes.has(lane.id) || clips.some((clip) => clip.trackId === lane.id) ||
+    remaining.some((track) => track.timelineTrackId === lane.id)) };
 }
 
 class EditCaptionBarsCommand implements Command {
@@ -253,10 +274,135 @@ class EditCaptionBarsCommand implements Command {
   invert(): Command { if (!this.inverse) throw new Error("Caption edit has not been applied"); return this.inverse; }
 }
 
+/** Delete any number of selected caption bars in one track edit per caption track. */
+export class DeleteCaptionBarsCommand implements Command {
+  readonly id = generateCommandId();
+  readonly timestamp = Date.now();
+  readonly label = "Delete caption bars";
+  readonly undoable = true;
+  private dimensions: Dimensions = { width: 1920, height: 1080, fps: 30 };
+  private inverse?: Command;
+  private forward?: Command;
+  constructor(private readonly clipIds: readonly string[]) {}
+  setCaptionDimensions(dimensions: Dimensions) { this.dimensions = dimensions; }
+  apply(state: CaptionState): CaptionState {
+    if (this.forward) return this.forward.apply(state);
+    const selectedIds = new Set(this.clipIds);
+    const selected = state.clips.filter(isCaptionProjection).filter((clip) => selectedIds.has(clip.id));
+    const tracks = state.captionTracks.map((track) => {
+      const cueIds = new Set(track.cues.map((cue) => cue.id));
+      const bars = selected.filter((clip) => clip.captionCueId && cueIds.has(clip.captionCueId));
+      if (!bars.length) return track;
+      const ids = [...new Set(bars.flatMap((clip) => clip.captionCueIds?.length ? clip.captionCueIds : [clip.captionCueId])
+        .filter((id): id is string => Boolean(id)))];
+      return editCaptionTrack(track, { ...bars[0]!, captionCueIds: ids },
+        { type: "delete", clipId: bars[0]!.id }, this.dimensions);
+    });
+    const clips = rebuildCaptionProjections(state.clips, tracks, this.dimensions.width, this.dimensions.height);
+    const pruned = pruneEmptiedCaptionLanes(state, tracks, clips);
+    const bars = state.clips.filter(isCaptionProjection);
+    const nextBars = clips.filter(isCaptionProjection);
+    this.inverse = new RestoreCaptionBarsCommand(state.captionTracks, bars, pruned.captionTracks, nextBars,
+      this.dimensions, state.tracks, pruned.tracks);
+    this.forward = new RestoreCaptionBarsCommand(pruned.captionTracks, nextBars, state.captionTracks, bars,
+      this.dimensions, pruned.tracks, state.tracks);
+    return { ...state, ...pruned, clips, epoch: state.epoch + 1 };
+  }
+  invert(): Command { if (!this.inverse) throw new Error("Caption deletion has not been applied"); return this.inverse; }
+}
+
+/** Restore the track owner alongside the inverse timeline operation. */
+class RestoreRippleCaptionTracksCommand implements Command {
+  readonly id = generateCommandId();
+  readonly timestamp = Date.now();
+  readonly label = "Restore ripple caption tracks";
+  readonly undoable = true;
+  constructor(private readonly inner: Command, private readonly tracks: CaptionTrack[],
+    private readonly inverseTracks: CaptionTrack[]) {}
+  apply(state: CaptionState): CaptionState {
+    return { ...this.inner.apply(state), captionTracks: this.tracks };
+  }
+  invert(): Command {
+    return new RestoreRippleCaptionTracksCommand(this.inner.invert(), this.inverseTracks, this.tracks);
+  }
+}
+
+/** Ripple can remove caption projections and move surviving ones, including on other tracks. */
+class CaptionOwnedRippleDeleteCommand implements Command {
+  readonly id: string;
+  readonly timestamp: number;
+  readonly label: string;
+  readonly undoable = true;
+  private before?: CaptionTrack[];
+  private after?: CaptionTrack[];
+  private afterLanes?: Track[];
+  constructor(private readonly inner: Command, private readonly dimensions: Dimensions) {
+    this.id = inner.id;
+    this.timestamp = inner.timestamp;
+    this.label = inner.label;
+  }
+  apply(state: CaptionState): CaptionState {
+    const next = this.inner.apply(state) as CaptionState;
+    if (this.after) return { ...next, ...(this.afterLanes ? { tracks: this.afterLanes } : {}), captionTracks: this.after };
+    this.before = state.captionTracks;
+    const remaining = new Map(next.clips.map((clip) => [clip.id, clip]));
+    const bars = state.clips.filter(isCaptionProjection);
+    const tracks = state.captionTracks.map((original) => {
+      let track = original;
+      const cueIds = new Set(original.cues.map((cue) => cue.id));
+      const cueIdsFor = (bar: TextClip) => bar.captionCueIds?.length ? bar.captionCueIds : [bar.captionCueId];
+      const belongs = (bar: TextClip) => Boolean(bar.captionCueId && cueIds.has(bar.captionCueId));
+      const removed = bars.filter((bar) => belongs(bar) && !remaining.has(bar.id));
+      if (removed.length) {
+        const ids = [...new Set(removed.flatMap(cueIdsFor).filter((id): id is string => Boolean(id)))];
+        if (ids.length) track = editCaptionTrack(track, { ...removed[0]!, captionCueId: ids[0], captionCueIds: ids },
+          { type: "delete", clipId: removed[0]!.id }, this.dimensions);
+      }
+      const moves = new Map<number, TextClip[]>();
+      for (const bar of bars) {
+        if (!belongs(bar)) continue;
+        const moved = remaining.get(bar.id);
+        if (!moved) continue;
+        const delta = Math.round((moved.startTime - bar.startTime) * 1_000_000);
+        if (delta) {
+          const shifted = moves.get(delta) ?? [];
+          shifted.push(bar);
+          moves.set(delta, shifted);
+        }
+      }
+      for (const [delta, moved] of moves) {
+        const ids = new Set(moved.flatMap(cueIdsFor).filter((id): id is string => Boolean(id)));
+        const first = track.cues.find((cue) => ids.has(cue.id));
+        if (!first) continue;
+        track = editCaptionTrack(track, { ...moved[0]!, captionCueId: first.id, captionCueIds: [...ids] },
+          { type: "move", clipId: moved[0]!.id, startTime: (first.startTicks + delta) / 1_000_000 }, this.dimensions);
+      }
+      return track;
+    });
+    const pruned = pruneEmptiedCaptionLanes(state, tracks, next.clips);
+    this.after = tracks.every((track, index) => track === state.captionTracks[index]) ? state.captionTracks : pruned.captionTracks;
+    if (pruned.tracks && next.tracks) {
+      const retained = new Set(next.tracks.map((track) => track.id));
+      this.afterLanes = pruned.tracks.filter((track) => retained.has(track.id));
+    }
+    return { ...next, ...(this.afterLanes ? { tracks: this.afterLanes } : {}), captionTracks: this.after };
+  }
+  invert(): Command {
+    if (!this.before || !this.after) throw new Error("Ripple caption edit has not been applied");
+    return new RestoreRippleCaptionTracksCommand(this.inner.invert(), this.before, this.after);
+  }
+}
+
 /** Translate timeline gestures into a single caption-track history entry. */
 export function captionOwnedCommand(command: Command, state: CaptionState, dimensions: Dimensions): Command {
+  if (command instanceof RippleDeleteRangeCommand) return new CaptionOwnedRippleDeleteCommand(command, dimensions);
   const edit = (command as EditableCommand).getCaptionEdit?.();
   if (!edit || !state.clips.some((clip) => clip.id === edit.clipId && isCaptionProjection(clip))) return command;
+  if (edit.type === "delete") {
+    const deletion = new DeleteCaptionBarsCommand([edit.clipId]);
+    deletion.setCaptionDimensions(dimensions);
+    return deletion;
+  }
   return new EditCaptionBarsCommand(edit, dimensions, command.label);
 }
 

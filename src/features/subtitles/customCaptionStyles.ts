@@ -27,6 +27,12 @@ export interface CustomCaptionStyle {
 }
 
 const CUSTOM_CAPTION_STYLES_FILE = "caption-styles.json";
+const styleChanges = new EventTarget();
+
+export function subscribeCustomCaptionStyles(listener: () => void): () => void {
+  styleChanges.addEventListener("change", listener);
+  return () => styleChanges.removeEventListener("change", listener);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -93,12 +99,14 @@ export async function saveCustomCaptionStyle(
   };
   const next = [style, ...(await loadCustomCaptionStyles())];
   await platform.writeAppLocalDataFile(CUSTOM_CAPTION_STYLES_FILE, JSON.stringify(next));
+  styleChanges.dispatchEvent(new Event("change"));
   return next;
 }
 
 export async function deleteCustomCaptionStyle(id: string): Promise<CustomCaptionStyle[]> {
   const next = (await loadCustomCaptionStyles()).filter((style) => style.id !== id);
   await platform.writeAppLocalDataFile(CUSTOM_CAPTION_STYLES_FILE, JSON.stringify(next));
+  styleChanges.dispatchEvent(new Event("change"));
   return next;
 }
 import { platform } from "@/core/platform";

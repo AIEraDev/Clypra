@@ -1,8 +1,10 @@
 import type { Clip, TextClip } from "@/types";
 import type { CaptionTrack, KineticCaptionGroup } from "@/types/captions";
 import { createKineticCaptionRun } from "./kineticCaptionGroups";
-import { KINETIC_CAPTION_PACK, type KineticCaptionStyle } from "./kineticCaptions";
+import { applyReduceMotionToCaptionStyle, findCaptionMotionStyle, type KineticCaptionStyle } from "./kineticCaptions";
 import type { CaptionSpeechWord } from "./captionSpeechWords";
+import { partitionCaptionRun } from "./partitionCaptionRun";
+import { generateId } from "@/lib/utils/id";
 
 /** Legacy picker target resolution, retained while the development flag is off. */
 export function resolveKineticCaptionTargets(
@@ -67,7 +69,7 @@ export function planKineticSelection(options: SelectionOptions): CaptionTrack[] 
     };
     // Preserve the unselected contiguous portions of any replaced group.
     for (const group of affected) {
-      const preset = KINETIC_CAPTION_PACK.find((item) => item.id === group.presetId);
+      const preset = findCaptionMotionStyle(group.presetId);
       if (!preset) continue;
       let run: string[] = [];
       let retainedOriginal = false;
@@ -88,13 +90,44 @@ export function planKineticSelection(options: SelectionOptions): CaptionTrack[] 
     let run: string[] = [];
     const flush = () => {
       if (!run.length) return;
-      const previous = affected.find((group) => group.presetId === style.id &&
-        group.cueIds.length === run.length && group.cueIds.every((id, i) => id === run[i]));
-      solve(run, style, previous);
+      const partitions = style.mode === "word-highlight"
+        ? partitionCaptionRun(original.cues.filter((cue) => run.includes(cue.id))) : [run];
+      for (const part of partitions) {
+        const owner = affected.find((group) => part.every((id) => group.cueIds.includes(id)));
+        const ownerStyle = findCaptionMotionStyle(owner?.presetId);
+        if (owner && style.mode === "word-highlight" && ownerStyle && ownerStyle.mode !== "word-highlight") {
+          const whole = part.length === owner.cueIds.length;
+          const revealStyle = owner.resolvedChoreography.beats.every((beat) =>
+            beat.inDurationTicks === 0 && beat.outDurationTicks === 0)
+            ? applyReduceMotionToCaptionStyle(ownerStyle, true) : ownerStyle;
+          solve(part, revealStyle, { ...owner, id: whole ? owner.id : generateId("kinetic-group"),
+            revealReducedMotion: revealStyle !== ownerStyle || Boolean(owner.revealReducedMotion),
+            highlightStyleId: style.id, highlightReducedMotion: Boolean(style.wordTiming.reduceMotion) });
+          continue;
+        }
+        if (owner && style.mode !== "word-highlight" &&
+          (ownerStyle?.mode === "word-highlight" || findCaptionMotionStyle(owner.highlightStyleId)?.mode === "word-highlight")) {
+          const whole = part.length === owner.cueIds.length;
+          solve(part, style, { ...owner, id: whole ? owner.id : generateId("kinetic-group"),
+            highlightStyleId: ownerStyle?.mode === "word-highlight" ? ownerStyle.id : owner.highlightStyleId,
+            revealReducedMotion: Boolean(style.wordTiming.reduceMotion),
+            highlightReducedMotion: owner.highlightReducedMotion ?? Boolean(ownerStyle?.wordTiming.reduceMotion) });
+          continue;
+        }
+        const previous = affected.find((group) => group.presetId === style.id &&
+          group.cueIds.length === part.length && group.cueIds.every((id, i) => id === part[i]));
+        solve(part, style, previous);
+      }
       run = [];
     };
     for (const cue of original.cues) {
-      if (chosen.has(cue.id)) run.push(cue.id);
+      if (chosen.has(cue.id)) {
+        // Keep distinct existing styles when composing highlight and reveal.
+        const owner = affected.find((group) => group.cueIds.includes(cue.id));
+        const previousOwner = run.length ? affected.find((group) => group.cueIds.includes(run[0])) : owner;
+        if (run.length && owner?.id !== previousOwner?.id) flush();
+        run.push(cue.id);
+      }
       else flush();
     }
     flush();

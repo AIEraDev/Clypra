@@ -1,4 +1,5 @@
 import type { Clip, Project, TextClip } from "@/types";
+import { transcriptTimelineWords } from "./transcriptTimelineWords";
 
 export interface CaptionSpeechWord {
   id: string; text: string; startTicks: number; endTicks: number; cueIds: string[];
@@ -20,12 +21,13 @@ export function captionSpeechWords(clips: Clip[], project: Pick<Project, "transc
     const transcript = project?.transcripts?.[caption.transcriptId];
     if (!transcript) continue;
     const source = clips.find((item) => item.id === caption.linkedClipId);
-    const offset = ((source?.startTime ?? 0) - (source?.trimIn ?? 0)) * 1_000_000;
     const start = caption.startTime * 1_000_000;
     const end = (caption.startTime + caption.duration) * 1_000_000;
-    for (const word of transcript.words) {
-      const a = Math.round(word.startMs * 1000 + offset);
-      const b = Math.round(word.endMs * 1000 + offset);
+    const words = source ? transcriptTimelineWords(source, transcript) :
+      transcript.words.map((word) => ({ word, start: word.startMs / 1000, end: word.endMs / 1000 }));
+    for (const { word, ...range } of words) {
+      const a = Math.round((range?.start ?? word.startMs / 1000) * 1_000_000);
+      const b = Math.round((range?.end ?? word.endMs / 1000) * 1_000_000);
       if (b <= start || a >= end) continue;
       const id = `${caption.linkedClipId ?? caption.transcriptId}:${word.id}`;
       const cueIds = caption.captionCueIds?.length ? caption.captionCueIds : caption.captionCueId ? [caption.captionCueId] : [];

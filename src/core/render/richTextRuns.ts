@@ -25,6 +25,20 @@ export interface ResolvedRunStyle {
   blur: number;
   highlightColor?: string;
   highlightRadius: number;
+  highlightShape?: TextRunStyle["highlightShape"];
+  highlightProgress?: number;
+  highlightPaddingXEm?: number;
+  highlightPaddingYEm?: number;
+  highlightGapEm?: number;
+  underlineColor?: string;
+  underlineDouble?: boolean;
+  underlineOffsetEm?: number;
+  underlineWidthEm?: number;
+  underlineGapEm?: number;
+  underlineBackingColor?: string;
+  glowColor?: string;
+  glowBlur?: number;
+  suppressStroke?: boolean;
   underlineProgress: number;
 }
 
@@ -145,6 +159,24 @@ export function resolveTextSegments(
         }
         if (st.highlightRadius !== undefined && Number.isFinite(st.highlightRadius)) {
           merged.highlightRadius = Math.max(0, st.highlightRadius);
+        }
+        if (st.highlightShape !== undefined) merged.highlightShape = st.highlightShape;
+        if (st.highlightProgress !== undefined && Number.isFinite(st.highlightProgress)) {
+          merged.highlightProgress = Math.max(0, Math.min(1, st.highlightProgress));
+        }
+        if (st.highlightPaddingXEm !== undefined && Number.isFinite(st.highlightPaddingXEm)) merged.highlightPaddingXEm = Math.max(0, Math.min(0.5, st.highlightPaddingXEm));
+        if (st.highlightPaddingYEm !== undefined && Number.isFinite(st.highlightPaddingYEm)) merged.highlightPaddingYEm = Math.max(0, Math.min(0.5, st.highlightPaddingYEm));
+        if (st.highlightGapEm !== undefined && Number.isFinite(st.highlightGapEm)) merged.highlightGapEm = Math.max(0, Math.min(0.5, st.highlightGapEm));
+        if (st.underlineColor !== undefined) merged.underlineColor = st.underlineColor;
+        if (st.underlineDouble !== undefined) merged.underlineDouble = st.underlineDouble;
+        if (st.underlineOffsetEm !== undefined && Number.isFinite(st.underlineOffsetEm)) merged.underlineOffsetEm = Math.max(0, Math.min(0.5, st.underlineOffsetEm));
+        if (st.underlineWidthEm !== undefined && Number.isFinite(st.underlineWidthEm)) merged.underlineWidthEm = Math.max(0, Math.min(0.5, st.underlineWidthEm));
+        if (st.underlineGapEm !== undefined && Number.isFinite(st.underlineGapEm)) merged.underlineGapEm = Math.max(0, Math.min(0.5, st.underlineGapEm));
+        if (st.underlineBackingColor !== undefined) merged.underlineBackingColor = st.underlineBackingColor;
+        if (st.glowColor !== undefined) merged.glowColor = st.glowColor;
+        if (st.suppressStroke !== undefined) merged.suppressStroke = st.suppressStroke;
+        if (st.glowBlur !== undefined && Number.isFinite(st.glowBlur)) {
+          merged.glowBlur = Math.max(0, Math.min(100, st.glowBlur));
         }
         if (st.underlineProgress !== undefined && Number.isFinite(st.underlineProgress)) {
           merged.underlineProgress = Math.max(0, Math.min(1, st.underlineProgress));
@@ -497,7 +529,7 @@ export function renderRichTextRuns(
   }
 
   for (const line of lines) {
-    for (const run of line.runs) {
+    for (const [runIndex, run] of line.runs.entries()) {
       if (run.style.opacity <= 0.001) continue;
       ctx.save();
       ctx.font = formatCanvasFont(run.style);
@@ -510,22 +542,51 @@ export function renderRichTextRuns(
 
       // Release 8k: Highlight box behind a word/run
       if (run.style.highlightColor) {
-        const padX = Math.max(4, run.style.fontSize * 0.14);
-        const padY = Math.max(2, run.style.fontSize * 0.1);
-        const hx = run.x - padX;
-        const hy = line.baselineY - run.ascent - padY;
-        const hw = run.width + padX * 2;
-        const hh = run.ascent + run.descent + padY * 2;
+        const padX = run.style.highlightPaddingXEm === undefined ? Math.max(4, run.style.fontSize * 0.14)
+          : run.style.fontSize * Math.max(0, Math.min(0.5, run.style.highlightPaddingXEm));
+        const padY = run.style.highlightPaddingYEm === undefined ? Math.max(2, run.style.fontSize * 0.1)
+          : run.style.fontSize * Math.max(0, Math.min(0.5, run.style.highlightPaddingYEm));
+        let hx = run.x - padX;
+        let right = run.x + run.width + padX;
+        if (run.style.highlightGapEm !== undefined) {
+          const gap = run.style.fontSize * Math.max(0, Math.min(0.5, run.style.highlightGapEm));
+          const previous = line.runs.slice(0, runIndex).reverse().find((item) => /\S/u.test(item.text));
+          const next = line.runs.slice(runIndex + 1).find((item) => /\S/u.test(item.text));
+          // Share the inter-word space so a panel never touches its neighbours.
+          if (previous) hx = Math.max(hx, (previous.x + previous.width + run.x + gap) / 2);
+          if (next) right = Math.min(right, (run.x + run.width + next.x - gap) / 2);
+        }
+        const ascent = run.style.highlightPaddingYEm === undefined ? run.ascent : line.maxAscent;
+        const descent = run.style.highlightPaddingYEm === undefined ? run.descent : line.maxDescent;
+        const hy = line.baselineY - ascent - padY;
+        const hw = Math.max(0, right - hx);
+        const hh = ascent + descent + padY * 2;
         const hr = Math.min(run.style.highlightRadius, hw / 2, hh / 2);
         ctx.save();
         ctx.fillStyle = run.style.highlightColor;
+        ctx.strokeStyle = run.style.highlightColor;
         ctx.beginPath();
-        if (typeof (ctx as any).roundRect === "function") {
-          (ctx as any).roundRect(hx, hy, hw, hh, hr);
+        const shape = run.style.highlightShape;
+        const progress = run.style.highlightProgress ?? 1;
+        const width = shape === "sweep" ? hw * progress : hw;
+        if (shape === "band") {
+          ctx.rect(hx, hy + hh * 0.73, hw * progress, hh * 0.27);
+        } else if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(hx, hy, width, hh, Math.min(hr, width / 2));
         } else {
-          ctx.rect(hx, hy, hw, hh);
+          ctx.rect(hx, hy, width, hh);
         }
-        ctx.fill();
+        if (shape === "outline") {
+          ctx.lineWidth = Math.max(1.5, run.style.fontSize * 0.045);
+          if (run.style.highlightGapEm !== undefined) {
+            ctx.strokeStyle = "rgba(15, 23, 42, 0.8)";
+            ctx.lineWidth += Math.max(2, run.style.fontSize * 0.045);
+            ctx.stroke();
+            ctx.strokeStyle = run.style.highlightColor;
+            ctx.lineWidth = Math.max(1.5, run.style.fontSize * 0.045);
+          }
+          ctx.stroke();
+        } else if (width > 0) ctx.fill();
         ctx.restore();
       }
 
@@ -536,9 +597,15 @@ export function renderRichTextRuns(
         ctx.shadowOffsetX = engineConfig.shadowOffsetX ?? 0;
         ctx.shadowOffsetY = engineConfig.shadowOffsetY ?? 0;
       }
+      if (run.style.glowColor) {
+        ctx.shadowColor = run.style.glowColor;
+        ctx.shadowBlur = run.style.glowBlur ?? run.style.fontSize * 0.2;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+      }
 
       // Stroke
-      if (engineConfig.strokeEnabled && engineConfig.strokeWidth > 0) {
+      if (!run.style.suppressStroke && engineConfig.strokeEnabled && engineConfig.strokeWidth > 0) {
         ctx.strokeStyle = engineConfig.strokeColor || "#000000";
         ctx.lineWidth = engineConfig.strokeWidth * 2;
         ctx.lineJoin = engineConfig.strokeLineJoin || "round";
@@ -565,12 +632,27 @@ export function renderRichTextRuns(
 
       // Per-run underline (with 8k draw-on progress support)
       if (run.style.textDecoration === "underline" && run.style.underlineProgress > 0) {
-        const underlineY = line.baselineY + Math.max(2, run.style.fontSize * 0.1);
-        ctx.strokeStyle = run.style.color;
-        ctx.lineWidth = Math.max(1.5, run.style.fontSize * 0.06);
+        const underlineY = line.baselineY + (run.style.underlineOffsetEm === undefined
+          ? Math.max(2, run.style.fontSize * 0.1)
+          : Math.max(line.maxDescent + run.style.fontSize * 0.035, run.style.fontSize * run.style.underlineOffsetEm));
+        ctx.strokeStyle = run.style.underlineColor ?? run.style.color;
+        const ruleWidth = Math.max(1.5, run.style.fontSize * (run.style.underlineWidthEm ?? 0.06));
+        ctx.lineWidth = ruleWidth;
         ctx.beginPath();
         ctx.moveTo(run.x, underlineY);
         ctx.lineTo(run.x + run.width * run.style.underlineProgress, underlineY);
+        if (run.style.underlineDouble) {
+          const secondY = underlineY + ruleWidth + run.style.fontSize * (run.style.underlineGapEm ?? 0.03);
+          ctx.moveTo(run.x, secondY);
+          ctx.lineTo(run.x + run.width * run.style.underlineProgress, secondY);
+        }
+        if (run.style.underlineBackingColor) {
+          ctx.strokeStyle = run.style.underlineBackingColor;
+          ctx.lineWidth = ruleWidth + Math.max(2, run.style.fontSize * 0.045);
+          ctx.stroke();
+          ctx.strokeStyle = run.style.underlineColor ?? run.style.color;
+          ctx.lineWidth = ruleWidth;
+        }
         ctx.stroke();
       }
 

@@ -112,6 +112,11 @@ export interface KineticCaptionGroup {
   transform?: KineticCaptionTransform;
   solverVersion?: string;
   renderMode?: "choreography";
+  /** Preserve the accessibility setting when a highlight group is re-solved. */
+  highlightReducedMotion?: boolean;
+  /** Optional word highlight composed with a reveal preset. */
+  highlightStyleId?: string;
+  revealReducedMotion?: boolean;
   /** Cues remain available for sidecar export after conversion. */
   convertedToText?: boolean;
   /** Stable contributors used to remap sparse overrides when a group is solved again. */

@@ -663,7 +663,7 @@ export const Timeline: React.FC = () => {
         e.preventDefault();
         getPreviewInteractionCoordinator().requestPause();
 
-        EditingActions.deleteSelection(selectedClipIds, e.altKey);
+        EditingActions.deleteSelection(selectedClipIds, true);
         return;
       }
 

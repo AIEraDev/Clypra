@@ -53,10 +53,16 @@ export class UpdateClipCommand implements Command {
   private beforeSnapshot: Clip | null;
   private afterSnapshot: Clip | null;
 
+  getSpeedChangeClipId(): string | undefined {
+    return this.newProperties.playbackMapping !== undefined || this.newProperties.speed !== undefined
+      ? this.clipId : undefined;
+  }
+
   getCaptionEdit() {
-    if ((this.newProperties as Partial<TextClip>).text === undefined && this.newProperties.startTime === undefined && this.newProperties.duration === undefined) return undefined;
+    const textProperties = this.newProperties as Partial<TextClip>;
+    if (textProperties.text === undefined && textProperties.fontFamily === undefined && this.newProperties.startTime === undefined && this.newProperties.duration === undefined) return undefined;
     return { type: "update" as const, clipId: this.clipId, text: (this.newProperties as Partial<TextClip>).text as string | undefined,
-      startTime: this.newProperties.startTime, duration: this.newProperties.duration };
+      fontFamily: textProperties.fontFamily, startTime: this.newProperties.startTime, duration: this.newProperties.duration };
   }
 
   apply(state: TimelineState): TimelineState {

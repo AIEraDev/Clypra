@@ -7,6 +7,7 @@ import i18nInstance from "@/i18n/i18nInstance";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import type { Track } from "@/types";
+import { createTextClip } from "@/lib/text/textClip";
 
 describe("TrackLabel localization and controls", () => {
   const sampleTrack: Track = {
@@ -45,6 +46,19 @@ describe("TrackLabel localization and controls", () => {
     expect(screen.getByRole("button", { name: "Hide track" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Solo track" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mute track" })).toBeInTheDocument();
+  });
+
+  it("identifies caption lanes while keeping ordinary text lanes distinct", () => {
+    const captionLane = { ...sampleTrack, id: "caption-lane", type: "text" as const };
+    const textLane = { ...captionLane, id: "text-lane" };
+    const caption = createTextClip({ trackId: captionLane.id, startTime: 0, duration: 1,
+      text: "Caption", canvasWidth: 1920, canvasHeight: 1080, textRole: "caption" });
+    const title = createTextClip({ trackId: textLane.id, startTime: 0, duration: 1,
+      text: "Title", canvasWidth: 1920, canvasHeight: 1080, textRole: "title" });
+    useTimelineStore.setState({ tracks: [captionLane, textLane], clips: [caption, title] });
+    render(<I18nProvider><TrackLabel track={captionLane} /><TrackLabel track={textLane} /></I18nProvider>);
+    expect(screen.getByTestId("track-caption-lane-visual-role")).toHaveAttribute("title", "Captions");
+    expect(screen.getByTestId("track-text-lane-visual-role")).not.toHaveAttribute("title", "Captions");
   });
 
   it("renders localized labels when switched to Russian", async () => {

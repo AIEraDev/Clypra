@@ -634,7 +634,6 @@ export const clipCommands: ClipCommand[] = [
   {
     id: "clip.rippleDelete",
     label: "Ripple Delete",
-    shortcutLabel: "⌫",
     icon: Trash2,
     group: "trim",
     danger: true,
@@ -661,7 +660,7 @@ export const clipCommands: ClipCommand[] = [
   {
     id: "clip.delete",
     label: "Delete / Lift (Leave Gap)",
-    shortcutLabel: "⌥⌫",
+    shortcutLabel: "⌫",
     icon: TrashIcon,
     group: "trim",
     danger: true,

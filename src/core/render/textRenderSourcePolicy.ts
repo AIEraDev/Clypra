@@ -1,5 +1,6 @@
 import type { EvaluatedScene, EvaluatedTextLayer } from "@/core/evaluation/types";
 import { dlog } from "@/lib/devLog";
+import { evaluateKineticCaptionPlanAt } from "./evaluateKineticCaptionPlan";
 
 export type TextRenderConsumer =
   | "canvas-preview"
@@ -35,8 +36,12 @@ export function buildCaptionVisibleLayersEvent(
       if (source === "kinetic-beat" && layer.resolvedChoreography?.beats?.length) {
         const time = layer.time ?? scene.metadata.time;
         const tTicks = Math.max(0, Math.round((time - (layer.clipStartTime ?? 0)) * 1_000_000));
-        return layer.resolvedChoreography.beats
-          .filter((beat) => tTicks >= beat.startTicks && tTicks < beat.endTicks)
+        const plan = layer.resolvedChoreography;
+        const visible = plan.beats.some((beat) => beat.rasterKey?.startsWith("wh_"))
+          ? new Set(evaluateKineticCaptionPlanAt(plan, tTicks, plan.fps || 30).map((state) => state.beatId))
+          : undefined;
+        return plan.beats
+          .filter((beat) => visible ? visible.has(beat.beatId) : tTicks >= beat.startTicks && tTicks < beat.endTicks)
           .map((beat) => ({ ...common, source, beatId: beat.beatId }));
       }
       return [{ ...common, source }];

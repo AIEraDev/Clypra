@@ -854,6 +854,23 @@ export interface TextRunStyle {
   /** Release 8k: Highlight pill/box color drawn behind this word/run. */
   highlightColor?: string;
   highlightRadius?: number;
+  /** Optional shape and progress for word highlight backgrounds. */
+  highlightShape?: "fill" | "outline" | "band" | "sweep";
+  highlightProgress?: number;
+  /** Optional word-highlight geometry in em units. */
+  highlightPaddingXEm?: number;
+  highlightPaddingYEm?: number;
+  highlightGapEm?: number;
+  underlineColor?: string;
+  underlineDouble?: boolean;
+  underlineOffsetEm?: number;
+  underlineWidthEm?: number;
+  underlineGapEm?: number;
+  underlineBackingColor?: string;
+  glowColor?: string;
+  glowBlur?: number;
+  /** Skip the layer's outline for dark text on a light highlight. */
+  suppressStroke?: boolean;
   /** Release 8k: Draw-on underline progress in [0, 1] (1 = full underline). */
   underlineProgress?: number;
 }

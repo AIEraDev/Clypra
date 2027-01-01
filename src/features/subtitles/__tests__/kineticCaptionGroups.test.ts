@@ -37,10 +37,11 @@ describe("createKineticCaptionRun", () => {
     clip.captionCueId = "cue-1";
     const style = applyReduceMotionToCaptionStyle(KINETIC_CAPTION_PACK[0], true);
     const result = applyGeneratedKineticCaptions(track, [clip], style, 1920, 1080, 30);
-    expect(result.clips[0].presetId).toBe(style.id);
     expect(result.clips[0].captionGroupId).toBe(result.track.kineticGroups?.[0].id);
-    expect(result.clips[0].resolvedChoreography?.beats.length).toBeGreaterThan(0);
-    expect(result.clips[0].resolvedChoreography?.beats.every(
+    expect(result.clips[0].resolvedChoreography).toBeUndefined();
+    expect(result.track.kineticGroups?.[0].presetId).toBe(style.id);
+    expect(result.track.kineticGroups?.[0].resolvedChoreography.beats.length).toBeGreaterThan(0);
+    expect(result.track.kineticGroups?.[0].resolvedChoreography.beats.every(
       (beat) => beat.inDurationTicks === 0 && beat.outDurationTicks === 0,
     )).toBe(true);
   });

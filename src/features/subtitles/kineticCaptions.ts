@@ -38,7 +38,153 @@ export interface KineticCaptionStyle {
   readableOnLightAndDark: boolean;
   /** Minimum engine capability version required (12j). */
   capabilityVersion: string;
+  /** A stationary caption page with a word-by-word highlight. */
+  mode?: "word-highlight";
+  preferredWordsPerCue?: number;
+  /** Local editor treatment for an active word. Absent on legacy highlights. */
+  highlightTreatment?: CaptionHighlightTreatment;
+  labelKey?: string;
 }
+
+export interface CaptionHighlightTreatment {
+  kind: "underline" | "double-underline" | "marker" | "pill" | "block" |
+    "outline" | "baseline" | "inverted" | "glow";
+  color: string;
+  textColor?: string;
+}
+
+/** Original page-based highlight. Existing kinetic presets retain their rendering. */
+export const WORD_HIGHLIGHT_STYLE: KineticCaptionStyle = {
+  id: "caption-word-highlight-v1",
+  name: "Word Highlight",
+  category: "word-highlight",
+  fontFamily: "Inter",
+  fontLicense: "SIL OFL 1.1",
+  techniques: ["moving-highlight"],
+  highlightColor: "#FFD166",
+  inMotion: "none",
+  activeWordMotion: "scale-1.04-bold",
+  outMotion: "none",
+  wordTiming: {
+    enabled: true, presetId: "caption-word-highlight-v1", maxWordsPerLine: 4,
+    active: { color: "#FFD166", scale: 1.04, fontWeight: 800 },
+  },
+  readableOnLightAndDark: true,
+  capabilityVersion: "1.7.0",
+  mode: "word-highlight",
+  preferredWordsPerCue: 4,
+};
+
+/** Original editor presets. Keep IDs stable for saved projects. */
+export const CAPTION_HIGHLIGHT_PRESETS: readonly KineticCaptionStyle[] = [
+  WORD_HIGHLIGHT_STYLE,
+  ...([
+    ["draw-underline", "Draw Underline", "underline", "#5EEAD4"],
+    ["double-rule", "Double Rule", "double-underline", "#A5B4FC"],
+    ["marker-sweep", "Marker Sweep", "marker", "#86530B", "#FFFFFF"],
+    ["soft-pill", "Soft Pill", "pill", "#12566A", "#ECFEFF"],
+    ["square-block", "Square Block", "block", "#F8C451", "#171717"],
+    ["outline-frame", "Outline Frame", "outline", "#67E8F9"],
+    ["baseline-bar", "Baseline Bar", "baseline", "#FB7185"],
+    ["reverse-ink", "Reverse Ink", "inverted", "#F8FAFC", "#0F172A"],
+    ["neon-glow", "Neon Glow", "glow", "#C4B5FD", "#EDE9FE"],
+  ] as const).map(([id, name, kind, color, ...rest]): KineticCaptionStyle => ({
+    ...WORD_HIGHLIGHT_STYLE, id: `caption-highlight-${id}-v1`, name,
+    labelKey: `captions.highlight.presets.${id}`,
+    highlightColor: color,
+    highlightTreatment: { kind, color, textColor: rest[0] },
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: `caption-highlight-${id}-v1` },
+  })),
+];
+
+/** Starter reveal presets use the retained caption choreography renderer. */
+export const CAPTION_REVEAL_PRESETS: readonly KineticCaptionStyle[] = [
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-reveal-word-step-v1",
+    name: "Word Reveal",
+    category: "caption-reveal",
+    techniques: ["word-pop-in"],
+    activeWordMotion: "word-reveal",
+    inMotion: "word-reveal",
+    outMotion: "none",
+    highlightColor: "#F8FAFC",
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-reveal-word-step-v1",
+      active: { color: "#F8FAFC", scale: 1, fontWeight: 700 } },
+    mode: undefined,
+    highlightTreatment: undefined,
+    labelKey: "captions.reveal.presets.word",
+  },
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-reveal-soft-fade-v1",
+    name: "Soft Fade",
+    category: "caption-reveal",
+    techniques: ["line-motion"],
+    activeWordMotion: "soft-fade",
+    inMotion: "fade-in",
+    outMotion: "none",
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-reveal-soft-fade-v1",
+      active: { color: "#F8FAFC", scale: 1, fontWeight: 700 } },
+    mode: undefined,
+    highlightTreatment: undefined,
+    labelKey: "captions.reveal.presets.fade",
+  },
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-reveal-line-wipe-v1",
+    name: "Line Wipe",
+    category: "caption-reveal",
+    techniques: ["line-motion"],
+    activeWordMotion: "line-wipe",
+    inMotion: "line-reveal",
+    outMotion: "none",
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-reveal-line-wipe-v1",
+      active: { color: "#F8FAFC", scale: 1, fontWeight: 700 } },
+    mode: undefined,
+    highlightTreatment: undefined,
+    labelKey: "captions.reveal.presets.wipe",
+  },
+];
+
+/** Keyword emphasis presets follow each spoken word using the shared highlight renderer. */
+export const CAPTION_EMPHASIS_PRESETS: readonly KineticCaptionStyle[] = [
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-emphasis-bold-gold-v1",
+    name: "Bold & Gold",
+    category: "caption-emphasis",
+    highlightColor: "#FBBF24",
+    activeWordMotion: "bold-gold",
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-emphasis-bold-gold-v1",
+      active: { color: "#FBBF24", scale: 1.08, fontWeight: 800 } },
+    labelKey: "captions.emphasis.presets.gold",
+  },
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-emphasis-cool-accent-v1",
+    name: "Cool Accent",
+    category: "caption-emphasis",
+    highlightColor: "#67E8F9",
+    activeWordMotion: "cool-accent",
+    highlightTreatment: { kind: "glow", color: "#22D3EE", textColor: "#ECFEFF" },
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-emphasis-cool-accent-v1",
+      active: { color: "#ECFEFF", scale: 1, fontWeight: 700 } },
+    labelKey: "captions.emphasis.presets.cool",
+  },
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-emphasis-clean-underline-v1",
+    name: "Clean Underline",
+    category: "caption-emphasis",
+    highlightColor: "#F8FAFC",
+    activeWordMotion: "clean-underline",
+    highlightTreatment: { kind: "underline", color: "#FBBF24" },
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-emphasis-clean-underline-v1",
+      active: { color: "#F8FAFC", scale: 1, fontWeight: 800 } },
+    labelKey: "captions.emphasis.presets.underline",
+  },
+];
 
 export interface ReadabilityValidationResult {
   readable: boolean;
@@ -342,6 +488,14 @@ export function applyReduceMotionToCaptionStyle(
 export const KINETIC_CAPTION_PRESETS: readonly KineticCaptionStyle[] = [
   KINETIC_CAPTION_PACK[0],
 ];
+
+/** Resolve saved motion styles, including the page-based highlight category. */
+export function findCaptionMotionStyle(id: string | null | undefined): KineticCaptionStyle | undefined {
+  return CAPTION_HIGHLIGHT_PRESETS.find((style) => style.id === id) ??
+    CAPTION_REVEAL_PRESETS.find((style) => style.id === id) ??
+    CAPTION_EMPHASIS_PRESETS.find((style) => style.id === id) ??
+    KINETIC_CAPTION_PACK.find((style) => style.id === id);
+}
 
 /**
  * Release 12l: Validate readability rules (words/sec, safe zone bounds, key word density).

@@ -3,6 +3,8 @@ import type { CaptionCue, CaptionTrack, KineticCaptionGroup, Transcript } from "
 import { createTextClip } from "@/lib/text/textClip";
 import i18n from "@/i18n/i18nInstance";
 import { CAPTION_MODEL_VERSION, DEFAULT_CAPTION_STYLE, TICKS_PER_SECOND } from "@/types/captions";
+import { transcriptTimelineWords } from "@/features/subtitles/transcriptTimelineWords";
+import { normalizeTrackOrderForMainVideo } from "@/lib/timeline/trackTypeConfig";
 
 export const captionProjectionId = (cueId: string) => `caption-projection-${cueId}`;
 const planHashes = new WeakMap<object, string>();
@@ -51,7 +53,12 @@ export function captionGroupForClip(clip: TextClip, tracks: CaptionTrack[]): Kin
 }
 
 /** Associate each caption track with a stable timeline lane on load. */
-export function ensureCaptionLanes(captions: CaptionTrack[], lanes: Track[], clips: Clip[]) {
+export function ensureCaptionLanes(
+  captions: CaptionTrack[],
+  lanes: Track[],
+  clips: Clip[],
+  mainVideoTrackId?: string | null,
+) {
   const nextLanes = [...lanes];
   const tracks = captions.map((track) => {
     const existing = clips.find((clip) => isCaptionProjection(clip) &&
@@ -63,7 +70,7 @@ export function ensureCaptionLanes(captions: CaptionTrack[], lanes: Track[], cli
     }
     return { ...track, timelineTrackId: laneId };
   });
-  return { tracks, lanes: nextLanes };
+  return { tracks, lanes: normalizeTrackOrderForMainVideo(nextLanes, mainVideoTrackId) };
 }
 
 /** Resolve render payload from the owning track, even if a materialized bar is stale. */
@@ -87,21 +94,20 @@ export function resolveCaptionRenderClip(
   const synthetic = members.flatMap((member) => track.syntheticWordTicksByCueId?.[member.id] ?? []);
   const source = clip.linkedClipId ? clips.find((item) => item.id === clip.linkedClipId) : undefined;
   const transcript = clip.transcriptId ? transcripts?.[clip.transcriptId] : undefined;
-  const sourceInMs = source ? (source.trimIn ?? 0) * 1000 : 0;
-  const sourceStartMs = source ? source.startTime * 1000 : 0;
-  const speechWords = transcript?.words.filter((word) =>
-    word.endMs > start / 1000 - sourceStartMs + sourceInMs &&
-    word.startMs < end / 1000 - sourceStartMs + sourceInMs);
+  const speechWords = transcript && (source ? transcriptTimelineWords(source, transcript) :
+    transcript.words.map((word) => ({ word, start: word.startMs / 1000, end: word.endMs / 1000 })))
+    .filter((range) => range.end * TICKS_PER_SECOND > start && range.start * TICKS_PER_SECOND < end);
   const words = synthetic.length ? synthetic.map((word) => ({
     word: word.text, start: Math.max(0, (word.startTicks - start) / TICKS_PER_SECOND),
     end: Math.max(0, (word.endTicks - start) / TICKS_PER_SECOND),
     probability: word.probability,
-  })) : speechWords?.map((word) => ({
-    word: word.text, start: Math.max(0, (word.startMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
-    end: Math.min((end - start) / TICKS_PER_SECOND, (word.endMs + sourceStartMs - sourceInMs - start / 1000) / 1000),
-    probability: word.probability,
-  }));
-  return { ...clip, captionCueId: cue.id, captionCueIds: members.map((item) => item.id),
+  })) : speechWords?.map((range) => {
+    return { word: range.word.text, start: Math.max(0, range.start - start / TICKS_PER_SECOND),
+      end: Math.min((end - start) / TICKS_PER_SECOND, range.end - start / TICKS_PER_SECOND),
+      probability: range.word.probability };
+  }).sort((a, b) => a.start - b.start);
+  return { ...clip, ...(cue.styleOverride?.fontFamily ? { fontFamily: cue.styleOverride.fontFamily, fontId: undefined } : {}),
+    captionCueId: cue.id, captionCueIds: members.map((item) => item.id),
     captionGroupId: group?.id, text: members.map((item) => item.text).join(" "),
     startTime: start / TICKS_PER_SECOND, duration: (end - start) / TICKS_PER_SECOND,
     words, resolvedChoreography: group?.resolvedChoreography, kineticOverrides: group?.kineticOverrides };
@@ -139,8 +145,12 @@ export function rebuildCaptionProjections(
       const presentation = base ?? createTextClip({
         trackId, startTime, duration, text, canvasWidth, canvasHeight, textRole: "caption",
       });
+      const groupFont = group?.renderMode === "choreography"
+        ? group.resolvedChoreography.beats[0]?.style.fontFamily : undefined;
+      const fontFamily = first.styleOverride?.fontFamily || groupFont;
       const projected: TextClip = {
         ...presentation, id: captionProjectionId(first.id), trackId, startTime, duration, text,
+        ...(fontFamily ? { fontFamily, fontId: undefined } : {}),
         trimIn: 0, trimOut: duration,
         textRole: "caption", captionCueId: first.id, captionCueIds: members.map((m) => m.id),
         captionGroupId: group?.id, resolvedChoreography: undefined, kineticOverrides: undefined,

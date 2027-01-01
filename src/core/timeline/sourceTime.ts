@@ -132,6 +132,47 @@ export function resolveClipSourceTime(
   return { localTime, sourceTime: Math.max(0, rawSourceTime), active };
 }
 
+/** Invert the playback mapping over the clip's timeline range. Freeze has no inverse. */
+export function sourceTimeToClipTimeline(
+  clip: Pick<Clip, "startTime" | "duration" | "trimIn" | "trimOut" | "speed" | "playbackMapping">,
+  sourceTime: number,
+): number | null {
+  if (clip.playbackMapping?.kind === "freeze" || !Number.isFinite(sourceTime)) return null;
+  const reverse = clip.playbackMapping?.kind === "reverse";
+  if (!clip.playbackMapping || clip.playbackMapping.kind === "normal" || reverse) {
+    const mapping = clip.playbackMapping;
+    const speed = Math.max(0.001, mapping && (mapping.kind === "normal" || mapping.kind === "reverse")
+      ? mapping.speed : clip.speed ?? 1);
+    const local = reverse ? (clip.trimOut - sourceTime) / speed : (sourceTime - clip.trimIn) / speed;
+    return clip.startTime + clamp(local, 0, Math.max(0, clip.duration));
+  }
+  let lo = 0;
+  let hi = Math.max(0, clip.duration);
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const value = resolveSourceTimeFromMapping(clip.playbackMapping, clip.speed, mid, clip.trimIn, clip.trimOut);
+    if (reverse ? value > sourceTime : value < sourceTime) lo = mid;
+    else hi = mid;
+  }
+  return clip.startTime + (lo + hi) / 2;
+}
+
+/** Intersect a source interval with the media actually played by this clip. */
+export function sourceRangeToClipTimeline(
+  clip: Pick<Clip, "startTime" | "duration" | "trimIn" | "trimOut" | "speed" | "playbackMapping">,
+  start: number, end: number,
+): { start: number; end: number } | null {
+  if (clip.playbackMapping?.kind === "freeze" || end <= start) return null;
+  const a = resolveSourceTimeFromMapping(clip.playbackMapping, clip.speed, 0, clip.trimIn, clip.trimOut);
+  const b = resolveSourceTimeFromMapping(clip.playbackMapping, clip.speed, clip.duration, clip.trimIn, clip.trimOut);
+  const first = Math.max(start, Math.min(a, b));
+  const last = Math.min(end, Math.max(a, b));
+  if (last <= first) return null;
+  const x = sourceTimeToClipTimeline(clip, first);
+  const y = sourceTimeToClipTimeline(clip, last);
+  return x === null || y === null ? null : { start: Math.min(x, y), end: Math.max(x, y) };
+}
+
 export function resolveTimelineItemSourceTime(
   source: TimelineSourceRange,
   placement: { startTime: number; duration: number },

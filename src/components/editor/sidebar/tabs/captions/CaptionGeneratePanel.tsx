@@ -1,7 +1,6 @@
 import React, { useCallback } from "react";
 import { SpinnerIcon, SettingsIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
-import { ClypraProgressBar } from "@/components/ui/primitives";
 import { useI18n } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { useCaptionGenerationStore } from "@/store/captionGenerationStore";
@@ -44,11 +43,14 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
     // The panel owns the current job ID (the hook's handleAutoGenerate drives
     // it via the activeJobIdSetter passed into onGenerate). Cancel the
     // in-flight job, then reset our visual state.
-    await cancelActiveJob();
-    toast.info("Transcription cancelled");
-  }, [cancelActiveJob]);
+    try {
+      await cancelActiveJob();
+    } catch {
+      toast.error(t("common.status.failed"));
+    }
+  }, [cancelActiveJob, t]);
   const handleGenerate = async () => {
-    beginGeneration("Extracting timeline audio & running Whisper…");
+    beginGeneration(t("captions.generator.generating"));
     try {
       await onGenerate(setGenerationProgress, setActiveJobId);
     } finally {
@@ -134,49 +136,37 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
           </div>
         </div>
       )}
-      {/* Generate CTA + progress */}
+      {/* Generate and cancel share the same action row. */}
       <div className="space-y-1.5">
-        <Button
-          type="button"
-          onClick={handleGenerate}
-          disabled={isButtonDisabled}
-          title={disabledReason ?? undefined}
-          variant="secondary"
-          size="sm"
-          className="h-9 w-full border border-accent-primary bg-accent-primary/20 text-xs font-bold hover:bg-accent-primary/30 cursor-pointer disabled:cursor-not-allowed"
-        >
-          {isGenerating && <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />}
-          {isGenerating
-            ? generationProgress || "Generating captions…"
-            : mode === "kinetic"
-              ? t("captions.generate.kineticAction")
-              : "Generate captions"}
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            onClick={handleGenerate}
+            disabled={isButtonDisabled}
+            title={disabledReason ?? undefined}
+            variant="secondary"
+            size="sm"
+            aria-busy={isGenerating}
+            className="h-9 min-w-0 flex-1 border border-accent-primary bg-accent-primary/20 text-xs font-bold hover:bg-accent-primary/30 cursor-pointer disabled:cursor-not-allowed"
+          >
+            {isGenerating && <SpinnerIcon className="w-3.5 h-3.5 shrink-0 animate-spin" />}
+            {isGenerating
+              ? <span className="truncate" role="status">{generationProgress || t("captions.generator.generating")}</span>
+              : mode === "kinetic"
+                ? t("captions.generate.kineticAction")
+                : t("captions.generate.captionAction")}
+          </Button>
+          {isGenerating && (
+            <Button type="button" onClick={handleCancelGeneration} disabled={generationStatus === "cancelling"}
+              variant="secondary" size="sm" className="h-9 shrink-0 px-2 text-xs font-semibold">
+              {t("common.actions.cancel")}
+            </Button>
+          )}
+        </div>
         {!isGenerating && disabledReason && (
           <p className="text-[10px] text-text-muted" role="status">
             {disabledReason}
           </p>
-        )}
-        {isGenerating && (
-          <div className="flex items-center gap-2 mt-2">
-            <div className="flex-1">
-              <ClypraProgressBar
-                size="xs"
-                variant="gradient"
-                animated={true}
-                className="px-0.5"
-              />
-            </div>
-            <Button
-              type="button"
-              onClick={handleCancelGeneration}
-              variant="secondary"
-              size="xs"
-              className="font-semibold text-text-secondary hover:text-text-primary"
-            >
-              Cancel
-            </Button>
-          </div>
         )}
       </div>
     </div>

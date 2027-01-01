@@ -43,6 +43,8 @@ import { captionSpeechWords } from "@/features/subtitles/captionSpeechWords";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
 import { captionOwnedCommand } from "@/core/captions/captionBarEdits";
 import { isCaptionProjection, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
+import { LinkedCaptionSpeedCommand } from "@/core/captions/retimeLinkedCaptions";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 
 /**
  * History commands update the timeline store with setState directly. That is
@@ -147,7 +149,13 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
           ? captionSpeechWords(timelineStore.clips, { transcripts: timelineStore.transcripts }) : undefined };
       const batchTrim = command as Command & { setCaptionDimensions?: (value: typeof dimensions) => void };
       batchTrim.setCaptionDimensions?.(dimensions);
-      const owned = captionOwnedCommand(command, timelineStore, dimensions);
+      const captionOwned = captionOwnedCommand(command, timelineStore, dimensions);
+      const speedClipId = command instanceof UpdateClipCommand ? command.getSpeedChangeClipId() : undefined;
+      const hasLinkedCaptions = speedClipId && timelineStore.clips.some((clip) =>
+        isCaptionProjection(clip) && clip.linkedClipId === speedClipId);
+      const owned = speedClipId && hasLinkedCaptions && captionOwned === command
+        ? new LinkedCaptionSpeedCommand(command, speedClipId, dimensions)
+        : captionOwned;
       const newState = journal.execute(owned, timelineStore);
       const oldBars = timelineStore.clips.filter(isCaptionProjection);
       const newBars = newState.clips.filter(isCaptionProjection);

@@ -134,7 +134,7 @@ describe("EditingActions split interactions", () => {
       gaps: [{ id: "stale-gap", trackId: "track-1", startTime: 2, duration: 4, type: "auto", source: "clip-delete", protected: false }],
     });
 
-    const result = EditingActions.deleteSelection(["middle-a", "middle-b"]);
+    const result = EditingActions.deleteSelection(["middle-a", "middle-b"], false);
     const state = useTimelineStore.getState();
     expect(result).toMatchObject({ editTime: 2, selectedClipId: "right" });
     expect(state.clips.find((clip) => clip.id === "right")?.startTime).toBe(2);

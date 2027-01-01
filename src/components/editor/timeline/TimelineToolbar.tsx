@@ -429,8 +429,8 @@ const TimelineToolbarComponent: React.FC = () => {
           <Tool label={t("timeline.clips.deleteSelected")}>
             <button
               className={`flex justify-center items-center py-1 px-2 ${toolButton} rounded-(--ds-radius-sm)`}
-              onClick={() => executeClipCommand("clip.rippleDelete")}
-              disabled={!getClipCommand("clip.rippleDelete")?.isEnabled}
+              onClick={() => executeClipCommand("clip.delete")}
+              disabled={!getClipCommand("clip.delete")?.isEnabled}
             >
               <ToolbarDeleteIcon size="1rem" className="w-4 h-4" />
             </button>

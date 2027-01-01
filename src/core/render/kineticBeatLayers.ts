@@ -17,14 +17,16 @@
  */
 
 import {
-  evaluatePlanAt,
   KINETIC_BLUR_PADDING_MULTIPLIER,
   KINETIC_BLUR_SIGMA_PER_RADIUS,
   type EvaluatedBeatState,
   type ResolvedBeat,
   type ResolvedChoreographyPlan,
 } from "@clypra-studio/engine";
+import { evaluateKineticCaptionPlanAt } from "./evaluateKineticCaptionPlan";
 import type { KineticCaptionTransform } from "@/types/captions";
+import { getFontLoader } from "@/core/fonts/FontLoader";
+import { preloadCaptionFont } from "@/core/fonts/captionFontPreload";
 
 export interface RetainedKineticBeatEntry {
   cacheKey: string;
@@ -34,6 +36,7 @@ export interface RetainedKineticBeatEntry {
   widthPx: number;
   heightPx: number;
   padPx: number;
+  fontResolved?: boolean;
 }
 
 export interface KineticBeatLayerSnapshot {
@@ -69,7 +72,7 @@ export function kineticPlanAnchor(plan: ResolvedChoreographyPlan, fps: number): 
   if (cached) return cached;
   if (plan.beats.length === 0) return { x: 0.5, y: 0.8 };
   const firstTick = Math.min(...plan.beats.map((beat) => beat.startTicks));
-  const states = evaluatePlanAt(plan, firstTick, fps);
+  const states = evaluateKineticCaptionPlanAt(plan, firstTick, fps);
   const beatById = new Map(plan.beats.map((beat) => [beat.beatId, beat]));
   const bounds = states.flatMap((state) => {
     const beat = beatById.get(state.beatId);
@@ -152,6 +155,8 @@ export interface EvaluateKineticBeatLayersOptions {
   rasterScale?: number;
   hasBakedMatte: boolean;
   cache: Map<string, RetainedKineticBeatEntry>;
+  onEvict?: (entry: RetainedKineticBeatEntry) => void;
+  prefetchHighlight?: boolean;
   rasterizeBeat: (
     beat: ResolvedBeat,
     spec: {
@@ -161,7 +166,103 @@ export interface EvaluateKineticBeatLayersOptions {
       rasterScale: number;
       padPx: number;
     },
-  ) => Promise<{ assetId: string; widthPx: number; heightPx: number; padPx: number }>;
+  ) => Promise<{ assetId: string; widthPx: number; heightPx: number; padPx: number; fontResolved?: boolean }>;
+}
+
+const RETAINED_HIGHLIGHT_LIMIT = 64;
+interface BeatCacheWork {
+  pending: Map<string, Promise<RetainedKineticBeatEntry>>;
+  timer?: ReturnType<typeof setTimeout>;
+  disposed: boolean;
+}
+const cacheWork = new WeakMap<Map<string, RetainedKineticBeatEntry>, BeatCacheWork>();
+function workFor(cache: Map<string, RetainedKineticBeatEntry>): BeatCacheWork {
+  let work = cacheWork.get(cache);
+  if (!work) {
+    work = { pending: new Map(), disposed: false };
+    cacheWork.set(cache, work);
+  }
+  return work;
+}
+
+/** Cancel queued prefetch when the owning renderer closes or resets. */
+export function clearRetainedKineticCache(cache: Map<string, RetainedKineticBeatEntry>): void {
+  const work = cacheWork.get(cache);
+  if (work) {
+    work.disposed = true;
+    if (work.timer) clearTimeout(work.timer);
+    cacheWork.delete(cache);
+  }
+  cache.clear();
+}
+
+async function getRetainedBeat(
+  options: EvaluateKineticBeatLayersOptions, beat: ResolvedBeat, work: BeatCacheWork,
+): Promise<{ entry: RetainedKineticBeatEntry; hit: boolean }> {
+  const scale = normalizeKineticRasterScale(options.rasterScale);
+  const key = buildKineticBeatRasterKey(beat.rasterKey, scale);
+  const cached = options.cache.get(key);
+  const fonts = [
+    { family: beat.style.fontFamily, weight: beat.style.fontWeight, style: "normal" as const },
+    ...beat.spans.map((span) => ({ family: span.fontFamily || beat.style.fontFamily,
+      weight: span.fontWeight ?? beat.style.fontWeight, style: span.fontStyle ?? "normal" as const })),
+  ];
+  if (cached?.fontResolved === false && fonts.every((font) => getFontLoader().isLoaded(font))) {
+    options.cache.delete(key);
+    options.onEvict?.(cached);
+  } else if (cached) {
+    options.cache.delete(key);
+    options.cache.set(key, cached);
+    return { entry: cached, hit: true };
+  }
+  const pending = work.pending.get(key);
+  if (pending) return { entry: await pending, hit: true };
+  const promise = (async () => {
+    const width = Math.max(1, Math.round(options.outputWidthPx * scale));
+    const height = Math.max(1, Math.round(options.outputHeightPx * scale));
+    const padPx = requiredKineticBlurPaddingPx(beat.motion.blurInFraction ?? 0, width);
+    const rendered = await options.rasterizeBeat(beat, {
+      cacheKey: key, outputWidthPx: width, outputHeightPx: height, rasterScale: scale, padPx,
+    });
+    if (rendered.fontResolved === false) fonts.forEach(preloadCaptionFont);
+    const entry: RetainedKineticBeatEntry = { cacheKey: key, rasterKey: beat.rasterKey,
+      rasterScale: scale, ...rendered };
+    if (!work.disposed) {
+      options.cache.set(key, entry);
+      if (beat.rasterKey.startsWith("wh_")) {
+        const highlights = [...options.cache.entries()].filter(([, item]) => item.rasterKey.startsWith("wh_"));
+        if (highlights.length > RETAINED_HIGHLIGHT_LIMIT) {
+          const [oldestKey, oldest] = highlights[0];
+          options.cache.delete(oldestKey);
+          options.onEvict?.(oldest);
+        }
+      }
+    }
+    return entry;
+  })();
+  work.pending.set(key, promise);
+  try { return { entry: await promise, hit: false }; }
+  finally { work.pending.delete(key); }
+}
+
+/** Warm only the next two highlight states, outside the foreground render pass. */
+function scheduleHighlightPrefetch(options: EvaluateKineticBeatLayersOptions, work: BeatCacheWork): void {
+  if (work.timer || work.disposed) return;
+  const next = options.plan.beats.filter((beat) => (beat.beatId.startsWith("highlight:") || beat.beatId.includes(":highlight:")) &&
+    beat.startTicks > options.tTicks && beat.startTicks <= options.tTicks + 1_500_000 &&
+    !options.cache.has(buildKineticBeatRasterKey(beat.rasterKey, options.rasterScale)) &&
+    !work.pending.has(buildKineticBeatRasterKey(beat.rasterKey, options.rasterScale)))
+    .slice(0, 2);
+  if (!next.length) return;
+  work.timer = setTimeout(() => {
+    void (async () => {
+      for (const beat of next) {
+        if (work.disposed) break;
+        try { await getRetainedBeat(options, beat, work); }
+        catch { /* Prefetch is best effort; foreground rendering retries and reports errors. */ }
+      }
+    })().finally(() => { work.timer = undefined; });
+  }, 0);
 }
 
 export function normalizeKineticRasterScale(rasterScale?: number): number {
@@ -249,10 +350,9 @@ export async function resolveKineticBeatLayersAt(
     rasterizeBeat,
   } = options;
   const safeScale = normalizeKineticRasterScale(options.rasterScale);
-  const scaledW = Math.max(1, Math.round(outputWidthPx * safeScale));
-  const scaledH = Math.max(1, Math.round(outputHeightPx * safeScale));
+  const work = workFor(cache);
 
-  const states = evaluatePlanAt(plan, tTicks, fps);
+  const states = evaluateKineticCaptionPlanAt(plan, tTicks, fps);
   const beatById = new Map<string, ResolvedBeat>();
   for (const beat of plan.beats) {
     beatById.set(beat.beatId, beat);
@@ -269,36 +369,10 @@ export async function resolveKineticBeatLayersAt(
     if (!beat) continue;
 
     const cacheKey = buildKineticBeatRasterKey(state.rasterKey, safeScale);
-    let entry = cache.get(cacheKey);
-    let cacheStatus: "hit" | "miss" = "hit";
-
-    if (!entry) {
-      cacheStatus = "miss";
-      reRasterCount += 1;
-      const padPx = requiredKineticBlurPaddingPx(
-        beat.motion.blurInFraction ?? 0,
-        scaledW,
-      );
-      const rendered = await rasterizeBeat(beat, {
-        cacheKey,
-        outputWidthPx: scaledW,
-        outputHeightPx: scaledH,
-        rasterScale: safeScale,
-        padPx,
-      });
-      entry = {
-        cacheKey,
-        assetId: rendered.assetId,
-        rasterKey: state.rasterKey,
-        rasterScale: safeScale,
-        widthPx: rendered.widthPx,
-        heightPx: rendered.heightPx,
-        padPx: rendered.padPx,
-      };
-      cache.set(cacheKey, entry);
-    } else {
-      cacheHitCount += 1;
-    }
+    const { entry, hit } = await getRetainedBeat(options, beat, work);
+    const cacheStatus = hit ? "hit" : "miss";
+    if (hit) cacheHitCount += 1;
+    else reRasterCount += 1;
 
     const requestedPlane: "front" | "behind" =
       state.layerPlane === "behind" ? "behind" : "front";
@@ -340,6 +414,7 @@ export async function resolveKineticBeatLayersAt(
     });
   }
 
+  if (options.prefetchHighlight) scheduleHighlightPrefetch(options, work);
   return { snapshots, reRasterCount, cacheHitCount, behindCount, frontCount };
 }
 

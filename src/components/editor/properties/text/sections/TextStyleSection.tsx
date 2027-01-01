@@ -47,6 +47,8 @@ import { TextBubbleTab } from "../tabs/TextBubbleTab";
 import { TextAdvancedControls } from "./TextAdvancedControls";
 import { TextTemplateOverlay } from "./TextTemplateOverlay";
 import { TextFinishingSection } from "./TextFinishingSection";
+import { CaptionContentFields } from "./CaptionContentFields";
+import { CaptionDesignProperties } from "./CaptionDesignProperties";
 
 // Re-export shared font utilities so existing imports from this path keep
 // working (TemplateLayerEditor, any external consumers).
@@ -417,12 +419,16 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
             })}
           </div>
 
-          <TextContentEditor
-            key={`${textClip.id}-content`}
-            value={textClip.text || ""}
-            onChange={(value) => handleUpdate("text", value)}
-            mode={mode === "effect" ? "effect" : "plain"}
-          />
+          {isCaption && !textClip.captionDetached && (textClip.captionCueId || textClip.captionCueIds?.length) ? (
+            <CaptionContentFields clip={textClip} />
+          ) : (
+            <TextContentEditor
+              key={`${textClip.id}-content`}
+              value={textClip.text || ""}
+              onChange={(value) => handleUpdate("text", value)}
+              mode={mode === "effect" ? "effect" : "plain"}
+            />
+          )}
 
           {isTextExceedingMaxDimension && (
             <div className="mt-1 flex items-start gap-1.5 p-2 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] leading-tight">
@@ -436,7 +442,9 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
       {/* Basic tab */}
       {textSubTab === "basic" && mode !== "template" && (
         <>
-          <TextBasicTab
+          {isCaption && !textClip.captionGroupId ? (
+            <CaptionDesignProperties clip={textClip} onUpdate={handleUpdateMultiple} />
+          ) : <TextBasicTab
             textClip={textClip}
             captionLimited={isCaption}
             newPresetName={newPresetName}
@@ -458,7 +466,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
             handleCustomStyleUpdate={handleCustomStyleUpdate}
             handleUpdateMultiple={handleUpdateMultiple}
             savePreset={savePreset}
-          />
+          />}
           {!isCaption && (
             <>
               <div className="border-t border-border-default my-2" />

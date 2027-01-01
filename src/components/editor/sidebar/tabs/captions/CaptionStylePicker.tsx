@@ -1,15 +1,17 @@
-import React, { useState } from "react";
-import { AlertCircle, Check, Play, Plus, RefreshCw } from "lucide-react";
+import React from "react";
+import { AlertCircle, Check, Plus, RefreshCw } from "lucide-react";
 import { resolveCaptionPreview } from "@/features/subtitles/captionStyles";
 import {
   KINETIC_CAPTION_PRESETS,
-  type KineticCaptionStyle,
+  CAPTION_HIGHLIGHT_PRESETS,
+  CAPTION_REVEAL_PRESETS,
+  CAPTION_EMPHASIS_PRESETS,
 } from "@/features/subtitles/kineticCaptions";
-import { useUIStore } from "@/store/uiStore";
 import type { CaptionStylePickerProps } from "./types";
 import { useI18n } from "@/i18n";
-import { ConvertKineticGroupsButton } from "./ConvertKineticGroupsButton";
-import { KineticSelectionActions } from "./KineticSelectionActions";
+import { applySelectedCaptionMotion } from "./applySelectedCaptionMotion";
+import { preloadCaptionFont } from "@/core/fonts/captionFontPreload";
+import { CaptionPresetMotionPreview } from "./CaptionPresetMotionPreview";
 
 /**
  * Section A — API catalog style picker and apply-scope toggle.
@@ -26,33 +28,21 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
   selectedTemplateId,
   selectedKineticId,
   reduceKineticMotion: reduceMotion,
-  onReduceKineticMotionChange: setReduceMotion,
   isApplyingTemplate,
   onApplyTemplate,
   onKineticStyleApplied,
 }) => {
   const isLoading = catalogStatus === "loading" && templates.length === 0;
   const { t } = useI18n();
-  const [previewStyle, setPreviewStyle] = useState<KineticCaptionStyle | null>(null);
-  const selectedClipIds = useUIStore((state) => state.selectedClipIds);
   return (
     <div className="space-y-1.5">
-      {collection === "kinetic" && (
+      {(collection === "kinetic" || collection === "highlight" || collection === "reveal" || collection === "emphasis") && (
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold text-text-primary">
-            {t("captions.stylePicker.kineticTitle", {
+            {collection === "highlight" ? t("captions.tabs.highlight") : collection === "reveal" ? t("captions.tabs.reveal") : collection === "emphasis" ? t("captions.tabs.emphasis") : t("captions.stylePicker.kineticTitle", {
               count: String(KINETIC_CAPTION_PRESETS.length),
             })}
           </h2>
-          <label className="flex items-center gap-1.5 rounded px-2 py-1 text-[10px] text-text-muted hover:bg-surface-hover cursor-pointer">
-            <input
-              type="checkbox"
-              checked={reduceMotion}
-              onChange={(event) => setReduceMotion(event.target.checked)}
-              className="h-3.5 w-3.5 accent-cyan-400 cursor-pointer"
-            />
-            <span>{t("captions.stylePicker.reduceMotion")}</span>
-          </label>
         </div>
       )}
 
@@ -97,6 +87,12 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
               <button
                 key={template.id}
                 type="button"
+                onPointerEnter={() => preview.fontFamily && preloadCaptionFont({
+                  family: preview.fontFamily, weight: preview.fontWeight || 700, style: "normal",
+                })}
+                onFocus={() => preview.fontFamily && preloadCaptionFont({
+                  family: preview.fontFamily, weight: preview.fontWeight || 700, style: "normal",
+                })}
                 onClick={() => {
                   if (selected) {
                     onApplyTemplate(null);
@@ -106,7 +102,7 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
                 }}
                 disabled={isApplyingTemplate}
                 aria-pressed={selected}
-                className={`group relative flex aspect-square cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-1 text-left shadow-md transition-all disabled:cursor-wait disabled:opacity-60 ${
+                className={`group relative flex aspect-[1.5] cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-1 text-left shadow-md transition-all disabled:cursor-wait disabled:opacity-60 ${
                   selected
                     ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/40"
                     : "border-border-default/70 bg-surface-raised/40 hover:border-accent-primary/50 hover:bg-surface-hover"
@@ -150,52 +146,36 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
         </div>
       )}
 
-      {collection === "kinetic" && (
+      {(collection === "kinetic" || collection === "highlight" || collection === "reveal" || collection === "emphasis") && (
         <div className="space-y-1.5">
-          {selectedClipIds.length === 0 && (
-            <p className="px-1 text-[11px] text-text-muted">
-              {t("captions.stylePicker.kineticActiveTrackHint")}
-            </p>
-          )}
           <div className="grid grid-cols-3 gap-1.5">
-            {KINETIC_CAPTION_PRESETS.map((style) => {
+            {(collection === "highlight" ? CAPTION_HIGHLIGHT_PRESETS : collection === "reveal" ? CAPTION_REVEAL_PRESETS : collection === "emphasis" ? CAPTION_EMPHASIS_PRESETS : KINETIC_CAPTION_PRESETS).map((style) => {
               const active = selectedKineticId === style.id;
-              const previewing = previewStyle?.id === style.id;
+
               return (
                 <button
                   key={style.id}
                   type="button"
-                  onClick={() => setPreviewStyle(style)}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    setPreviewStyle(style);
+                  onPointerEnter={() => preloadCaptionFont({ family: style.fontFamily, weight: 700, style: "normal" })}
+                  onFocus={() => preloadCaptionFont({ family: style.fontFamily, weight: 700, style: "normal" })}
+                  onClick={() => {
+                    const nextId = active ? null : style.id;
+                    onKineticStyleApplied(nextId);
+                    if (nextId) applySelectedCaptionMotion(style, reduceMotion);
                   }}
-                  aria-expanded={previewing}
-                  title={t("captions.design.livePreview")}
-                  className={`group relative flex aspect-square cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-1 text-left shadow-md transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
-                    previewing || active
+                  aria-pressed={active}
+                  className={`group relative flex aspect-[1.5] cursor-pointer flex-col justify-between overflow-hidden rounded-xl border p-1 text-left shadow-md transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                    active
                       ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/40 text-white"
                       : "border-border-default/70 bg-surface-raised/40 text-text-secondary hover:border-accent-primary/50 hover:bg-surface-hover hover:text-text-primary"
                   }`}
                 >
-                  <span className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1 text-center transition-transform duration-200 group-hover:scale-[1.04]">
-                    <span
-                      className="line-clamp-2 text-[clamp(10px,2.5vw,18px)] font-extrabold leading-tight"
-                      style={{
-                        fontFamily: style.fontFamily,
-                        color:
-                          style.highlightColor ??
-                          style.wordTiming.active?.color ??
-                          "#FFFFFF",
-                        textShadow: "0 2px 8px rgb(0 0 0 / 45%)",
-                      }}
-                    >
-                      {style.name}
-                    </span>
+                  <span className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1 text-center">
+                    <CaptionPresetMotionPreview style={style} collection={collection} reduceMotion={reduceMotion} />
                   </span>
                   <span className="flex w-full items-center justify-between gap-1 px-0.5">
                     <span className="min-w-0 truncate text-[9px] font-medium text-text-muted transition-colors group-hover:text-text-primary">
-                      {style.name}
+                      {style.labelKey ? t(style.labelKey) : style.mode === "word-highlight" ? t("captions.highlight.word") : style.name}
                     </span>
                     <span
                       aria-hidden="true"
@@ -205,19 +185,14 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
                           : "border-border-default bg-surface/50 text-text-muted group-hover:border-accent-primary/60 group-hover:text-text-primary"
                       }`}
                     >
-                      {active ? <Check className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      {active ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
                     </span>
                   </span>
                 </button>
               );
             })}
           </div>
-          <ConvertKineticGroupsButton onConverted={() => setPreviewStyle(null)} />
-          {previewStyle && (
-            <KineticSelectionActions style={previewStyle} reduceMotion={reduceMotion}
-              onClose={() => setPreviewStyle(null)}
-              onApplied={() => onKineticStyleApplied(previewStyle.id)} />
-          )}
+
         </div>
       )}
     </div>

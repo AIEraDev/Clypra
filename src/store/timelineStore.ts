@@ -595,7 +595,18 @@ export const useTimelineStore = create<TimelineStore>(
         const loadedCaptionTracks: import("@/types/captions").CaptionTrack[] = payload?.captionTracks ?? [];
         const project = useProjectStore.getState().project;
         const ownership = migrateCaptionOwnership(normalizedClips, loadedCaptionTracks);
-        const lanes = ensureCaptionLanes(ownership.tracks, finalTracks, ownership.clips);
+        // A caption owner with no cues is an empty lane. The normal project
+        // load path already removes empty timeline lanes, so do not recreate
+        // an orphan caption lane after that cleanup.
+        const managedCaptionTracks = payload?.cleanEmptyTracks
+          ? ownership.tracks.filter((track) => track.cues.length > 0)
+          : ownership.tracks;
+        const lanes = ensureCaptionLanes(
+          managedCaptionTracks,
+          finalTracks,
+          ownership.clips,
+          newMainVideoTrackId,
+        );
         const projectedClips = rebuildCaptionProjections(
           ownership.clips,
           lanes.tracks,
@@ -788,6 +799,9 @@ export const useTimelineStore = create<TimelineStore>(
       // TL- fix: Also cascade-remove gaps for the deleted track
       set((state) => {
         const nextTracks = state.tracks.filter((t) => t.id !== trackId);
+        const nextCaptionTracks = state.captionTracks.filter(
+          (track) => track.timelineTrackId !== trackId,
+        );
         const nextMainVideoTrackId =
           state.mainVideoTrackId === trackId
             ? resolvePrimaryVideoTrackId(nextTracks)
@@ -795,6 +809,11 @@ export const useTimelineStore = create<TimelineStore>(
 
         const next: Partial<TimelineStore> = {
           tracks: nextTracks,
+          captionTracks: nextCaptionTracks,
+          activeCaptionTrackId:
+            state.captionTracks.find((track) => track.id === state.activeCaptionTrackId)?.timelineTrackId === trackId
+              ? (nextCaptionTracks[0]?.id ?? null)
+              : state.activeCaptionTrackId,
           mainVideoTrackId: nextMainVideoTrackId,
           clips: state.clips.filter((c) => c.trackId !== trackId),
           transitions: state.transitions.filter(

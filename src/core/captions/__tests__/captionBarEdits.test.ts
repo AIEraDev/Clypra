@@ -10,6 +10,8 @@ import { DeleteClipCommand } from "@/core/history/commands/DeleteClipCommand";
 import { CommandJournal } from "@/core/history/CommandJournal";
 import { captionOwnedCommand, legacyCaptionSynchronizedCommand } from "../captionBarEdits";
 import { rebuildCaptionProjections } from "../captionOwnership";
+import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
+import { WORD_HIGHLIGHT_STYLE } from "@/features/subtitles/kineticCaptions";
 
 const dimensions = { width: 1080, height: 1920, fps: 30 };
 function fixture() {
@@ -24,6 +26,21 @@ function fixture() {
 }
 
 describe("caption bar commands", () => {
+  it("writes a chosen font through the cue and kinetic plan with undo and redo", () => {
+    const initial = fixture();
+    const run = createKineticCaptionRun(initial.captionTracks[0], ["cue"], WORD_HIGHLIGHT_STYLE, 1080, 1920, 30);
+    initial.captionTracks = [run.track];
+    initial.clips = rebuildCaptionProjections(initial.clips, initial.captionTracks);
+    const clip = initial.clips[0];
+    const command = captionOwnedCommand(new UpdateClipCommand(clip.id, clip,
+      { fontFamily: "Montserrat" } as Partial<TextClip>), initial, dimensions);
+    const edited = command.apply(initial);
+    expect(edited.captionTracks[0].cues[0].styleOverride.fontFamily).toBe("Montserrat");
+    expect(edited.captionTracks[0].kineticGroups[0].resolvedChoreography.beats[0].style.fontFamily).toBe("Montserrat");
+    expect(edited.clips[0].fontFamily).toBe("Montserrat");
+    expect(command.invert().apply(edited).captionTracks).toEqual(initial.captionTracks);
+    expect(command.apply(initial).captionTracks).toEqual(edited.captionTracks);
+  });
   it("keeps legacy clip-to-cue synchronization reversible while ownership is disabled", () => {
     const initial = fixture();
     const clip = initial.clips[0] as TextClip;

@@ -19,19 +19,19 @@ export const useCaptionGenerationStore = create<CaptionGenerationState>((set, ge
   activeJobId: null,
   generationProgress: null,
 
-  beginGeneration: (progress = null) => set({ status: "running", generationProgress: progress }),
+  beginGeneration: (progress = null) => set({ status: "running", generationProgress: progress, activeJobId: null }),
   setGenerationProgress: (generationProgress) => set({ generationProgress }),
   setActiveJobId: (activeJobId) => set({ activeJobId }),
   finishGeneration: () => set({ status: "idle", activeJobId: null, generationProgress: null }),
 
   cancelActiveJob: async () => {
     const jobId = get().activeJobId;
-    if (!jobId) return;
     set({ status: "cancelling" });
+    if (!jobId) return;
     try {
       await invoke("cancel_caption_transcription", { jobId });
     } finally {
-      set({ activeJobId: null });
+      if (get().activeJobId === jobId) set({ activeJobId: null });
     }
   },
 }));

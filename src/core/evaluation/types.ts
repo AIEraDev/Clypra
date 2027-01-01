@@ -163,6 +163,8 @@ export interface EvaluatedMediaLayer extends BaseVisualLayer {
  */
 export interface EvaluatedTextLayer extends BaseVisualLayer {
   readonly layerType: "text";
+  /** Keep a fixed raster box for animated word-highlight variants. */
+  readonly preserveRasterBounds?: boolean;
 
   /** The current playhead time in seconds */
   readonly time?: number;

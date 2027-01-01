@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   resolveTextSegments,
   layoutRichTextLines,
+  renderRichTextRuns,
   type ResolvedRunStyle,
 } from "../richTextRuns";
 import {
@@ -52,6 +53,47 @@ function createMockCtx() {
 }
 
 describe("Release 8b: Mixed-style phrases (richTextRuns)", () => {
+  it("keeps padded highlight panels clear of adjacent words", () => {
+    const ctx = Object.assign(createMockCtx(), {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), roundRect: vi.fn(),
+      fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      fillText: vi.fn(), strokeText: vi.fn(), globalAlpha: 1,
+    });
+    const layer = {
+      text: "one two three", fontSize: 48, textRuns: [
+        { start: 4, end: 7, style: { highlightColor: "#ff0", highlightShape: "fill" as const,
+          highlightPaddingXEm: 0.5, highlightPaddingYEm: 0.1, highlightGapEm: 0.1 } },
+      ],
+    } as Parameters<typeof renderRichTextRuns>[1];
+    const config = { fontSize: 48, panelPaddingX: 0, panelPaddingY: 0 } as Parameters<typeof renderRichTextRuns>[2];
+    const lines = renderRichTextRuns(ctx, layer, config, 800, 200);
+    const [left, , word, , right] = lines[0].runs;
+    const [x, , width] = vi.mocked(ctx.roundRect).mock.calls[0] as [number, number, number];
+    expect(x).toBeGreaterThan(left.x + left.width);
+    expect(x + width).toBeLessThan(right.x);
+    expect(x).toBeLessThan(word.x);
+    expect(x + width).toBeGreaterThan(word.x + word.width);
+  });
+  it("draws highlight bands, outlines and double rules with the requested progress", () => {
+    const ctx = Object.assign(createMockCtx(), {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), roundRect: vi.fn(),
+      fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      fillText: vi.fn(), strokeText: vi.fn(), globalAlpha: 1,
+    });
+    const layer = {
+      text: "one two three", fontSize: 48, textRuns: [
+        { start: 0, end: 3, style: { highlightColor: "#ff0", highlightShape: "band" as const, highlightProgress: 0.5 } },
+        { start: 4, end: 7, style: { highlightColor: "#0ff", highlightShape: "outline" as const } },
+        { start: 8, end: 13, style: { textDecoration: "underline" as const, underlineDouble: true, underlineProgress: 0.5 } },
+      ],
+    } as Parameters<typeof renderRichTextRuns>[1];
+    const config = { fontSize: 48, panelPaddingX: 0, panelPaddingY: 0 } as Parameters<typeof renderRichTextRuns>[2];
+    renderRichTextRuns(ctx, layer, config, 800, 200);
+    expect(ctx.rect).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(ctx.stroke).toHaveBeenCalledTimes(2);
+    expect(ctx.moveTo).toHaveBeenCalledTimes(2);
+    expect(ctx.lineTo).toHaveBeenCalledTimes(2);
+  });
   it("extracts word spans and builds runs for 'so this COULD be the nail?'", () => {
     const phrase = "so this COULD be the nail?";
     const spans = extractWordSpans(phrase);

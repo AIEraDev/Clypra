@@ -262,7 +262,7 @@ export const timelineCommands: TimelineCommand[] = [
         .filter((c) => c.trackId === ctx.clickedTrackId)
         .map((c) => c.id);
       if (ids.length === 0) return;
-      const result = EditingActions.deleteSelection(ids, false);
+      const result = EditingActions.deleteSelection(ids, true);
       if (result) {
         toast.success(
           `Deleted ${result.deletedClipIds.length} clip${result.deletedClipIds.length !== 1 ? "s" : ""} from track`,

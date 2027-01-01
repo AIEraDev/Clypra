@@ -70,6 +70,7 @@ import {
 } from "@/features/body-effects/bake/clymatteClient";
 import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
 import {
+  clearRetainedKineticCache,
   resolveKineticBeatLayersAt,
   transformConvertedKineticBeat,
   orderKineticBeatsWithSubjectMatte,
@@ -1206,6 +1207,7 @@ export class NativeRasterBridge {
   }
 
   dispose(): void {
+    clearRetainedKineticCache(this.retainedKineticBeatCache);
     this.textPreparationGeneration += 1;
     this.textPreparationScheduler.dispose();
     this.templateRasterizerWorkerClient.dispose();
@@ -1356,6 +1358,7 @@ export class NativeRasterBridge {
     outputHeightPx: number;
     rasterScale?: number;
     hasBakedMatte: boolean;
+    prefetchHighlight?: boolean;
     rasterizeBeat: Parameters<typeof resolveKineticBeatLayersAt>[0]["rasterizeBeat"];
   }): Promise<{
     snapshots: KineticBeatLayerSnapshot[];
@@ -1374,7 +1377,7 @@ export class NativeRasterBridge {
 
   /** Clears instance-scoped retained kinetic beat entries. */
   public clearKineticBeatCache(): void {
-    this.retainedKineticBeatCache.clear();
+    clearRetainedKineticCache(this.retainedKineticBeatCache);
   }
 
   /** Returns cache outcomes for the most recent text raster request. */
@@ -1447,6 +1450,7 @@ export class NativeRasterBridge {
           outputHeightPx: outH,
           rasterScale: safeScale,
           hasBakedMatte: hasBakedMatteLayer,
+          prefetchHighlight: phase === "visible-playback" || phase === "interactive-preview",
           rasterizeBeat: async (beat, spec) => {
             const beatLayer = createKineticBeatTextLayer(
               layer, beat, spec.outputWidthPx, spec.outputHeightPx, spec.padPx,
@@ -1473,7 +1477,7 @@ export class NativeRasterBridge {
               });
               throw err;
             }
-            const assetId = `native-text:${spec.cacheKey}`;
+            const assetId = `native-text:${spec.cacheKey}${rendered.isFallbackFont ? ":fallback" : ""}`;
             const bitmapBytes = Math.max(
               0,
               (rendered.width || totalW) * (rendered.height || totalH) * 4,
@@ -1515,6 +1519,7 @@ export class NativeRasterBridge {
               widthPx: asset.width,
               heightPx: asset.height,
               padPx: spec.padPx,
+              fontResolved: asset.fontResolved,
             };
           },
         });

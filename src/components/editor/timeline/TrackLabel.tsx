@@ -17,6 +17,7 @@ import {
   TrackVideoIcon,
   TrackAudioIcon,
   TrackTextIcon,
+  TrackCaptionIcon,
   TrackImageIcon,
   TrackFiltersIcon,
   TrackEffectsIcon,
@@ -66,7 +67,7 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
   onContextMenu,
 }) => {
   const { t } = useI18n();
-  const { tracks, clips, gaps, mainVideoTrackId } = useTimelineStore();
+  const { tracks, clips, captionTracks, gaps, mainVideoTrackId } = useTimelineStore();
   const { selectedTrackId, selectTrack } = useUIStore();
   const visualSpec =
     visualSpecProp ??
@@ -79,7 +80,12 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
   const isEmpty = !clips.some((c) => c.trackId === track.id);
   const hasGaps = gaps.some((g) => g.trackId === track.id && !g.protected);
   const isSelected = selectedTrackId === track.id;
-  const TrackRoleIcon = TRACK_ROLE_ICONS[visualSpec.role];
+  const isCaptionLane = track.type === "text" && (
+    clips.some((clip) => clip.trackId === track.id && clip.kind === "text" && "textRole" in clip && clip.textRole === "caption") ||
+    captionTracks.some((caption) => caption.timelineTrackId === track.id)
+  );
+  const TrackRoleIcon = isCaptionLane ? TrackCaptionIcon : TRACK_ROLE_ICONS[visualSpec.role];
+  const roleLabel = isCaptionLane ? t("captions.title") : visualSpec.label;
 
   return (
     <div
@@ -107,8 +113,9 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
       <span
         data-testid={`track-${track.id}-visual-role`}
         className={`pointer-events-none inline-flex h-6 w-6 shrink-0 items-center justify-center rounded ${visualSpec.tone === "primary" ? "text-accent-primary" : visualSpec.tone === "secondary" ? "text-accent-primary/70" : visualSpec.tone === "audio" ? "text-text-muted" : "text-accent-soft/75"}`}
-        aria-label={visualSpec.label}
-        title={visualSpec.label}
+        role="img"
+        aria-label={roleLabel}
+        title={roleLabel}
       >
         <TrackRoleIcon className="h-4 w-4" aria-hidden="true" />
       </span>

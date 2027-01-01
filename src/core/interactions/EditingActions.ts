@@ -51,6 +51,8 @@ import {
 } from "@/lib/timeline/timelineViewport";
 import { getClipDisplayName } from "@/lib/timeline/clipName";
 import { perfLogService } from "@/services/perfLogService";
+import { isCaptionProjection } from "@/core/captions/captionOwnership";
+import { DeleteCaptionBarsCommand } from "@/core/captions/captionBarEdits";
 
 // ---------------------------------------------------------------------------
 // Timeline edit telemetry types
@@ -284,10 +286,10 @@ export class EditingActions {
     return { success: true, childClipIds: childIds };
   }
 
-  /** Delete selected clips with ripple closure, or lift them while preserving time. */
+  /** Delete selected clips, preserving time unless ripple deletion is explicitly requested. */
   static deleteSelection(
     clipIds: string[],
-    lift = false,
+    lift = true,
   ): DeleteSelectionResult | null {
     const timeline = useTimelineStore.getState();
     const selected = timeline.clips.filter(
@@ -302,8 +304,10 @@ export class EditingActions {
     const history = useHistoryStore.getState();
 
     if (lift) {
-      history.beginTransaction("Lift Delete Clips");
-      selected.forEach((clip) =>
+      history.beginTransaction("Delete Clips");
+      const captionIds = selected.filter(isCaptionProjection).map((clip) => clip.id);
+      if (captionIds.length) history.execute(new DeleteCaptionBarsCommand(captionIds));
+      selected.filter((clip) => !isCaptionProjection(clip)).forEach((clip) =>
         history.execute(new DeleteClipCommand(clip.id)),
       );
       history.commitTransaction();

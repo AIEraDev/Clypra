@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useCaptionGenerationStore } from "@/store/captionGenerationStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { useTransportControls } from "@/hooks/usePlaybackClock";
@@ -37,9 +38,10 @@ import {
   UpdateClipCommand,
 } from "@/core/history/commands";
 import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
-import { KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle } from "@/features/subtitles/kineticCaptions";
+import { findCaptionMotionStyle, KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle } from "@/features/subtitles/kineticCaptions";
 import { applyGeneratedKineticCaptions, createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { editCaptionTrack } from "@/core/captions/captionBarEdits";
+import { sourceRangeToClipTimeline } from "@/core/timeline/sourceTime";
 import { captionSpeechWords } from "@/features/subtitles/captionSpeechWords";
 import { runKineticDirector, type DirectorIntensity, type DirectorProposal } from "@/features/subtitles/kineticDirector";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
@@ -861,7 +863,7 @@ export function useCaptionsTab() {
       return;
     }
     const kineticStyle = pacingPreset === "kinetic"
-      ? KINETIC_CAPTION_PACK.find((style) => style.id === kineticPresetId)
+      ? findCaptionMotionStyle(kineticPresetId)
       : undefined;
     if (pacingPreset === "kinetic" && !kineticStyle) {
       setErrorMsg(translate("captions.generate.reasonSelectKineticStyle"));
@@ -932,6 +934,10 @@ export function useCaptionsTab() {
       let lastClipError: string | null = null;
 
       for (const mediaClip of selectedMediaClips) {
+        if (useCaptionGenerationStore.getState().status === "cancelling") {
+          wasCancelled = true;
+          break;
+        }
         const asset = mediaAssets.find(
           (a) => a.id === (mediaClip as any).mediaId,
         );
@@ -970,6 +976,10 @@ export function useCaptionsTab() {
         }
 
         try {
+          if (useCaptionGenerationStore.getState().status === "cancelling") {
+            wasCancelled = true;
+            break;
+          }
           progressSetter(`Transcribing "${displayName}"…`);
           const rawSegments = await invoke<any[]>("generate_auto_captions", {
             videoPath: asset.path,
@@ -978,7 +988,7 @@ export function useCaptionsTab() {
             jobId,
           });
 
-          if (!isSameProject()) {
+          if (!isSameProject() || useCaptionGenerationStore.getState().status === "cancelling") {
             wasCancelled = true;
             break;
           }
@@ -1039,29 +1049,18 @@ export function useCaptionsTab() {
           // Run Smart NLE Segmentation with selected pacing preset
           progressSetter("Applying smart subtitle segmentation…");
           const segmentedCues = segmentWordTimestamps(allWords, {
-            preset: pacingPreset,
+            preset: kineticStyle?.mode === "word-highlight" ? "phrase" : pacingPreset,
             maxLines: 1,
-            maxWordsPerCue: pacingPreset === "kinetic" ? 3 : 5,
+            maxWordsPerCue: kineticStyle?.preferredWordsPerCue ?? (pacingPreset === "kinetic" ? 3 : 5),
+            ...(kineticStyle?.mode === "word-highlight" ? { maxCharsPerLine: 36 } : {}),
           });
 
-          const clipStartSec = mediaClip.startTime;
-          const clipTrimInSec = (mediaClip as any).trimIn || 0;
-          const clipDurationSec = mediaClip.duration;
-
           segmentedCues.forEach((sc, idx) => {
-            const cueStartSec = sc.startMs / 1000;
-            const cueEndSec = sc.endMs / 1000;
-            const relativeStartSec = cueStartSec - clipTrimInSec;
-            const relativeEndSec = cueEndSec - clipTrimInSec;
-            const overlapStartSec = Math.max(0, relativeStartSec);
-            const overlapEndSec = Math.min(clipDurationSec, relativeEndSec);
-
-            // Whisper timestamps are source-relative. A cue can straddle the
-            // media clip's trim boundary, so clamp the overlap instead of
-            // dropping it and falsely reporting that no speech was detected.
-            if (overlapEndSec > overlapStartSec) {
-              const finalStartSec = clipStartSec + overlapStartSec;
-              const finalDurationSec = overlapEndSec - overlapStartSec;
+            const range = sourceRangeToClipTimeline(mediaClip, sc.startMs / 1000, sc.endMs / 1000);
+            // Transcript timestamps are source-relative, including on retimed clips.
+            if (range) {
+              const finalStartSec = range.start;
+              const finalDurationSec = range.end - range.start;
               const finalEndSec = finalStartSec + finalDurationSec;
 
               const cueId = `caption-${Date.now()}-${mediaClip.id}-${idx}`;
@@ -1182,7 +1181,7 @@ export function useCaptionsTab() {
         }
       }
 
-      if (!isSameProject()) {
+      if (!isSameProject() || wasCancelled || useCaptionGenerationStore.getState().status === "cancelling") {
         return;
       }
 
@@ -1358,7 +1357,7 @@ export function useCaptionsTab() {
         cues: activeTrack.cues.map((item) => item.id === cue.id ? updatedCue : item),
       };
       const preset =
-        KINETIC_CAPTION_PACK.find((item) => item.id === kineticGroup.presetId) ??
+        findCaptionMotionStyle(kineticGroup.presetId) ??
         KINETIC_CAPTION_PACK[0];
       const run = createKineticCaptionRun(
         baseTrack,
@@ -1475,7 +1474,7 @@ export function useCaptionsTab() {
         if (projection) history.execute(new DeleteClipCommand(projection.id));
       } else {
         const preset =
-          KINETIC_CAPTION_PACK.find((item) => item.id === group.presetId) ??
+          findCaptionMotionStyle(group.presetId) ??
           KINETIC_CAPTION_PACK[0];
         const run = createKineticCaptionRun(
           nextTrackBase,
@@ -1548,7 +1547,7 @@ export function useCaptionsTab() {
   ) => {
     if (!activeTrack || accepted.length === 0) return;
     const style =
-      KINETIC_CAPTION_PACK.find((preset) => preset.id === kineticPresetId) ??
+      findCaptionMotionStyle(kineticPresetId) ??
       KINETIC_CAPTION_PACK[0];
     const history = useHistoryStore.getState();
     let nextTrack = activeTrack;

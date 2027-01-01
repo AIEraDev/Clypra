@@ -330,6 +330,8 @@ export async function paintCanvasLayersToCanvas(
         outputHeightPx: projectHeight,
         hasBakedMatte: false,
         cache: browserKineticCache,
+        onEvict: (entry) => { browserKineticAssets.delete(entry.cacheKey); },
+        prefetchHighlight: phase === "visible-playback" || phase === "interactive-preview",
         rasterizeBeat: async (beat, spec) => {
           const beatLayer = createKineticBeatTextLayer(
             layer, beat, projectWidth, projectHeight, spec.padPx,
@@ -340,7 +342,8 @@ export async function paintCanvasLayersToCanvas(
             deferTelemetry: true,
           });
           browserKineticAssets.set(spec.cacheKey, asset);
-          return { assetId: spec.cacheKey, widthPx: asset.width, heightPx: asset.height, padPx: spec.padPx };
+          return { assetId: spec.cacheKey, widthPx: asset.width, heightPx: asset.height, padPx: spec.padPx,
+            fontResolved: asset.fontResolved };
         },
       });
       kineticSnapshotsByLayerId.set(layer.layerId, result.snapshots);
@@ -1160,6 +1163,7 @@ function buildNativeTextKeyObject(
   );
 
   return {
+    preserveRasterBounds: layer.preserveRasterBounds,
     layerId: layer.layerId,
     text: resolvePreviewText(layer.text),
     textRuns: layer.textRuns,
@@ -1869,15 +1873,15 @@ export async function rasterizeTextLayerForNative(
       // render loop for 1000ms if a font is loading; use a bounded budget (25ms)
       // and fall back to browser font so playback continues smoothly at 60fps.
       const fontWaitBudgetMs = options.phase === "visible-playback" ? 25 : 750;
-      const fontsReadyBudgetMs =
-        options.phase === "visible-playback" ? 15 : 250;
       try {
         const loadResult = await boundedPreviewWait(
           getFontLoader().ensureFont(fontDescriptor),
           fontWaitBudgetMs,
           `font "${fontDescriptor.family}"`,
         );
-        if (typeof document !== "undefined" && document.fonts) {
+        // The loader already waits for the requested face. Avoid waiting for
+        // unrelated document fonts before painting a caption.
+        if (!loadResult?.loaded && typeof document !== "undefined" && document.fonts) {
           const style = fontDescriptor.style ?? "normal";
           const weight = fontDescriptor.weight ?? 400;
           const canonicalFamily = resolveCanonicalFamily(fontDescriptor.family);
@@ -1885,11 +1889,6 @@ export async function rasterizeTextLayerForNative(
             document.fonts.load(`${style} ${weight} 16px "${canonicalFamily}"`),
             fontWaitBudgetMs,
             `document.fonts.load(${canonicalFamily}, ${weight})`,
-          );
-          await boundedPreviewWait(
-            document.fonts.ready,
-            fontsReadyBudgetMs,
-            "document.fonts.ready",
           );
         }
         if (!loadResult?.loaded && !getFontLoader().isLoaded(fontDescriptor)) {
@@ -2190,6 +2189,7 @@ export async function rasterizeTextLayerForNative(
   const croppedPlainText =
     !croppedTemplate &&
     !hasActiveMotionPhase &&
+    !layer.preserveRasterBounds &&
     getTextRenderKind(layer) === "plain" &&
     !layer.background &&
     !(layer as { backgroundColor?: string }).backgroundColor

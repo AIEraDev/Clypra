@@ -3,9 +3,10 @@ import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { Contrast, RotateCcw, Type } from "lucide-react";
 import { ClypraColorPicker } from "@clypra/ui-color-picker";
 import { PropertySlider } from "@/components/editor/properties/primitives/PropertySlider";
-import { FONT_OPTIONS } from "./useCaptionsTab";
+import { BUNDLED_FONT_FAMILIES } from "@/core/fonts/bundledFontAssets";
 import type { CaptionTypographyProps } from "./types";
 import { useI18n } from "@/i18n";
+import { preloadCaptionFont } from "@/core/fonts/captionFontPreload";
 
 /**
  * Section C — Custom typography designer.
@@ -125,12 +126,15 @@ export const CaptionTypography: React.FC<CaptionTypographyProps> = ({
               size="xs"
               aria-label="Font Family"
               value={fontFamily}
-              options={FONT_OPTIONS.map((f) => ({
+              options={BUNDLED_FONT_FAMILIES.map((f) => ({
                 value: f,
                 label: f,
                 style: { fontFamily: f },
               }))}
-              onChange={(val) => onStyleChange({ fontFamily: val })}
+              onChange={(val) => {
+                preloadCaptionFont({ family: val, weight: fontWeight, style: "normal" });
+                onStyleChange({ fontFamily: val });
+              }}
             />
           </div>
 

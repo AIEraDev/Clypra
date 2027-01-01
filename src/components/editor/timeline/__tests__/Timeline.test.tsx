@@ -5,6 +5,7 @@ import { Timeline } from "../Timeline";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
+import { useHistoryStore } from "@/store/historyStore";
 import {
   TIMELINE_CLIP_START_OFFSET_PX,
   timelineTimeToPixel,
@@ -531,6 +532,26 @@ describe("Timeline drag interactions", () => {
       ],
       recentProjects: [],
     });
+  });
+
+  it.each(["Delete", "Backspace"].flatMap((key) => [
+    { key, selected: ["c1"], remaining: [["c2", 3], ["c3", 5]] },
+    { key, selected: ["c1", "c2"], remaining: [["c3", 5]] },
+  ]))("removes $selected without rippling on $key", ({ key, selected, remaining }) => {
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    useHistoryStore.getState().clear();
+    useTimelineStore.setState((state) => ({ captionTracks: [], gaps: [], transitions: [],
+      clips: [...state.clips, { ...state.clips[1], id: "c3", startTime: 5 }] }));
+    useUIStore.setState({ selectedClipIds: selected, selectedGapId: null, selectedTransitionId: null,
+      showExportModal: false, showNewProjectModal: false, showSettingsModal: false,
+      showTransferModal: false, showAccountModal: false, pasteAttributesDialogOpen: false });
+    render(<Timeline />);
+    fireEvent.keyDown(window, { key });
+    expect(useTimelineStore.getState().clips.map((clip) => [clip.id, clip.startTime])).toEqual(remaining);
+    act(() => useHistoryStore.getState().undo());
+    expect(useTimelineStore.getState().clips.map((clip) => clip.id).sort()).toEqual(["c1", "c2", "c3"]);
+    useHistoryStore.getState().clear();
+    focus.mockRestore();
   });
 
   const setupRects = (container: HTMLElement) => {

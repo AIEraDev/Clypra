@@ -1,12 +1,12 @@
 import type { TextClip } from "@/types";
 import { DEFAULT_CAPTION_STYLE, TICKS_PER_SECOND, type CaptionTrack } from "@/types/captions";
-import { KINETIC_CAPTION_PACK } from "./kineticCaptions";
+import { findCaptionMotionStyle } from "./kineticCaptions";
 import { createKineticCaptionRun } from "./kineticCaptionGroups";
 
 /** Re-solve an independent layer after text edits, without consulting caption tracks. */
 export function updateConvertedKineticText(clip: TextClip, text: string): TextClip {
   const plan = clip.resolvedChoreography;
-  const style = KINETIC_CAPTION_PACK.find((preset) => preset.id === clip.presetId);
+  const style = findCaptionMotionStyle(clip.presetId);
   if (!clip.convertedKinetic || !plan || !style) return { ...clip, text };
   if (!text.trim()) return { ...clip, text, resolvedChoreography: { ...plan, beats: [] } };
   const cueId = "independent-text";
