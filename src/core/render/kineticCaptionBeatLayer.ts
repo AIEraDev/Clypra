@@ -1,0 +1,70 @@
+import { segmentGraphemes, type ResolvedBeat } from "@clypra-studio/engine";
+import type { EvaluatedTextLayer } from "@/core/evaluation/types";
+import type { TextRun } from "@/types";
+import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
+
+/** Build a plain raster layer from a solved beat, without re-entering caption rendering. */
+export function createKineticBeatTextLayer(
+  layer: EvaluatedTextLayer,
+  beat: ResolvedBeat,
+  outputWidth: number,
+  outputHeight: number,
+  padPx: number,
+): EvaluatedTextLayer {
+  const fontSize = Math.max(12, Math.round(beat.style.fontSizeFractionOfHeight * outputHeight));
+  const graphemes = segmentGraphemes(beat.text);
+  const runs: TextRun[] = beat.spans.map((span) => ({
+    start: graphemes.slice(0, span.start).join("").length,
+    end: graphemes.slice(0, span.end).join("").length,
+    style: {
+      fontFamily: span.fontFamily ? resolveCanonicalFamily(span.fontFamily) : undefined,
+      fontWeight: span.fontWeight,
+      fontStyle: span.fontStyle,
+      fontSizeScale: span.fontSizeScale,
+      color: span.color,
+    },
+  }));
+  return {
+    ...layer,
+    layerId: `${layer.layerId}:${beat.beatId}`,
+    clipKind: "text",
+    text: beat.text,
+    width: Math.max(16, Math.round(beat.placement.maxWidth * outputWidth)) + padPx * 2,
+    height: Math.max(16, Math.round(beat.placement.maxHeight * outputHeight)) + padPx * 2,
+    baseWidth: undefined,
+    baseHeight: undefined,
+    maxWidth: undefined,
+    x: 0,
+    y: 0,
+    fontFamily: resolveCanonicalFamily(beat.style.fontFamily),
+    fontWeight: beat.style.fontWeight,
+    fontStyle: "normal",
+    textTransform: "none",
+    textDecoration: "none",
+    fontSize,
+    color: beat.style.color,
+    textAlign: "center",
+    textRuns: runs,
+    ...(layer.textRole === "caption" ? {
+      stroke: { color: "#111827", width: Math.max(1, fontSize * 0.035) },
+      shadow: { color: "rgba(0,0,0,0.55)", blur: fontSize * 0.09, offsetX: 0, offsetY: fontSize * 0.04 },
+      background: undefined,
+    } : {}),
+    captionCue: undefined,
+    captionPreset: undefined,
+    captionTimeMs: undefined,
+    activeWordIndex: undefined,
+    textRole: undefined,
+    wordTiming: undefined,
+    motion: undefined,
+    motionInProgress: undefined,
+    motionOutProgress: undefined,
+    motionLoopProgress: undefined,
+    textFinishing: undefined,
+    cinematicMotion: undefined,
+    styleId: undefined,
+    templateId: undefined,
+    templateSnapshot: undefined,
+    templateControlValues: undefined,
+  };
+}

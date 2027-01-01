@@ -178,8 +178,8 @@ describe("NativeRasterBridge", () => {
     bridge.dispose();
   });
 
-  it("rasterizes retained kinetic beats as plain beat text instead of template defaults", async () => {
-    (globalThis as any).__CLYPRA_KINETIC_V1 = true;
+  it.each([true, false])("rasterizes retained kinetic caption beats with dev flag %s", async (flag) => {
+    (globalThis as any).__CLYPRA_KINETIC_V1 = flag;
     const artifact = createIntroPopV1Template();
     const plan = solveKineticChoreography(artifact.document.choreography!, {
       text: "User supplied kinetic copy",
@@ -204,17 +204,21 @@ describe("NativeRasterBridge", () => {
     const bridge = new NativeRasterBridge();
     await bridge.rasterize({
       visualLayers: [{
-        layerType: "text", layerId: "kinetic", clipKind: "text-template",
+        layerType: "text", layerId: "kinetic", clipKind: "text-template", textRole: "caption",
         text: "User supplied kinetic copy", width: 500, height: 100,
-        x: 0, y: 0, opacity: 1, zIndex: 1, time: 0.2,
+        x: 0, y: 0, opacity: 1, zIndex: 1, time: 8.2, clipStartTime: 8,
+        captionCue: { id: "original", text: "Original caption", words: [], startMs: 0, endMs: 5000 },
         templateSnapshot: artifact, templateControlValues: {}, resolvedChoreography: plan,
       }],
-      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+      metadata: { canvasWidth: 1080, canvasHeight: 1920 },
     } as unknown as EvaluatedScene, { frameKey: 0 });
     expect(mocks.rasterizeText).toHaveBeenCalled();
     for (const [layer] of mocks.rasterizeText.mock.calls) {
       expect(layer.clipKind).toBe("text");
       expect(layer.templateSnapshot).toBeUndefined();
+      expect(layer.captionCue).toBeUndefined();
+      expect(layer.captionPreset).toBeUndefined();
+      expect(layer.fontSize).toBe(Math.max(12, Math.round(plan.beats[0].style.fontSizeFractionOfHeight * 1920)));
       expect(layer.text).not.toContain("STOP SCROLLING");
     }
     bridge.dispose();

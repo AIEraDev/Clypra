@@ -37,8 +37,8 @@ import {
   UpdateClipCommand,
 } from "@/core/history/commands";
 import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
-import { KINETIC_CAPTION_PACK } from "@/features/subtitles/kineticCaptions";
-import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
+import { KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle } from "@/features/subtitles/kineticCaptions";
+import { applyGeneratedKineticCaptions, createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { runKineticDirector, type DirectorIntensity, type DirectorProposal } from "@/features/subtitles/kineticDirector";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useTemplateStore } from "@/features/text-templates/templateStore";
@@ -93,7 +93,7 @@ export const FONT_OPTIONS = [...BUNDLED_FONT_FAMILIES];
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useCaptionsTab() {
-  const { t } = useI18n();
+  const { t, t: translate } = useI18n();
   // ── Store subscriptions ────────────────────────────────────────────────────
   const {
     captionTracks,
@@ -857,6 +857,8 @@ export function useCaptionsTab() {
     activeJobIdSetter: (v: string | null) => void,
     pacingPreset: CaptionPacingPreset,
     useCustomTypography = false,
+    kineticPresetId: string | null = null,
+    reduceKineticMotion = false,
   ) => {
     const model = captionSettings.activeModel || "tiny";
     const language = captionSettings.language || "auto";
@@ -869,6 +871,13 @@ export function useCaptionsTab() {
       setErrorMsg(
         "Choose a published caption style before generating captions.",
       );
+      return;
+    }
+    const kineticStyle = pacingPreset === "kinetic"
+      ? KINETIC_CAPTION_PACK.find((style) => style.id === kineticPresetId)
+      : undefined;
+    if (pacingPreset === "kinetic" && !kineticStyle) {
+      setErrorMsg(translate("captions.generate.reasonSelectKineticStyle"));
       return;
     }
 
@@ -1191,6 +1200,16 @@ export function useCaptionsTab() {
       }
 
       if (generatedCues.length > 0) {
+        const generatedTrack = {
+          ...captionTrack,
+          cues: [...generatedCues].sort((a, b) => a.startTicks - b.startTicks),
+        };
+        const kineticResult = kineticStyle
+          ? applyGeneratedKineticCaptions(
+              generatedTrack, generatedTimelineClips, applyReduceMotionToCaptionStyle(kineticStyle, reduceKineticMotion),
+              canvasWidth, canvasHeight, project?.frameRate ?? 30,
+            )
+          : null;
         const history = useHistoryStore.getState();
         dlog.info(
           "text",
@@ -1232,7 +1251,12 @@ export function useCaptionsTab() {
               "Auto-Generate Captions",
             ),
           );
-          history.execute(new BatchAddClipsCommand(generatedTimelineClips));
+          if (kineticResult) {
+            history.execute(new UpdateCaptionTrackCommand(
+              generatedTrack, kineticResult.track, "Apply Kinetic Caption Style",
+            ));
+          }
+          history.execute(new BatchAddClipsCommand(kineticResult?.clips ?? generatedTimelineClips));
           history.commitTransaction();
           dlog.info(
             "text",

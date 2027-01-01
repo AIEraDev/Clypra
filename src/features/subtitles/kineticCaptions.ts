@@ -64,6 +64,7 @@ export const KINETIC_CAPTION_PACK: readonly KineticCaptionStyle[] = [
     techniques: ["word-pop-in", "exit-motion"],
     fontFamily: "Inter",
     fontLicense: "SIL OFL 1.1",
+    highlightColor: "#FFD166",
     inMotion: "spring-pop-in",
     activeWordMotion: "scale-1.10-bold",
     outMotion: "blur-out",
@@ -336,6 +337,11 @@ export function applyReduceMotionToCaptionStyle(
     wordTiming: applyReduceMotionToWordTiming(style.wordTiming),
   };
 }
+
+/** Styles available for new edits. The full pack remains for saved projects. */
+export const KINETIC_CAPTION_PRESETS: readonly KineticCaptionStyle[] = [
+  KINETIC_CAPTION_PACK[0],
+];
 
 /**
  * Release 12l: Validate readability rules (words/sec, safe zone bounds, key word density).

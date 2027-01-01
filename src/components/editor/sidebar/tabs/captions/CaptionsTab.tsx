@@ -29,6 +29,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
   const [isCustomCaptionStyleSelected, setIsCustomCaptionStyleSelected] =
     useState(false);
   const [selectedKineticPresetId, setSelectedKineticPresetId] = useState<string | null>(null);
+  const [reduceKineticMotion, setReduceKineticMotion] = useState(false);
   const [savedDesigns, setSavedDesigns] = useState<CustomCaptionStyle[]>([]);
   const [selectedDesignId, setSelectedDesignId] = useState<string | null>(null);
 
@@ -75,6 +76,9 @@ export const CaptionsTab: React.FC<TabProps> = () => {
               catalogStatus={ctx.captionCatalogStatus}
               catalogError={ctx.captionCatalogError}
               selectedTemplateId={ctx.selectedTemplateId}
+              selectedKineticId={selectedKineticPresetId}
+              reduceKineticMotion={reduceKineticMotion}
+              onReduceKineticMotionChange={setReduceKineticMotion}
               isApplyingTemplate={ctx.isApplyingTemplate}
               onApplyTemplate={(template) => {
                 if (!template) {
@@ -155,7 +159,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                   selectedModel={ctx.selectedModel}
                   captionLanguage={ctx.captionSettings.language || "auto"}
                   isModelDownloaded={ctx.isModelDownloaded}
-                  hasSelectedTemplate
+                  hasSelectedTemplate={!!selectedKineticPresetId}
                   hasSelectedMediaClips={ctx.selectedMediaClips.length > 0}
                   pacingPreset="kinetic"
                   pacingOptions={[]}
@@ -164,6 +168,9 @@ export const CaptionsTab: React.FC<TabProps> = () => {
                       progressSetter,
                       activeJobIdSetter,
                       "kinetic",
+                      false,
+                      selectedKineticPresetId,
+                      reduceKineticMotion,
                     )
                   }
                   onPacingChange={() => undefined}

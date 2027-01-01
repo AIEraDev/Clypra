@@ -62,7 +62,7 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
     : !hasSelectedMediaClips
       ? t("captions.generate.reasonSelectClip")
       : !hasSelectedTemplate
-        ? t("captions.generate.reasonSelectStyle")
+        ? t(mode === "kinetic" ? "captions.generate.reasonSelectKineticStyle" : "captions.generate.reasonSelectStyle")
         : null;
   const isButtonDisabled = isGenerating || Boolean(disabledReason);
   const modelLabel = selectedModel

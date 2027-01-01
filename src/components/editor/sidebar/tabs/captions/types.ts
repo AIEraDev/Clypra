@@ -19,6 +19,9 @@ export interface CaptionStylePickerProps {
   catalogStatus: string;
   catalogError: string | null;
   selectedTemplateId: string | null;
+  selectedKineticId: string | null;
+  reduceKineticMotion: boolean;
+  onReduceKineticMotionChange: (value: boolean) => void;
   isApplyingTemplate: boolean;
   onApplyTemplate: (template: TemplateDefinition | null) => Promise<void>;
   onKineticStyleApplied: (styleId: string | null) => void;

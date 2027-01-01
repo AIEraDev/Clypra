@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CaptionTrack } from "@/types/captions";
-import { KINETIC_CAPTION_PACK } from "../kineticCaptions";
-import { createKineticCaptionRun } from "../kineticCaptionGroups";
+import { KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle } from "../kineticCaptions";
+import { applyGeneratedKineticCaptions, createKineticCaptionRun } from "../kineticCaptionGroups";
+import { createTextClip } from "@/lib/text/textClip";
 
 const track: CaptionTrack = {
   id: "track-1",
@@ -28,6 +29,22 @@ const track: CaptionTrack = {
 };
 
 describe("createKineticCaptionRun", () => {
+  it("attaches the selected style and solved timing to generated projections", () => {
+    const clip = createTextClip({
+      trackId: "timeline-captions", startTime: 0, duration: 1, text: "One",
+      canvasWidth: 1920, canvasHeight: 1080, textRole: "caption",
+    });
+    clip.captionCueId = "cue-1";
+    const style = applyReduceMotionToCaptionStyle(KINETIC_CAPTION_PACK[0], true);
+    const result = applyGeneratedKineticCaptions(track, [clip], style, 1920, 1080, 30);
+    expect(result.clips[0].presetId).toBe(style.id);
+    expect(result.clips[0].captionGroupId).toBe(result.track.kineticGroups?.[0].id);
+    expect(result.clips[0].resolvedChoreography?.beats.length).toBeGreaterThan(0);
+    expect(result.clips[0].resolvedChoreography?.beats.every(
+      (beat) => beat.inDurationTicks === 0 && beat.outDurationTicks === 0,
+    )).toBe(true);
+  });
+
   it("stores one solved plan and one group for a contiguous cue run", () => {
     const result = createKineticCaptionRun(
       track,

@@ -43,7 +43,7 @@ import {
   type NativeTextRasterAsset,
 } from "@/components/editor/preview/nativeTextPreview";
 import { normalizeFontSize } from "@/lib/utils/fixedSizing";
-import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
+import { createKineticBeatTextLayer } from "@/core/render/kineticCaptionBeatLayer";
 export type TextRenderTracePhase =
   | "session-prewarm"
   | "text-prefetch"
@@ -1417,7 +1417,7 @@ export class NativeRasterBridge {
     for (const layer of layers) {
       const plan = (layer as { resolvedChoreography?: ResolvedChoreographyPlan })
         .resolvedChoreography;
-      if (kineticFlagOn && plan && Array.isArray(plan.beats)) {
+      if ((kineticFlagOn || layer.textRole === "caption") && plan && Array.isArray(plan.beats)) {
         const requestsBehind = plan.beats.some(
           (beat) => beat.layerPlaneIntent === "behind" || beat.layerPlane === "behind",
         );
@@ -1427,9 +1427,9 @@ export class NativeRasterBridge {
               "requires a baked subject matte (.clymatte). Bake the clip before exporting.",
           );
         }
-        const outW = Math.max(1, (scene as { canvasWidth?: number }).canvasWidth || 1920);
-        const outH = Math.max(1, (scene as { canvasHeight?: number }).canvasHeight || 1080);
-        const tTicks = Math.max(0, Math.round((layer.time ?? 0) * 1_000_000));
+        const outW = Math.max(1, scene.metadata.canvasWidth || 1920);
+        const outH = Math.max(1, scene.metadata.canvasHeight || 1080);
+        const tTicks = Math.max(0, Math.round(((layer.time ?? 0) - (layer.clipStartTime ?? 0)) * 1_000_000));
         const fps = plan.fps > 0 ? plan.fps : 30;
         const beatOut = await this.evaluateKineticBeatLayers({
           plan,
@@ -1440,31 +1440,11 @@ export class NativeRasterBridge {
           rasterScale: safeScale,
           hasBakedMatte: hasBakedMatteLayer,
           rasterizeBeat: async (beat, spec) => {
-            const boxW = Math.max(16, Math.round(beat.placement.maxWidth * spec.outputWidthPx));
-            const boxH = Math.max(16, Math.round(beat.placement.maxHeight * spec.outputHeightPx));
-            const totalW = boxW + spec.padPx * 2;
-            const totalH = boxH + spec.padPx * 2;
-            const beatLayer: NativeTextLayer = {
-              ...layer,
-              layerId: `${layer.layerId}:${beat.beatId}`,
-              // This is a retained beat bitmap. Strip template identity so it
-              // cannot fall back into TemplateRasterizerWorkerClient and draw
-              // the artifact's pinned default text.
-              clipKind: "text",
-              text: beat.text,
-              width: totalW,
-              height: totalH,
-              x: 0,
-              y: 0,
-              fontFamily: resolveCanonicalFamily(beat.style.fontFamily),
-              fontSize: Math.max(12, Math.round(beat.style.fontSizeFractionOfHeight * spec.outputHeightPx)),
-              fontWeight: beat.style.fontWeight,
-              color: beat.style.color,
-              textAlign: "center",
-              templateId: undefined,
-              templateSnapshot: undefined,
-              templateControlValues: undefined,
-            };
+            const beatLayer = createKineticBeatTextLayer(
+              layer, beat, spec.outputWidthPx, spec.outputHeightPx, spec.padPx,
+            );
+            const totalW = beatLayer.width;
+            const totalH = beatLayer.height;
             const jobStartedMs = performance.now();
             let rendered: NativeTextRasterAsset;
             try {

@@ -40,6 +40,7 @@ import { isGlyphAnimatedPreset } from "@/core/animation/glyphAnimator";
 import { resolveMotionPhaseDurations } from "@/core/animation/motionPresets";
 import { dlog } from "@/lib/devLog";
 import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
+import { createKineticBeatTextLayer } from "@/core/render/kineticCaptionBeatLayer";
 import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import { resolveKineticBeatLayersAt, type KineticBeatLayerSnapshot, type RetainedKineticBeatEntry } from "@/core/render/kineticBeatLayers";
 
@@ -358,36 +359,23 @@ export async function paintCanvasLayersToCanvas(
   const projectHeight = Math.max(1, scene.metadata.canvasHeight || canvas.height || 1080);
   const kineticSnapshotsByLayerId = new Map<string, KineticBeatLayerSnapshot[]>();
   const kineticLayerIds = new Set<string>();
-  if (isKineticV1DevEnabled()) {
+  {
     for (const layer of textLayers) {
       const plan = (layer as EvaluatedTextLayer & { resolvedChoreography?: import("@clypra-studio/engine").ResolvedChoreographyPlan }).resolvedChoreography;
-      if (!plan?.beats?.length) continue;
+      if (!plan?.beats?.length || (!isKineticV1DevEnabled() && layer.textRole !== "caption")) continue;
       kineticLayerIds.add(layer.layerId);
       const result = await resolveKineticBeatLayersAt({
         plan,
-        tTicks: Math.max(0, Math.round((layer.time ?? 0) * 1_000_000)),
+        tTicks: Math.max(0, Math.round(((layer.time ?? 0) - (layer.clipStartTime ?? 0)) * 1_000_000)),
         fps: plan.fps || 30,
         outputWidthPx: projectWidth,
         outputHeightPx: projectHeight,
         hasBakedMatte: false,
         cache: browserKineticCache,
         rasterizeBeat: async (beat, spec) => {
-          const beatLayer: EvaluatedTextLayer = {
-            ...layer,
-            layerId: `${layer.layerId}:${beat.beatId}`,
-            clipKind: "text",
-            text: beat.text,
-            templateId: undefined,
-            templateSnapshot: undefined,
-            templateControlValues: undefined,
-            width: Math.max(16, Math.round(beat.placement.maxWidth * projectWidth)) + spec.padPx * 2,
-            height: Math.max(16, Math.round(beat.placement.maxHeight * projectHeight)) + spec.padPx * 2,
-            fontFamily: resolveCanonicalFamily(beat.style.fontFamily),
-            fontWeight: beat.style.fontWeight,
-            fontSize: Math.max(12, Math.round(beat.style.fontSizeFractionOfHeight * projectHeight)),
-            color: beat.style.color,
-            textAlign: "center",
-          };
+          const beatLayer = createKineticBeatTextLayer(
+            layer, beat, projectWidth, projectHeight, spec.padPx,
+          );
           const asset = await rasterizeTextLayerForNative(beatLayer, {
             phase,
             rendererPath: "webview-canvas",

@@ -4,9 +4,10 @@ import {
   solveKineticChoreography,
 } from "@clypra-studio/engine";
 import type { CaptionTrack, KineticCaptionGroup } from "@/types/captions";
+import type { TextClip } from "@/types";
 import type { BeatOverrideDelta } from "@clypra-studio/engine";
 import { generateId } from "@/lib/utils/id";
-import type { KineticCaptionStyle } from "./kineticCaptions";
+import { KINETIC_CAPTION_PRESETS, type KineticCaptionStyle } from "./kineticCaptions";
 
 export interface KineticCaptionRun {
   track: CaptionTrack;
@@ -45,8 +46,40 @@ export function createKineticCaptionRun(
   if (endTicks <= startTicks) throw new Error("Kinetic caption group timing is invalid.");
   const text = ordered.map((cue) => cue.text.trim()).filter(Boolean).join(" ");
   const templateSnapshot = createIntroPopV1Template();
-  const choreography = templateSnapshot.document.choreography;
-  if (!choreography) throw new Error("The retained kinetic renderer has no choreography spec.");
+  const baseChoreography = templateSnapshot.document.choreography;
+  if (!baseChoreography) throw new Error("The retained kinetic renderer has no choreography spec.");
+  const still = style.inMotion === "none";
+  const choreography = {
+    ...baseChoreography,
+    timing: {
+      ...baseChoreography.timing,
+      ...(still ? { inDurationTicks: 0, outDurationTicks: 0 } : {}),
+    },
+    emphasis: { ...baseChoreography.emphasis, enabled: !still },
+    placement: {
+      ...baseChoreography.placement,
+      presets: ["lower-center" as const],
+      avoidSubject: false,
+      allowBehindSubject: false,
+      behindSubjectBeatRule: "none" as const,
+    },
+    motion: {
+      ...baseChoreography.motion,
+      inStyle: still || style.inMotion.includes("fade")
+        ? "fade" as const
+        : style.inMotion.includes("blur")
+          ? "blur-in" as const
+          : style.inMotion.includes("rise") || style.inMotion.includes("slide") || style.inMotion.includes("glide")
+            ? "line-mask-reveal" as const
+            : "word-pop" as const,
+      outStyle: style.outMotion.includes("blur")
+        ? "blur-out" as const
+        : style.outMotion.includes("drop") || style.outMotion.includes("slide")
+          ? "slide-down" as const
+          : "fade" as const,
+    },
+  };
+  templateSnapshot.document.choreography = choreography;
 
   const resolvedChoreography = solveKineticChoreography(
     choreography,
@@ -58,6 +91,8 @@ export function createKineticCaptionRun(
       fps,
       accentColor: style.highlightColor,
       fontFamily: style.fontFamily,
+      placementMode: "lower-thirds",
+      behindSubjectEnabled: false,
     },
     {
       templateId: templateSnapshot.metadata.id,
@@ -65,6 +100,13 @@ export function createKineticCaptionRun(
       optionalCapabilities: templateSnapshot.document.optionalCapabilities,
     },
   );
+  if (still || style.id === KINETIC_CAPTION_PRESETS[0].id) {
+    resolvedChoreography.beats = resolvedChoreography.beats.map((beat) => ({
+      ...beat,
+      ...(still ? { inDurationTicks: 0, outDurationTicks: 0 } : {}),
+      motion: { ...beat.motion, inStyle: still ? "fade" : "word-pop", outStyle: still ? "fade" : "blur-out" },
+    }));
+  }
 
   const group: KineticCaptionGroup = {
     id: groupId,
@@ -112,4 +154,35 @@ export function createKineticCaptionRun(
 
 export function ticksToGroupDurationSeconds(startTicks: number, endTicks: number): number {
   return (endTicks - startTicks) / KINETIC_TICKS_PER_SECOND;
+}
+
+/** Attach the selected choreography to each newly generated caption projection. */
+export function applyGeneratedKineticCaptions(
+  sourceTrack: CaptionTrack,
+  clips: TextClip[],
+  style: KineticCaptionStyle,
+  canvasWidth: number,
+  canvasHeight: number,
+  fps: number,
+): { track: CaptionTrack; clips: TextClip[] } {
+  let track = sourceTrack;
+  const projections = clips.map((clip) => {
+    if (!clip.captionCueId) return clip;
+    const run = createKineticCaptionRun(
+      track, [clip.captionCueId], style, canvasWidth, canvasHeight, fps,
+    );
+    track = run.track;
+    return {
+      ...clip,
+      captionGroupId: run.group.id,
+      captionCueIds: run.cueIds,
+      presetId: style.id,
+      templateId: run.templateSnapshot.metadata.id,
+      templateSnapshot: run.templateSnapshot,
+      resolvedChoreography: run.group.resolvedChoreography,
+      kineticOverrides: run.group.kineticOverrides,
+      wordTiming: { ...style.wordTiming, enabled: true },
+    };
+  });
+  return { track, clips: projections };
 }
