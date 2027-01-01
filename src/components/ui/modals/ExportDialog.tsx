@@ -64,7 +64,7 @@ import {
   QUALITY_TIERS,
   resolveExportDimensions,
 } from "@/lib/export/exportDimensions";
-import { PRESET_CONFIGS, PRESET_ORDER } from "@/lib/export/exportPresets";
+import { PRESET_CONFIGS, PRESET_ORDER } from "@/core/export/exportPresets";
 import { SOCIAL_PLATFORM_PRESETS } from "@/features/social-shorts/platformPresets";
 
 // Lazy load video export functionality (code splitting)

@@ -67,7 +67,7 @@ describe("shared caption drawable source policy", () => {
   it("requires every drawable consumer to use the shared resolver", () => {
     const consumersByFile = [
       "src/components/editor/preview/nativeTextPreview.ts",
-      "src/components/editor/preview/nativeVideoPreview.ts",
+      "src/core/preview/nativeVideoPreview.ts",
       "src/components/editor/preview/NativeProgramPreview.tsx",
       "src/core/render/nativeRasterBridge.ts",
       "src/core/runtime/ProjectSession.ts",

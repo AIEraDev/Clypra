@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Clip, MediaAsset, Project, Track, TransitionTimelineItem } from "@/types";
 import { evaluateTimelineSceneCached } from "@/core/evaluation/evaluator";
 import type { CaptionTrack } from "@/types/captions";
-import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
+import { buildNativeFrameRequest } from "@/core/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame } from "@/lib/platform/tauri";
 import type { SubjectDetectionSample } from "./autoReframe";
 

@@ -13,7 +13,7 @@
 
 import type { Clip, Track, MediaAsset, Project, TransitionTimelineItem, Gap, TimelineMarker } from "@/types";
 import { evaluateTimelineSceneCached } from "@/core/evaluation/evaluator";
-import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
+import { buildNativeFrameRequest } from "@/core/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame } from "@/lib/platform/tauri";
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 

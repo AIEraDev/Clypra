@@ -3,7 +3,6 @@ import type { Clip, ClipKind, MediaAsset } from "@/types";
 import {
   CLIP_CAPABILITY_MATRIX,
   getClipCapabilities,
-  getVisiblePropertyTabs,
   resolveClipKind,
   type ClipCapabilities,
 } from "../capabilityRegistry";
@@ -56,47 +55,6 @@ describe("capabilityRegistry", () => {
     expect(withAudio.audio).toBe(true);
     expect(withoutAudio.audio).toBe(false);
 
-    const tabsWithAudio = getVisiblePropertyTabs("video", { hasAudioTrack: true });
-    const tabsWithoutAudio = getVisiblePropertyTabs("video", {
-      hasAudioTrack: false,
-    });
-
-    expect(tabsWithAudio.some((t) => t.id === "audio")).toBe(true);
-    expect(tabsWithoutAudio.some((t) => t.id === "audio")).toBe(false);
-  });
-
-  it("returns expected tabs for every ClipKind", () => {
-    expect(getVisiblePropertyTabs("text").map((t) => t.id)).toEqual([
-      "text",
-      "animation",
-      "subject",
-      "tracking",
-    ]);
-    expect(getVisiblePropertyTabs("text-template").map((t) => t.id)).toEqual([
-      "text",
-      "animation",
-      "subject",
-      "tracking",
-    ]);
-    expect(getVisiblePropertyTabs("audio").map((t) => t.id)).toEqual([
-      "basic",
-      "speed",
-      "voice-changer",
-    ]);
-    expect(getVisiblePropertyTabs("image").map((t) => t.id)).toEqual([
-      "image",
-      "animation",
-      "adjust",
-    ]);
-    expect(getVisiblePropertyTabs("sticker").map((t) => t.id)).toEqual([
-      "image",
-      "animation",
-      "adjust",
-    ]);
-    expect(getVisiblePropertyTabs("filter")).toEqual([]);
-    expect(getVisiblePropertyTabs("video-effect")).toEqual([]);
-    expect(getVisiblePropertyTabs("body-effect")).toEqual([]);
-    expect(getVisiblePropertyTabs(undefined)).toEqual([]);
   });
 
   it("resolves ClipKind from explicit kind and legacy fallbacks", () => {
@@ -146,7 +104,5 @@ describe("capabilityRegistry", () => {
     expect(caps.speed).toBe(false);
     expect(caps.text).toBe(false);
 
-    const tabs = getVisiblePropertyTabs("adjustment");
-    expect(tabs.map((t) => t.id)).toEqual(["adjust"]);
   });
 });

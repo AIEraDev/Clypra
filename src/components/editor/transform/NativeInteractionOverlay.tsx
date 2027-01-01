@@ -13,8 +13,8 @@ import {
   calculateTransform,
   getCornerResizePrimaryAxis,
   getDefaultConstraints,
-  type CornerResizePrimaryAxis,
 } from "./calculator";
+import type { CornerResizePrimaryAxis } from "@/core/interactions/transformTypes";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import {
   assembleBaseWidthForCommit,
@@ -37,7 +37,7 @@ import {
   getActivePreviewRoute,
   subscribeToActivePreviewRoute,
   type ProgramPreviewPresenter,
-} from "@/components/editor/preview/programPreviewPresenterState";
+} from "@/core/preview/programPreviewPresenterState";
 import { forceRepaintNativeProgramPreview } from "@/core/preview/previewRepaintCoordinator";
 import { dlog } from "@/lib/devLog";
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";

@@ -112,7 +112,7 @@ vi.mock("@/lib/cache/globalGPUCache", () => ({
   },
 }));
 
-vi.mock("@/components/editor/preview/previewMediaSync", () => ({
+vi.mock("@/core/preview/previewMediaSync", () => ({
   clearClipFilterCache: vi.fn(),
 }));
 

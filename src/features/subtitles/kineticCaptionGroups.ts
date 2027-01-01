@@ -15,6 +15,7 @@ import { speechWordsForCue, type CaptionSpeechWord } from "./captionSpeechWords"
 import { captionPlanHash, isCaptionProjection, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
 import { initialKineticCaptionTransform } from "@/core/captions/kineticCaptionTransform";
 import { composeWordHighlight, solveWordHighlightPages } from "./wordHighlightPlan";
+import { solveRevealBuildPages } from "./revealBuildPlan";
 import { partitionCaptionRun } from "./partitionCaptionRun";
 
 export interface KineticCaptionRun {
@@ -60,6 +61,7 @@ export function createKineticCaptionRun(
   const baseChoreography = templateSnapshot.document.choreography;
   if (!baseChoreography) throw new Error("The retained kinetic renderer has no choreography spec.");
   const still = style.inMotion === "none" || Boolean(existingGroup?.revealReducedMotion);
+  const buildReveal = style.revealModel === "build";
   const isRevealPreset = style.category === "caption-reveal";
   const revealWordsIndividually = isRevealPreset && style.activeWordMotion !== "line-wipe";
   const choreography = {
@@ -129,6 +131,20 @@ export function createKineticCaptionRun(
   };
   const solve = (overrides: Record<string, BeatOverrideDelta>) => {
     const plan = solveKineticChoreography(choreography, { ...inputs, overrides }, meta);
+    if (buildReveal) {
+      return solveRevealBuildPages(plan, choreography, ordered.map((cue) => {
+        const speech = speechWordsForCue(speechWords, cue);
+        return {
+          id: cue.id, text: cue.text,
+          startTicks: cue.startTicks - startTicks, endTicks: cue.endTicks - startTicks,
+          words: speech.map((word) => ({
+            ...word,
+            startTicks: Math.max(startTicks, word.startTicks) - startTicks,
+            endTicks: Math.min(endTicks, word.endTicks) - startTicks,
+          })),
+        };
+      }), { still, textColor: style.highlightColor ?? "#F8FAFC", fontFamily }, overrides);
+    }
     if (style.mode !== "word-highlight") {
       const highlight = findCaptionMotionStyle(existingGroup?.highlightStyleId);
       return highlight?.mode === "word-highlight"
@@ -171,7 +187,8 @@ export function createKineticCaptionRun(
     kineticOverrides: overrides,
     solverVersion: resolvedChoreography.solverVersion ?? KINETIC_SOLVER_VERSION,
     renderMode: "choreography",
-    ...(existingGroup && style.mode !== "word-highlight" && findCaptionMotionStyle(existingGroup.highlightStyleId)?.mode === "word-highlight"
+    ...(buildReveal ? { revealReducedMotion: still } : {}),
+    ...(existingGroup && !buildReveal && style.mode !== "word-highlight" && findCaptionMotionStyle(existingGroup.highlightStyleId)?.mode === "word-highlight"
       ? { highlightStyleId: existingGroup.highlightStyleId, highlightReducedMotion: existingGroup.highlightReducedMotion,
           revealReducedMotion: still } : {}),
     ...(style.mode === "word-highlight" ? {

@@ -14,7 +14,7 @@ import type {
   Project,
   TransitionTimelineItem,
 } from "../../types";
-import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
+import { buildNativeFrameRequest } from "@/core/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame } from "@/lib/platform/tauri";
 import { NativeRasterBridge } from "@/core/render/nativeRasterBridge";
 import type { SmartOverlayClip } from "@/types/smartOverlay";

@@ -1,11 +1,4 @@
 import type { Clip, ClipKind, MediaAsset } from "@/types";
-import {
-  AUDIO_TABS,
-  IMAGE_TABS,
-  TEXT_TABS,
-  VIDEO_TABS,
-} from "@/components/editor/properties/data";
-import type { PropertyTabsType } from "@/components/editor/properties/types";
 
 /**
  * Core property capabilities supported by a clip type across
@@ -265,42 +258,6 @@ export function getClipCapabilities(
 }
 
 /**
- * Return the ordered inspector tabs permitted for a `ClipKind`.
- */
-export function getVisiblePropertyTabs(
-  clipKind: ClipKind | undefined,
-  context: ClipCapabilityContext = {},
-): PropertyTabsType[] {
-  if (!clipKind) return [];
-
-  const caps = getClipCapabilities(clipKind, context);
-
-  if (caps.text) {
-    if (context.isCaption) return TEXT_TABS.filter((tab) => tab.id === "text");
-    return TEXT_TABS;
-  }
-  if (clipKind === "audio") {
-    return AUDIO_TABS;
-  }
-  if (clipKind === "video" || clipKind === "compound") {
-    return VIDEO_TABS.filter((tab) => tab.id !== "audio" || caps.audio);
-  }
-  if (clipKind === "adjustment") {
-    return VIDEO_TABS.filter((tab) => tab.id === "adjust");
-  }
-  if (
-    clipKind === "image" ||
-    clipKind === "sticker" ||
-    clipKind === "animated-overlay" ||
-    clipKind === "smart-overlay"
-  ) {
-    return IMAGE_TABS;
-  }
-
-  return [];
-}
-
-/**
  * Kinetic typography capability keys declared on v4+ templates and queried
  * across desktop (macOS/Windows/Linux) and mobile (iOS/Android) clients.
  * Extends the existing capabilityRegistry — never a parallel registry.
@@ -312,7 +269,8 @@ export type KineticCapabilityKey =
   | "text.springBezier"
   | "text.graphemeTracking"
   | "text.spans"
-  | "text.wordTimingsCanonical";
+  | "text.wordTimingsCanonical"
+  | "text.motion.riseSettle";
 
 export const KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH = 0.012 as const;
 
@@ -330,6 +288,7 @@ export function getClientKineticCapabilities(): Record<KineticCapabilityKey, boo
     "text.graphemeTracking": hasSegmenter,
     "text.spans": true,
     "text.wordTimingsCanonical": true,
+    "text.motion.riseSettle": true,
     maxBlurFractionOfWidth: KINETIC_MOBILE_MAX_BLUR_FRACTION_OF_WIDTH,
   };
 }

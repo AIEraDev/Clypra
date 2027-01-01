@@ -33,6 +33,7 @@ object KineticChoreographyRuntime {
         "text.graphemeTracking" to true,
         "text.spans" to true,
         "text.wordTimingsCanonical" to false,
+        "text.motion.riseSettle" to false,
         "maxBlurFractionOfWidth" to MOBILE_MAX_BLUR_FRACTION_OF_WIDTH
     )
 

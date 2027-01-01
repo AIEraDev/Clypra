@@ -1,4 +1,4 @@
-import type { ProgramPreviewPresenter } from "./programPreviewPresenterState";
+import type { ProgramPreviewPresenter } from "@/core/preview/programPreviewPresenterState";
 import {
   choosePreviewRoute,
   getPreviewPlatformCapabilities,

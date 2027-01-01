@@ -2,7 +2,7 @@ import type {
   PreviewInteractionOwner,
   PreviewOverlayOwner,
   PreviewRoute,
-} from "./programPreviewPresenterState";
+} from "@/core/preview/programPreviewPresenterState";
 import type { PreviewPlatform } from "./previewPresenterPolicy";
 
 export interface PreviewPlatformCapabilities {

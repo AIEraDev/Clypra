@@ -13,7 +13,7 @@ import { useI18n } from "@/i18n";
 import {
   getActivePreviewRoute,
   subscribeToActivePreviewRoute,
-} from "./programPreviewPresenterState";
+} from "@/core/preview/programPreviewPresenterState";
 import type { NativePlaybackStatsPayload } from "@/lib/platform/tauri";
 import { cn } from "@/lib/utils";
 

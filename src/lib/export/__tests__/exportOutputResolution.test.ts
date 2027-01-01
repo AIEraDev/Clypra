@@ -55,7 +55,7 @@ vi.mock("@/lib/platform/tauri", () => ({
   renderNativeFrame: (...args: unknown[]) => mockRenderNativeFrame(...args),
 }));
 
-vi.mock("@/components/editor/preview/nativeVideoPreview", () => ({
+vi.mock("@/core/preview/nativeVideoPreview", () => ({
   buildNativeFrameRequest: (...args: unknown[]) =>
     mockBuildNativeFrameRequest(...args),
 }));

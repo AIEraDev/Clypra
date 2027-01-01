@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getPreviewMediaSyncClips } from "../previewMediaSync";
+import { getPreviewMediaSyncClips } from "@/core/preview/previewMediaSync";
 import type { Clip } from "@/types";
 
 const makeClip = (id: string, startTime: number, duration = 5): Clip => ({

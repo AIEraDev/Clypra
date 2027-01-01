@@ -40,6 +40,8 @@ export interface KineticCaptionStyle {
   capabilityVersion: string;
   /** A stationary caption page with a word-by-word highlight. */
   mode?: "word-highlight";
+  /** Reveal presets that build a cumulative page instead of replacing words. */
+  revealModel?: "build";
   preferredWordsPerCue?: number;
   /** Local editor treatment for an active word. Absent on legacy highlights. */
   highlightTreatment?: CaptionHighlightTreatment;
@@ -97,8 +99,11 @@ export const CAPTION_HIGHLIGHT_PRESETS: readonly KineticCaptionStyle[] = [
   })),
 ];
 
-/** Starter reveal presets use the retained caption choreography renderer. */
-export const CAPTION_REVEAL_PRESETS: readonly KineticCaptionStyle[] = [
+/**
+ * Legacy Word Reveal (single-word replacement) stays resolvable for saved
+ * projects but is no longer offered for new edits.
+ */
+export const LEGACY_REVEAL_PRESETS: readonly KineticCaptionStyle[] = [
   {
     ...WORD_HIGHLIGHT_STYLE,
     id: "caption-reveal-word-step-v1",
@@ -110,6 +115,27 @@ export const CAPTION_REVEAL_PRESETS: readonly KineticCaptionStyle[] = [
     outMotion: "none",
     highlightColor: "#F8FAFC",
     wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-reveal-word-step-v1",
+      active: { color: "#F8FAFC", scale: 1, fontWeight: 700 } },
+    mode: undefined,
+    highlightTreatment: undefined,
+    labelKey: "captions.reveal.presets.word",
+  },
+];
+
+/** Starter reveal presets use the retained caption choreography renderer. */
+export const CAPTION_REVEAL_PRESETS: readonly KineticCaptionStyle[] = [
+  {
+    ...WORD_HIGHLIGHT_STYLE,
+    id: "caption-reveal-word-build-v1",
+    name: "Word Build",
+    category: "caption-reveal",
+    revealModel: "build",
+    techniques: ["word-pop-in"],
+    activeWordMotion: "word-build",
+    inMotion: "rise-settle",
+    outMotion: "fade",
+    highlightColor: "#F8FAFC",
+    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: "caption-reveal-word-build-v1",
       active: { color: "#F8FAFC", scale: 1, fontWeight: 700 } },
     mode: undefined,
     highlightTreatment: undefined,
@@ -493,6 +519,7 @@ export const KINETIC_CAPTION_PRESETS: readonly KineticCaptionStyle[] = [
 export function findCaptionMotionStyle(id: string | null | undefined): KineticCaptionStyle | undefined {
   return CAPTION_HIGHLIGHT_PRESETS.find((style) => style.id === id) ??
     CAPTION_REVEAL_PRESETS.find((style) => style.id === id) ??
+    LEGACY_REVEAL_PRESETS.find((style) => style.id === id) ??
     CAPTION_EMPHASIS_PRESETS.find((style) => style.id === id) ??
     KINETIC_CAPTION_PACK.find((style) => style.id === id);
 }

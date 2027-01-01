@@ -37,6 +37,18 @@ function highlightRunStyle(beat: CaptionHighlightBeat, start: number, end: numbe
   }
 }
 
+/** Zero-alpha span colors hide unrevealed words while keeping their layout advance. */
+function isTransparentColor(color?: string): boolean {
+  if (!color) return false;
+  const value = color.trim().toLowerCase();
+  if (value === "transparent") return true;
+  if (/^#[0-9a-f]{6}00$/u.test(value)) return true;
+  const rgba = /^rgba?\(([^)]+)\)$/u.exec(value);
+  if (!rgba) return false;
+  const parts = rgba[1].split(/[\s,/]+/u).filter(Boolean);
+  return parts.length === 4 && Number.parseFloat(parts[3]) === 0;
+}
+
 /** Build a plain raster layer from a solved beat, without re-entering caption rendering. */
 export function createKineticBeatTextLayer(
   layer: EvaluatedTextLayer,
@@ -57,13 +69,14 @@ export function createKineticBeatTextLayer(
       fontSizeScale: span.fontSizeScale,
       color: span.color,
       ...highlightRunStyle(beat as CaptionHighlightBeat, span.start, span.end, fontSize),
+      suppressStroke: isTransparentColor(span.color) || undefined,
     },
   }));
   return {
     ...layer,
     layerId: `${layer.layerId}:${beat.beatId}`,
     clipKind: "text",
-    preserveRasterBounds: beat.rasterKey.startsWith("wh_") || undefined,
+    preserveRasterBounds: beat.rasterKey.startsWith("wh_") || beat.rasterKey.startsWith("rw_") || undefined,
     text: beat.text,
     width: Math.max(16, Math.round(beat.placement.maxWidth * outputWidth)) + padPx * 2,
     height: Math.max(16, Math.round(beat.placement.maxHeight * outputHeight)) + padPx * 2,

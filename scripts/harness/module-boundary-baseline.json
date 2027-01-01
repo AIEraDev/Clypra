@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "description": "Existing core/lib imports from presentation modules. Counts are frozen so new edges fail verification; remove entries as migrations eliminate them.",
+  "edges": {
+    "src/core/commands/clipCommands.ts -> @/components/ui/icons": 1,
+    "src/core/commands/timelineCommands.ts -> @/components/ui/icons": 1,
+    "src/core/preview/previewRenderAudit.ts -> @/components/editor/preview/nativeTextPreview": 1,
+    "src/core/render/nativeRasterBridge.ts -> @/components/editor/preview/nativeStickerPreview": 2,
+    "src/core/render/nativeRasterBridge.ts -> @/components/editor/preview/nativeTextPreview": 1,
+    "src/core/render/stickerRasterizerWorkerClient.ts -> @/components/editor/preview/nativeStickerPreview": 2,
+    "src/core/render/templateRasterizerWorkerClient.ts -> @/components/editor/preview/nativeTextPreview": 7
+  }
+}

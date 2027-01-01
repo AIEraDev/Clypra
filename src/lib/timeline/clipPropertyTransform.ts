@@ -1,21 +1,12 @@
 /**
  * clipPropertyTransform.ts
  *
- * Pure utilities for building undoable clip property transforms and
- * deriving clip type display metadata from clip/asset data.
+ * Pure utility for building undoable clip property transforms.
  *
  * These functions are intentionally free of React, stores, and side-effects
  * so they can be called from hooks, commands, and tests alike.
  */
 
-import React from "react";
-import { Sparkles, FileText } from "lucide-react";
-import {
-  TrackVideoIcon,
-  TrackAudioIcon,
-  TrackImageIcon,
-  TrackStickerIcon,
-} from "@/components/ui/icons";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
 import type { Clip, TextClip } from "@/types";
 
@@ -128,58 +119,4 @@ export function buildClipPropertyTransform(
   }
 
   return { oldTransform, newTransform };
-}
-
-// ---------------------------------------------------------------------------
-// getClipTypeInfo
-// ---------------------------------------------------------------------------
-
-export interface ClipTypeInfo {
-  icon: React.ComponentType<{ className?: string }>;
-  /** Raw label string — not an i18n key */
-  label: string;
-  color: string;
-}
-
-/**
- * Returns the display icon, label, and Tailwind color class for a clip based
- * on its asset type, clip kind, and whether it is a text or sticker layer.
- *
- * Used by the Properties Panel header and collapsed rail.
- */
-export function getClipTypeInfo(
-  assetType: string | undefined,
-  clipKind: Clip["kind"] | undefined,
-  isText: boolean,
-  isSticker?: boolean,
-): ClipTypeInfo {
-  if (isText)
-    return { icon: FileText, label: "Text", color: "text-purple-400" };
-  if (isSticker)
-    return { icon: TrackStickerIcon, label: "Sticker", color: "text-pink-400" };
-  if (clipKind === "filter")
-    return { icon: Sparkles, label: "Filter", color: "text-violet-400" };
-  if (clipKind === "video-effect")
-    return { icon: Sparkles, label: "Video Effect", color: "text-violet-400" };
-  if (clipKind === "body-effect")
-    return { icon: Sparkles, label: "Body Effect", color: "text-violet-400" };
-  if (clipKind === "animated-overlay")
-    return {
-      icon: Sparkles,
-      label: "Animated Overlay",
-      color: "text-violet-400",
-    };
-
-  const effectiveType = assetType || clipKind;
-
-  switch (effectiveType) {
-    case "video":
-      return { icon: TrackVideoIcon, label: "Video", color: "text-blue-400" };
-    case "audio":
-      return { icon: TrackAudioIcon, label: "Audio", color: "text-green-400" };
-    case "image":
-      return { icon: TrackImageIcon, label: "Image", color: "text-amber-400" };
-    default:
-      return { icon: TrackVideoIcon, label: "Clip", color: "text-text-muted" };
-  }
 }

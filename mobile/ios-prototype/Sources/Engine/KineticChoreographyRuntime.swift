@@ -27,6 +27,7 @@ enum KineticChoreographyRuntime {
             "text.graphemeTracking": true,
             "text.spans": true,
             "text.wordTimingsCanonical": false,
+            "text.motion.riseSettle": false,
             "maxBlurFractionOfWidth": mobileMaxBlurFractionOfWidth,
         ]
     }

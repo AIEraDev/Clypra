@@ -9,7 +9,7 @@ import {
   ImagePropertyTab,
   AudioPropertyTab,
 } from "../types";
-import { getVisiblePropertyTabs } from "@/core/capabilities/capabilityRegistry";
+import { getVisiblePropertyTabs } from "../propertyTabs";
 interface PropertyPanelHeaderType {
   collapsed: boolean;
   clipKind: ClipKind | undefined;

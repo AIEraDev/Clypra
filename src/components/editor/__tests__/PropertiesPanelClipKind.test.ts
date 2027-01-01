@@ -15,7 +15,7 @@
 
 import { describe, it, expect } from "vitest";
 import { buildClipPropertyTransform } from "../properties/core/PropertiesPanel";
-import { getClipTypeInfo } from "@/lib/timeline/clipPropertyTransform";
+import { getClipTypeInfo } from "@/components/editor/properties/clipTypeInfo";
 import { IMAGE_TABS } from "../properties/data";
 import { Image as ImageIcon } from "lucide-react";
 import type { Clip, TextClip } from "@/types";

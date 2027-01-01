@@ -26,13 +26,13 @@ import { canvasToScreen } from "@/lib/utils/coordinateSystem";
 import type { Clip, TextClip, Track, TransformHandle, TransformState } from "@/types";
 import type { CompositorClip } from "@/core/compositor/types";
 import type { ActiveSnapGuides, DragGeometry } from "@/core/interactions";
-import type { CornerResizePrimaryAxis } from "@/components/editor/transform/calculator";
+import type { CornerResizePrimaryAxis } from "@/core/interactions/transformTypes";
 import {
   getActiveSessionOrNull,
 } from "@/core/runtime/ProjectSession";
 import {
   type ProgramPreviewPresenter,
-} from "@/components/editor/preview/programPreviewPresenterState";
+} from "@/core/preview/programPreviewPresenterState";
 import { getTextVisualSnapshot } from "@/core/render/textVisualSnapshotRegistry";
 
 export { isClipActiveAtTime };

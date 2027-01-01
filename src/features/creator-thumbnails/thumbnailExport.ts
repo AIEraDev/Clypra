@@ -7,7 +7,7 @@ import type {
   ThumbnailOverlayLayer,
 } from "@/types";
 import { evaluateTimelineSceneCached } from "@/core/evaluation/evaluator";
-import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
+import { buildNativeFrameRequest } from "@/core/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame, exportCreatorThumbnail } from "@/lib/platform/tauri";
 import { segmentBodyMask, createCutoutCanvas } from "@/features/body-effects";
 import { toast } from "@/lib/toast";

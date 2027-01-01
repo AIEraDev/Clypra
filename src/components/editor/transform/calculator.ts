@@ -11,18 +11,19 @@
  */
 
 import type { Clip, TransformHandle, TransformConstraints } from "@/types";
+import type { CornerResizePrimaryAxis } from "@/core/interactions/transformTypes";
 import {
   SNAP_ROTATION_CARDINAL_DEG,
   SNAP_ROTATION_DIAGONAL_DEG,
   SNAP_ROTATION_THRESHOLD_DEG,
 } from "@/lib/snap/snapConstants";
 
+export type { CornerResizePrimaryAxis } from "@/core/interactions/transformTypes";
+
 const MIN_CLIP_SIZE_ABSOLUTE = 64; // Absolute floor (px)
 const MIN_CLIP_SIZE_RATIO_OF_SHORT_EDGE = 0.12; // 12% of sequence short edge
 const MAX_CLIP_SCALE_FROM_CANVAS = 8; // Professional guardrail against runaway scaling
 const ASPECT_RATIO_SNAP_EPSILON = 0.04; // 4% snap band for tactile "perfect shape" feel
-
-export type CornerResizePrimaryAxis = "x" | "y";
 
 /**
  * Select the scale axis once for a corner gesture.

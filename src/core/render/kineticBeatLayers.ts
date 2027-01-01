@@ -170,6 +170,7 @@ export interface EvaluateKineticBeatLayersOptions {
 }
 
 const RETAINED_HIGHLIGHT_LIMIT = 64;
+const RETAINED_REVEAL_LIMIT = 16;
 interface BeatCacheWork {
   pending: Map<string, Promise<RetainedKineticBeatEntry>>;
   timer?: ReturnType<typeof setTimeout>;
@@ -229,10 +230,11 @@ async function getRetainedBeat(
       rasterScale: scale, ...rendered };
     if (!work.disposed) {
       options.cache.set(key, entry);
-      if (beat.rasterKey.startsWith("wh_")) {
-        const highlights = [...options.cache.entries()].filter(([, item]) => item.rasterKey.startsWith("wh_"));
-        if (highlights.length > RETAINED_HIGHLIGHT_LIMIT) {
-          const [oldestKey, oldest] = highlights[0];
+      for (const [prefix, limit] of [["wh_", RETAINED_HIGHLIGHT_LIMIT], ["rw_", RETAINED_REVEAL_LIMIT]] as const) {
+        if (!beat.rasterKey.startsWith(prefix)) continue;
+        const entries = [...options.cache.entries()].filter(([, item]) => item.rasterKey.startsWith(prefix));
+        if (entries.length > limit) {
+          const [oldestKey, oldest] = entries[0];
           options.cache.delete(oldestKey);
           options.onEvict?.(oldest);
         }
@@ -245,10 +247,11 @@ async function getRetainedBeat(
   finally { work.pending.delete(key); }
 }
 
-/** Warm only the next two highlight states, outside the foreground render pass. */
+/** Warm only the next two page-variant states, outside the foreground render pass. */
 function scheduleHighlightPrefetch(options: EvaluateKineticBeatLayersOptions, work: BeatCacheWork): void {
   if (work.timer || work.disposed) return;
-  const next = options.plan.beats.filter((beat) => (beat.beatId.startsWith("highlight:") || beat.beatId.includes(":highlight:")) &&
+  const next = options.plan.beats.filter((beat) => (beat.beatId.startsWith("highlight:") || beat.beatId.includes(":highlight:") ||
+      beat.rasterKey.startsWith("rw_")) &&
     beat.startTicks > options.tTicks && beat.startTicks <= options.tTicks + 1_500_000 &&
     !options.cache.has(buildKineticBeatRasterKey(beat.rasterKey, options.rasterScale)) &&
     !work.pending.has(buildKineticBeatRasterKey(beat.rasterKey, options.rasterScale)))

@@ -6,7 +6,7 @@ import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getAppVersion, getAppVersionSync } from "@/lib/app/appVersion";
 import { buildDesktopDiagnosticsBundle } from "@/services/diagnosticsBundle";
-import { getActivePreviewRoute } from "@/components/editor/preview/programPreviewPresenterState";
+import { getActivePreviewRoute } from "@/core/preview/programPreviewPresenterState";
 import { useProjectStore } from "@/store/projectStore";
 
 // ─── Brand Icons ─────────────────────────────────────────────────────────

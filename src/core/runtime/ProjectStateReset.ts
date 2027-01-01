@@ -304,7 +304,7 @@ export async function resetAllProjectState(options: ResetOptions = {}): Promise<
 
     // previewMediaSync filter cache
     opts.resetMonitoring
-      ? import("@/components/editor/preview/previewMediaSync")
+      ? import("@/core/preview/previewMediaSync")
           .then(({ clearClipFilterCache }) => {
             clearClipFilterCache();
             resetSubsystems.push("Monitoring");

@@ -35,7 +35,7 @@ import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import {
   buildBlurBackgroundColorGrade,
   getNativeColorGrade,
-} from "@/components/editor/preview/nativeVideoPreview";
+} from "@/core/preview/nativeVideoPreview";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
 import {
   buildNativeTextRasterKey,

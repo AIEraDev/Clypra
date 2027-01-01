@@ -68,7 +68,7 @@ vi.mock("@/core/timeline/audioClips", () => ({
   getActiveAudioClips: vi.fn(() => []),
 }));
 
-vi.mock("@/components/editor/preview/nativeVideoPreview", () => ({
+vi.mock("@/core/preview/nativeVideoPreview", () => ({
   buildNativeFrameRequest: vi.fn(() => ({ id: "mock-native-frame-request" })),
 }));
 

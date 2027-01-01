@@ -16,7 +16,7 @@ import {
 } from "../../core/evaluation/evaluator";
 import { getResourceCache } from "../../core/resources/ResourceCache";
 import { getActiveAudioClips } from "../../core/timeline/audioClips";
-import { PRESET_CONFIGS } from "./exportPresets";
+import { PRESET_CONFIGS } from "@/core/export/exportPresets";
 import type {
   Clip,
   Track,
@@ -25,7 +25,7 @@ import type {
   TransitionTimelineItem,
 } from "../../types";
 import type { ExportAudioClip, ExportProgress } from "../../types/export";
-import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
+import { buildNativeFrameRequest } from "@/core/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame } from "@/lib/platform/tauri";
 import { NativeRasterBridge } from "@/core/render/nativeRasterBridge";
 import type { SmartOverlayClip } from "@/types/smartOverlay";

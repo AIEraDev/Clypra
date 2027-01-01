@@ -7,7 +7,7 @@ import { usePresetStore } from "@/store/presetStore";
 import { useI18n } from "@/i18n";
 import { UnlinkAudioCommand } from "@/core/history/commands/UnlinkAudioCommand";
 import { supportsVisualAnimation } from "@/lib/timeline/timelineClip";
-import { getClipTypeInfo } from "@/lib/timeline/clipPropertyTransform";
+import { getClipTypeInfo } from "@/components/editor/properties/clipTypeInfo";
 import type { TextClip, MediaAsset, ClipMotionConfig } from "@/types";
 import {
   compileClipMotionKeyframes,

@@ -9,6 +9,8 @@ import { useProjectStore } from "@/store/projectStore";
 import { paintCanvasLayersToCanvas } from "@/components/editor/preview/nativeTextPreview";
 import { kineticPlanAnchor } from "@/core/render/kineticBeatLayers";
 import { dlog } from "@/lib/devLog";
+import type { CaptionSpeechWord } from "@/features/subtitles/captionSpeechWords";
+import { opaquePixelBounds, stableRevealCrop, type PreviewCrop } from "./revealPreviewCrop";
 import "./caption-preset-motion-preview.css";
 
 const SAMPLE_WORDS = ["Move", "boldly"];
@@ -80,9 +82,13 @@ export function CaptionPresetMotionPreview({
   );
 }
 
-const REVEAL_PREVIEW_DURATION_SECONDS = 1.8;
-const REVEAL_PREVIEW_LEAD_IN_SECONDS = 0.3;
-const REVEAL_PREVIEW_CYCLE_SECONDS = 2.8;
+const REVEAL_PREVIEW_WORDS = ["Make", "every", "frame", "count"];
+const REVEAL_PREVIEW_WORD_STARTS = [66_667, 300_000, 533_333, 733_333] as const;
+const REVEAL_PREVIEW_PAGE_SECONDS = 2.2;
+const REVEAL_PREVIEW_LEAD_IN_SECONDS = 0.35;
+const REVEAL_PREVIEW_GAP_SECONDS = 0.45;
+const REVEAL_PREVIEW_CYCLE_SECONDS = REVEAL_PREVIEW_LEAD_IN_SECONDS + REVEAL_PREVIEW_PAGE_SECONDS + REVEAL_PREVIEW_GAP_SECONDS;
+const REVEAL_PREVIEW_SETTLED_SECONDS = 1.4;
 
 /**
  * Render the card sample through the same EvaluatedScene canvas compositor used
@@ -103,6 +109,13 @@ function RevealCanvasMotionPreview({
   const previewHeight = sourceProject?.canvasHeight ?? 720;
   const previewFps = sourceProject?.frameRate ?? 30;
   const cueId = `reveal-preview-cue-${style.id}`;
+  const speechWords = useMemo<CaptionSpeechWord[]>(() => REVEAL_PREVIEW_WORDS.map((word, index) => ({
+    id: `${cueId}-word-${index}`,
+    text: word,
+    startTicks: REVEAL_PREVIEW_WORD_STARTS[index],
+    endTicks: REVEAL_PREVIEW_WORD_STARTS[index] + 150_000,
+    cueIds: [cueId],
+  })), [cueId]);
   const track = useMemo<CaptionTrack>(() => ({
     id: `reveal-preview-track-${style.id}`,
     timelineTrackId: `reveal-preview-lane-${style.id}`,
@@ -114,8 +127,8 @@ function RevealCanvasMotionPreview({
     cues: [{
       id: cueId,
       startTicks: 0,
-      endTicks: REVEAL_PREVIEW_DURATION_SECONDS * 1_000_000,
-      text: SAMPLE_WORDS.join(" "),
+      endTicks: REVEAL_PREVIEW_PAGE_SECONDS * 1_000_000,
+      text: REVEAL_PREVIEW_WORDS.join(" "),
       styleVersion: 1,
       timingSource: "typed",
     }],
@@ -127,7 +140,9 @@ function RevealCanvasMotionPreview({
     previewWidth,
     previewHeight,
     previewFps,
-  ), [cueId, previewFps, previewHeight, previewWidth, reduceMotion, style, track]);
+    undefined,
+    speechWords,
+  ), [cueId, previewFps, previewHeight, previewWidth, reduceMotion, speechWords, style, track]);
   const previewTrack = useMemo<CaptionTrack>(() => ({
     ...run.track,
     kineticGroups: run.track.kineticGroups?.map((group) => {
@@ -168,7 +183,7 @@ function RevealCanvasMotionPreview({
     canvasWidth: previewWidth,
     canvasHeight: previewHeight,
     frameRate: previewFps,
-    duration: REVEAL_PREVIEW_DURATION_SECONDS,
+    duration: REVEAL_PREVIEW_PAGE_SECONDS,
   }), [previewFps, previewHeight, previewWidth, sourceProject?.aspectRatio, style.id]);
 
   useEffect(() => {
@@ -187,9 +202,6 @@ function RevealCanvasMotionPreview({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !visible) return;
-    // Render with the real project aspect and compositor, then crop around the
-    // centered caption for the landscape card. This keeps the preview legible
-    // without substituting a CSS approximation for the actual motion renderer.
     const renderCanvas = document.createElement("canvas");
     renderCanvas.width = previewWidth;
     renderCanvas.height = previewHeight;
@@ -200,19 +212,15 @@ function RevealCanvasMotionPreview({
     let painting = false;
     let failed = false;
     let lastPaintAt = 0;
+    let crop: PreviewCrop | null = null;
+    let cropPromise: Promise<PreviewCrop | null> | null = null;
+    const targetAspect = canvas.width / canvas.height;
     const startedAt = performance.now();
 
-    const paint = async (now: number) => {
-      if (!disposed && !painting && now - lastPaintAt >= 32) {
-        painting = true;
-        lastPaintAt = now;
-        const cycleTime = ((now - startedAt) / 1000) % REVEAL_PREVIEW_CYCLE_SECONDS;
-        const localTime = cycleTime - REVEAL_PREVIEW_LEAD_IN_SECONDS;
-        const active = localTime >= 0 && localTime < REVEAL_PREVIEW_DURATION_SECONDS;
-        const safeTime = Math.max(0, Math.min(REVEAL_PREVIEW_DURATION_SECONDS, localTime));
-        const sceneTime = active ? safeTime : REVEAL_PREVIEW_DURATION_SECONDS + 0.02;
+    const measureCrop = () => {
+      cropPromise ??= (async () => {
         const scene = evaluateTimelineSceneCached(
-          sceneTime,
+          REVEAL_PREVIEW_SETTLED_SECONDS,
           previewClips,
           previewTracks,
           [],
@@ -220,37 +228,72 @@ function RevealCanvasMotionPreview({
           [previewTrack],
           0,
         );
+        await paintCanvasLayersToCanvas(renderCanvas, scene, "interactive-preview", {
+          shouldPaint: () => !disposed,
+        });
+        if (disposed) return null;
+        const image = renderCanvas.getContext("2d")?.getImageData(
+          0, 0, renderCanvas.width, renderCanvas.height,
+        );
+        crop = stableRevealCrop(
+          renderCanvas.width,
+          renderCanvas.height,
+          image ? opaquePixelBounds(image.data, image.width, image.height) : null,
+          targetAspect,
+        );
+        return crop;
+      })();
+      return cropPromise;
+    };
+
+    const drawCrop = () => {
+      if (!crop) return;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(
+        renderCanvas,
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+    };
+
+    const paint = async (now: number) => {
+      if (!disposed && !painting && now - lastPaintAt >= 32) {
+        painting = true;
+        lastPaintAt = now;
         try {
-          await paintCanvasLayersToCanvas(renderCanvas, scene, "interactive-preview", {
-            shouldPaint: () => !disposed,
-          });
-          if (!disposed) {
-            const targetAspect = canvas.width / canvas.height;
-            const sourceAspect = renderCanvas.width / renderCanvas.height;
-            let sourceX = 0;
-            let sourceY = 0;
-            let sourceWidth = renderCanvas.width;
-            let sourceHeight = renderCanvas.height;
-            if (sourceAspect > targetAspect) {
-              sourceWidth = sourceHeight * targetAspect;
-              sourceX = (renderCanvas.width - sourceWidth) / 2;
-            } else {
-              sourceHeight = sourceWidth / targetAspect;
-              const focusY = renderCanvas.height * 0.5;
-              sourceY = Math.max(0, Math.min(renderCanvas.height - sourceHeight, focusY - sourceHeight / 2));
-            }
+          if (!crop) {
+            await measureCrop();
+            if (disposed || !crop) return;
+          }
+          if (reduceMotion) {
+            drawCrop();
+            return;
+          }
+          const cycleTime = ((now - startedAt) / 1000) % REVEAL_PREVIEW_CYCLE_SECONDS;
+          const localTime = cycleTime - REVEAL_PREVIEW_LEAD_IN_SECONDS;
+          const active = localTime >= 0 && localTime < REVEAL_PREVIEW_PAGE_SECONDS;
+          if (!active) {
             context.clearRect(0, 0, canvas.width, canvas.height);
-            context.drawImage(
-              renderCanvas,
-              sourceX,
-              sourceY,
-              sourceWidth,
-              sourceHeight,
+          } else {
+            const scene = evaluateTimelineSceneCached(
+              localTime,
+              previewClips,
+              previewTracks,
+              [],
+              previewProject,
+              [previewTrack],
               0,
-              0,
-              canvas.width,
-              canvas.height,
             );
+            await paintCanvasLayersToCanvas(renderCanvas, scene, "interactive-preview", {
+              shouldPaint: () => !disposed,
+            });
+            if (!disposed) drawCrop();
           }
         } catch (error) {
           failed = true;
@@ -262,7 +305,7 @@ function RevealCanvasMotionPreview({
           painting = false;
         }
       }
-      if (!disposed && !failed) frameId = requestAnimationFrame(paint);
+      if (!disposed && !failed && !reduceMotion) frameId = requestAnimationFrame(paint);
     };
 
     frameId = requestAnimationFrame(paint);
@@ -270,7 +313,7 @@ function RevealCanvasMotionPreview({
       disposed = true;
       cancelAnimationFrame(frameId);
     };
-  }, [previewClips, previewProject, previewTrack, previewTracks, style, visible]);
+  }, [previewClips, previewProject, previewTrack, previewTracks, reduceMotion, style, visible]);
 
   return (
     <canvas

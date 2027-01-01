@@ -63,8 +63,8 @@ flowchart TD
 
 ### 2.3 Preview Render Engine (`src/components/editor/preview/`)
 - Dual-mode architecture:
-  - **Native Surface (`VITE_CLYPRA_NATIVE_SURFACE=1`)**: Renders directly to a native wgpu Metal (macOS) or DX12 (Windows) window surface.
-  - **Web-Canvas Fallback (Default)**: GPU readback frames transferred via Tauri push bridge or WebGL canvas rasterizer.
+  - **Native Surface (Default)**: Renders directly to a native wgpu Metal (macOS) or DX12 (Windows) window surface.
+  - **Web-Canvas Fallback (`VITE_CLYPRA_NATIVE_SURFACE=0`)**: Uses the canvas/readback presentation path when explicitly selected or when native presentation is unavailable.
 - Controlled by `NativeProgramPreview.tsx`. Implements closure-based frame scheduling with epoch guards.
 
 ### 2.4 Audio Subsystem (`src/core/audio/`, `src-tauri/src/audio/`)

@@ -343,7 +343,7 @@ Perf classes: **P0** (GPU uniform/quad only, < 0.1 ms), **P1** (single-pass GPU 
 | `underline draw` | progress `[0..1]` + thickness frac | `0` | `1` | `1` | `0` | **P0** | Shape quad animated on `scaleX` / clip |
 | `outline-to-fill` | fill opacity `[0..1]` + stroke frac | `0` | `1` | `1` | `1` (filled) | **P0** (dual cached) / **P2** | Two cached rasters (stroke + fill) cross-faded on GPU |
 
-### 8.2 Initial Motion Vocabulary (14 Entries)
+### 8.2 Initial Motion Vocabulary (15 Entries)
 > **Reference-validated: PENDING** — no private footage present in `~/Documents/clypra-private-benchmarks/references/kinetic/`.
 
 | # | Name | Key Parameters | Neutral | Primitive vs Composition | Perf Class |
@@ -362,6 +362,7 @@ Perf classes: **P0** (GPU uniform/quad only, < 0.1 ms), **P1** (single-pass GPU 
 | 12 | Outline-to-Fill | `strokeWidth` (0.002 w), `fillDelay` (0.15 s) | `fill = 1, stroke = 0` | Composition (dual stroke/fill cached layers) | **P0** |
 | 13 | Glow Pulse | `intensity` (0.6), `periodSec` (1.8), `color` | `intensity = 0` | Composition (`sdf_glow` or cached halo) | **P1** |
 | 14 | Parallax Drift | `velX` / `velY` (frac/s), `depthFactor` (0.5–1.5) | `vel = 0` | Composition (linear translate in hold) | **P0** |
+| 15 | Rise-Settle | `spring` (`stiffness` 50, `damping` 9, `mass` 1), `riseFraction` (0.028 of output height) | `dy = 0, opacity = 1` | New engine entry primitive (`motion.inStyle: "rise-settle"`); vertical spring settle with ease-out opacity, no scale/blur/horizontal motion | **P0** (retained) |
 
 ---
 
@@ -499,6 +500,7 @@ Everything built for desktop must be **supported on mobile (iOS & Android)**, me
 | `text.workerOffscreenCanvas` | **Measured** (macOS WebKit `OffscreenCanvas` works) | Unverified | Unverified | **Absent** (Code: main-thread `WKWebView`, no Worker) | **Absent** (Code: main-thread `WebView`, no Worker) |
 | `text.colorEmojiBundled` | **Measured** (`@fontsource/noto-emoji` is **monochrome**; keep OS fallback) | Unverified | Unverified | OS Apple Color Emoji (not bundled) | OS Noto Color Emoji (not bundled) |
 | `text.wordTimingsCanonical` | **Measured** (`wordTimingTicks.ts` F2, `288f10e8`) | Unverified | Unverified | **Absent** (Code: no `words[]` field on `ProjectModels.swift`; splits text evenly) | **Absent** (Code: no `words[]` field on `ProjectModels.kt`; splits text evenly) |
+| `text.motion.riseSettle` | **Implemented** (Local engine `2.6.0`, `rise-settle` + `riseFraction`; optionalCapability on Word Build plans) | Unverified (same engine/JS path pending `2.6.0` publication) | Unverified | **False** (Code: `KineticChoreographyRuntime.swift` reports `false`; frozen engine bundle fades instead) | **False** (Code: `KineticChoreographyRuntime.kt` reports `false`; frozen engine bundle fades instead) |
 
 ### 14.3 Capability Declaration & Client Report (Extends `capabilityRegistry.ts`)
 Do **NOT** create a second registry. Extend `src/core/capabilities/capabilityRegistry.ts` with:
@@ -506,6 +508,7 @@ Do **NOT** create a second registry. Extend `src/core/capabilities/capabilityReg
   - `requiredCapabilities?: KineticCapabilityKey[]` (clip/template MUST be hidden or placeholder-rendered if missing)
   - `optionalCapabilities?: KineticCapabilityKey[]` (e.g. `["text.behindSubject.clymatte"]` — degrades cleanly **only** with an explicit UI indicator, preserving clip data)
 - Client report: `getClientKineticCapabilities(): Record<KineticCapabilityKey, boolean>` exposed identically by desktop, iOS, and Android clients (and optionally sent as a query header to catalog endpoints in a future API revision).
+- **Word Build (`text.motion.riseSettle`):** declared in `optionalCapabilities`; desktop renders `rise-settle`, while clients reporting `false` fall back to `fade` until the mobile engine bundle is revendored.
 - **`Intro Pop v1` mobile-safe core (C5):** `word-pop` (spring/bezier), `blur-in` (via GPU blur or separable pass), `line-mask reveal`, `key-word emphasis` (`spans`), and free placement. **`behind-subject` (`text.behindSubject.clymatte`) is declared in `optionalCapabilities`**, never blocking the core look on mobile.
 
 ### 14.3 Option 1b Shared Evaluation Contract & Parity Findings (Rev 3)

@@ -76,7 +76,7 @@ import {
 import {
   getActivePreviewRoute,
   setActivePreviewRoute,
-} from "./programPreviewPresenterState";
+} from "@/core/preview/programPreviewPresenterState";
 import {
   choosePreviewRoute,
   getPreviewPlatformCapabilities,

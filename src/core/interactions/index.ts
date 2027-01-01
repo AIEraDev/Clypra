@@ -17,6 +17,7 @@ export {
 export { ViewportController, getViewportController, resetViewportController, type Viewport, type ViewportListener } from "./ViewportController";
 
 export { EditingActions } from "./EditingActions";
+export type { CornerResizePrimaryAxis } from "./transformTypes";
 export {
   isDialogBlockingEditorShortcuts,
   isNativeDialogOrUnfocused,
