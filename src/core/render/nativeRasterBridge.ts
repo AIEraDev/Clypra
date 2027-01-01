@@ -77,7 +77,6 @@ import {
   type RetainedKineticBeatEntry,
   type KineticBeatLayerSnapshot,
 } from "@/core/render/kineticBeatLayers";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import type { ResolvedChoreographyPlan } from "@clypra-studio/engine";
 import { resolveDrawableTextSources } from "@/core/render/textRenderSourcePolicy";
 import {

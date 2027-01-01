@@ -23,7 +23,6 @@
 
 import { create } from "zustand";
 import { ensureCaptionLanes, migrateCaptionOwnership, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
-import { isCaptionOwnershipEnabled } from "@/core/captions/captionOwnershipMode";
 import { dlog } from "@/lib/devLog";
 import type {
   Track,
@@ -53,7 +52,7 @@ import {
   validateGap,
 } from "@/lib/timeline/gapEngine";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
-import { reSolveKineticClip } from "@/features/text-templates/kineticV1DevFlag";
+import { reSolveKineticClip } from "@/features/text-templates/kineticV1";
 import { useUIStore } from "./uiStore";
 import { useProjectStore } from "./projectStore";
 import {
@@ -594,24 +593,20 @@ export const useTimelineStore = create<TimelineStore>(
 
         // Atomic state update - all or nothing
         const loadedCaptionTracks: import("@/types/captions").CaptionTrack[] = payload?.captionTracks ?? [];
-        const ownershipEnabled = isCaptionOwnershipEnabled();
         const project = useProjectStore.getState().project;
-        const ownership = ownershipEnabled
-          ? migrateCaptionOwnership(normalizedClips, loadedCaptionTracks)
-          : { clips: normalizedClips, tracks: loadedCaptionTracks, counts: null, reasons: [] };
-        const lanes = ownershipEnabled
-          ? ensureCaptionLanes(ownership.tracks, finalTracks, ownership.clips)
-          : { tracks: ownership.tracks, lanes: finalTracks };
-        const projectedClips = ownershipEnabled
-          ? rebuildCaptionProjections(ownership.clips, lanes.tracks, project?.canvasWidth, project?.canvasHeight)
-          : ownership.clips;
-        if (ownershipEnabled) {
-          const reasonCounts: Record<string, number> = {};
-          for (const { reason } of ownership.reasons) reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
-          const solverVersions = [...new Set(lanes.tracks.flatMap((track) =>
-            (track.kineticGroups ?? []).map((group) => group.solverVersion ?? group.resolvedChoreography.solverVersion ?? "legacy")))];
-          dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts, reasonCounts, solverVersions });
-        }
+        const ownership = migrateCaptionOwnership(normalizedClips, loadedCaptionTracks);
+        const lanes = ensureCaptionLanes(ownership.tracks, finalTracks, ownership.clips);
+        const projectedClips = rebuildCaptionProjections(
+          ownership.clips,
+          lanes.tracks,
+          project?.canvasWidth,
+          project?.canvasHeight,
+        );
+        const reasonCounts: Record<string, number> = {};
+        for (const { reason } of ownership.reasons) reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
+        const solverVersions = [...new Set(lanes.tracks.flatMap((track) =>
+          (track.kineticGroups ?? []).map((group) => group.solverVersion ?? group.resolvedChoreography.solverVersion ?? "legacy")))];
+        dlog.info("text", "caption.ownership.load_invariant", { ...ownership.counts, reasonCounts, solverVersions });
         set({
           tracks: lanes.lanes,
           clips: projectedClips,

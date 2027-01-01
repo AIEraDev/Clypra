@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Project, Track, TextClip } from "@/types";
 import { DEFAULT_CAPTION_STYLE, type CaptionTrack } from "@/types/captions";
 import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
@@ -18,7 +18,6 @@ const lane: Track = { id: "lane", type: "text", name: "Captions", visible: true,
 const project: Project = { id: "p", name: "Test", createdAt: 1, updatedAt: 2, aspectRatio: "16:9",
   canvasWidth: 1920, canvasHeight: 1080, frameRate: 30, duration: 5, captionModelVersion: 2 };
 function fixture() {
-  vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
   const track: CaptionTrack = { id: "captions", timelineTrackId: lane.id, name: "Captions",
     captionModelVersion: 2, visible: true, locked: false, defaultStyle: DEFAULT_CAPTION_STYLE,
     cues: [{ id: "c0", startTicks: 1_000_000, endTicks: 3_000_000,
@@ -27,7 +26,6 @@ function fixture() {
   return { tracks: [lane], captionTracks: [run.track],
     clips: rebuildCaptionProjections([], [run.track], 1920, 1080), epoch: 0 };
 }
-afterEach(() => vi.unstubAllGlobals());
 function reopen(state: ReturnType<typeof fixture>) {
   return validateAndMigrateProjectPayload(JSON.parse(JSON.stringify(toRustProject(project, {
     tracks: state.tracks, clips: state.clips, captionTracks: state.captionTracks, updateModifiedTime: false,
@@ -62,8 +60,7 @@ describe("kinetic conversion and export", () => {
       .toHaveLength(1);
   });
 
-  it("keeps previously migrated kinetic projects readable when new ownership writes are disabled", () => {
-    vi.stubEnv("VITE_CLYPRA_CAPTION_OWNERSHIP", "0");
+  it("keeps migrated kinetic projects readable with caption ownership always on", () => {
     const state = fixture();
     const scene = evaluateTimelineSceneCached(1.5, state.clips, state.tracks, [], project,
       state.captionTracks, state.epoch, [], undefined);

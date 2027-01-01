@@ -14,10 +14,9 @@ import { KINETIC_CAPTION_PACK } from "@/features/subtitles/kineticCaptions";
 import { createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { rebuildCaptionProjections } from "@/core/captions/captionOwnership";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
 describe("kinetic selection controls", () => {
   it("previews real cues, allows narrowing, and cancels without history", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const track: CaptionTrack = { id: "captions", timelineTrackId: "lane", name: "Captions",
       captionModelVersion: 2, visible: true, locked: false, defaultStyle: DEFAULT_CAPTION_STYLE,
       cues: [

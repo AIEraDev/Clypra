@@ -81,7 +81,6 @@ describe("kinetic caption project file persistence", () => {
     useTimelineStore.getState().hydrateFromProject({
       tracks: [], clips: [], transitions: [], gaps: [], captionTracks: [captionTrack],
     });
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", false);
     const save = await useProjectStore.getState().saveCurrentProject();
     expect(save?.verified).toBe(true);
 
@@ -104,9 +103,8 @@ describe("kinetic caption project file persistence", () => {
     expect(useTimelineStore.getState().captionTracks[0]?.kineticGroups?.[0]?.id).toBe("group-1");
     expect(useTimelineStore.getState().captionTracks[0]?.cues[0]?.groupId).toBe("group-1");
 
-    // The legacy arm renders flat while preserving stored group metadata.
+    // Groups survive save/load without depending on a runtime environment switch.
     expect(useTimelineStore.getState().captionTracks[0]?.kineticGroups).toHaveLength(1);
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const savedAgain = validateAndMigrateProjectPayload(readFileSync(file, "utf8"));
     expect(savedAgain.captionTracks?.[0]?.kineticGroups?.[0]?.presetId).toBe("spring-pop");
     await useProjectStore.getState().loadProject(savedAgain.project, {

@@ -40,7 +40,6 @@ import { ScreenRecordingPreviewModal } from "@/components/ui/ScreenRecordingPrev
 import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 import { Toaster } from "sonner";
 import { dlog } from "@/lib/devLog";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 import { ProjectLoadingModal } from "./components/ui/modals/ProjectLoadingModal";
 import { TransferPanel } from "./components/ui/TransferPanel";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -73,7 +72,6 @@ const App = () => {
     dlog.info("general", "build.identity", {
       gitSha: __CLYPRA_BUILD_GIT_SHA__,
       dirty: __CLYPRA_BUILD_DIRTY__,
-      kineticFlag: isKineticV1DevEnabled(),
       frontendOrigin: window.location.origin,
     });
   }, []);

@@ -33,7 +33,6 @@ export const TEMPLATE_CATEGORIES = [
   "callout",
   "social",
   "countdown",
-  "kinetic-type",
   "cta",
   "credits",
   "quotes",

@@ -18,10 +18,6 @@ import { useFavoritesStore } from "@/store/favoritesStore";
 import { usePrivateLibraryStore } from "@/store/privateLibraryStore";
 import { useAccountStore } from "@/store/accountStore";
 import { getApiBaseUrl } from "@/lib/api";
-import {
-  buildDevIntroPopV1TemplateEntry,
-  isKineticV1DevEnabled,
-} from "../kineticV1DevFlag";
 
 // Pretty-print a category slug
 const formatCategoryLabel = (cat: string) =>
@@ -144,12 +140,7 @@ export function mergeCategoryTemplates(
   remote: TemplateDefinition[],
   category: string,
 ): TemplateDefinition[] {
-  if (category === "kinetic-type" && isKineticV1DevEnabled()) {
-    return [
-      ...remote.filter((template) => template.id !== "kinetic-intro-pop-v1"),
-      buildDevIntroPopV1TemplateEntry(),
-    ];
-  }
+  if (category === "kinetic-type") return [];
   return [...remote];
 }
 

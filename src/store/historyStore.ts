@@ -41,8 +41,7 @@ import { useUIStore } from "./uiStore";
 import { useProjectStore } from "./projectStore";
 import { captionSpeechWords } from "@/features/subtitles/captionSpeechWords";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
-import { captionOwnedCommand, legacyCaptionSynchronizedCommand } from "@/core/captions/captionBarEdits";
-import { isCaptionOwnershipEnabled } from "@/core/captions/captionOwnershipMode";
+import { captionOwnedCommand } from "@/core/captions/captionBarEdits";
 import { isCaptionProjection, rebuildCaptionProjections } from "@/core/captions/captionOwnership";
 
 /**
@@ -148,15 +147,13 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
           ? captionSpeechWords(timelineStore.clips, { transcripts: timelineStore.transcripts }) : undefined };
       const batchTrim = command as Command & { setCaptionDimensions?: (value: typeof dimensions) => void };
       batchTrim.setCaptionDimensions?.(dimensions);
-      const owned = isCaptionOwnershipEnabled()
-        ? captionOwnedCommand(command, timelineStore, dimensions)
-        : legacyCaptionSynchronizedCommand(command);
+      const owned = captionOwnedCommand(command, timelineStore, dimensions);
       const newState = journal.execute(owned, timelineStore);
       const oldBars = timelineStore.clips.filter(isCaptionProjection);
       const newBars = newState.clips.filter(isCaptionProjection);
       const barsChanged = oldBars.length !== newBars.length ||
         newBars.some((bar, index) => bar !== oldBars[index]);
-      if (isCaptionOwnershipEnabled() && (newState.captionTracks !== timelineStore.captionTracks || barsChanged)) {
+      if (newState.captionTracks !== timelineStore.captionTracks || barsChanged) {
         newState.clips = rebuildCaptionProjections(newState.clips, newState.captionTracks, dimensions.width, dimensions.height);
       }
 
@@ -181,8 +178,8 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
 
       // Apply the historical state, then persist the undo.
       const project = useProjectStore.getState().project;
-      useTimelineStore.setState({ ...newState, clips: isCaptionOwnershipEnabled() ? rebuildCaptionProjections(newState.clips, newState.captionTracks,
-        project?.canvasWidth, project?.canvasHeight) : newState.clips, epoch: timelineStore.epoch + 1 });
+      useTimelineStore.setState({ ...newState, clips: rebuildCaptionProjections(newState.clips, newState.captionTracks,
+        project?.canvasWidth, project?.canvasHeight), epoch: timelineStore.epoch + 1 });
       scheduleProjectSaveAfterTimelineMutation();
 
       reconcileSelectionAfterHistoryMutation(newState);
@@ -202,8 +199,8 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
 
       // Apply the historical state, then persist the redo.
       const project = useProjectStore.getState().project;
-      useTimelineStore.setState({ ...newState, clips: isCaptionOwnershipEnabled() ? rebuildCaptionProjections(newState.clips, newState.captionTracks,
-        project?.canvasWidth, project?.canvasHeight) : newState.clips, epoch: timelineStore.epoch + 1 });
+      useTimelineStore.setState({ ...newState, clips: rebuildCaptionProjections(newState.clips, newState.captionTracks,
+        project?.canvasWidth, project?.canvasHeight), epoch: timelineStore.epoch + 1 });
       scheduleProjectSaveAfterTimelineMutation();
 
       reconcileSelectionAfterHistoryMutation(newState);
@@ -225,8 +222,8 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
       const timelineStore = useTimelineStore.getState();
       const newState = journal.rollbackTransaction(timelineStore);
       const project = useProjectStore.getState().project;
-      useTimelineStore.setState({ ...newState, clips: isCaptionOwnershipEnabled() ? rebuildCaptionProjections(newState.clips, newState.captionTracks,
-        project?.canvasWidth, project?.canvasHeight) : newState.clips, epoch: timelineStore.epoch + 1 });
+      useTimelineStore.setState({ ...newState, clips: rebuildCaptionProjections(newState.clips, newState.captionTracks,
+        project?.canvasWidth, project?.canvasHeight), epoch: timelineStore.epoch + 1 });
       scheduleProjectSaveAfterTimelineMutation();
     },
 

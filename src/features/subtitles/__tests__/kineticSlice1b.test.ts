@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { KINETIC_SOLVER_VERSION } from "@clypra-studio/engine";
 import { DEFAULT_CAPTION_STYLE, type CaptionTrack } from "@/types/captions";
 import type { Project, Track, TextClip } from "@/types";
@@ -29,13 +29,11 @@ function bar(id: string) {
     canvasWidth: 1080, canvasHeight: 1920, textRole: "caption", captionCueId: id }), id: `bar-${id}` };
 }
 afterEach(() => {
-  vi.unstubAllGlobals();
   useCaptionKineticPreviewStore.getState().clear();
 });
 
 describe("kinetic caption ownership", () => {
   it("applies only selected cues, with a separate explicit track scope and one undo step", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const track = fixture();
     const clips = [bar("c0"), bar("c1"), bar("c2")];
     const options = { tracks: [track], clips, selectedIds: new Set(["bar-c1"]), style, ...dimensions };
@@ -55,7 +53,6 @@ describe("kinetic caption ownership", () => {
   });
 
   it("previews without changing the project or history and clears on cancel", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const track = fixture();
     const clips = rebuildCaptionProjections([], [track]);
     const journal = new CommandJournal();
@@ -71,7 +68,6 @@ describe("kinetic caption ownership", () => {
   });
 
   it("extracts only checked cues from a grouped selection without losing the other cues", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const track = createKineticCaptionRun(fixture(), ["c0", "c1", "c2"], style, 1080, 1920, 30).track;
     const clips = rebuildCaptionProjections([], [track]);
     const [next] = planKineticSelection({ tracks: [track], clips, selectedIds: new Set([clips[0].id]),
@@ -84,7 +80,6 @@ describe("kinetic caption ownership", () => {
   });
 
   it("remaps a changed beat by contributor IDs and retains unmatched overrides as orphans", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const plan = createKineticCaptionRun(fixture(), ["c0"], style, 1080, 1920, 30).group.resolvedChoreography;
     const old = plan.beats[0];
     const next = { ...plan, beats: [{ ...old, beatId: "changed", text: "one changed" }] };
@@ -97,7 +92,6 @@ describe("kinetic caption ownership", () => {
   });
 
   it("preserves word identities and remaps overrides through text edits, split and merge", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const run = createKineticCaptionRun(fixture(), ["c0", "c1"], style, 1080, 1920, 30);
     const beat = run.group.resolvedChoreography.beats[0];
     const track: CaptionTrack = { ...run.track, kineticGroups: [{ ...run.group,
@@ -120,7 +114,6 @@ describe("kinetic caption ownership", () => {
   });
 
   it("round-trips the identical plan hash without storing a plan on projected clips", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const track = createKineticCaptionRun(fixture(), ["c0", "c1"], style, 1080, 1920, 30).track;
     const clips = rebuildCaptionProjections([], [track]);
     const first = clips.find((clip) => clip.id === "caption-projection-c0");
@@ -136,11 +129,10 @@ describe("kinetic caption ownership", () => {
       .toBe(captionPlanHash(track.kineticGroups![0].resolvedChoreography));
   });
 
-  it("keeps the legacy word-timing path when the flag is off", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", false);
+  it("always creates a track-owned choreography group with word timings", () => {
     const run = createKineticCaptionRun(fixture(), ["c0"], style, 1080, 1920, 30);
-    expect(run.group.renderMode).toBeUndefined();
+    expect(run.group.renderMode).toBe("choreography");
     expect(run.group.solverVersion).toBe(KINETIC_SOLVER_VERSION);
-    expect(run.track.syntheticWordTicksByCueId).toBeUndefined();
+    expect(run.track.syntheticWordTicksByCueId?.c0.length).toBeGreaterThan(0);
   });
 });

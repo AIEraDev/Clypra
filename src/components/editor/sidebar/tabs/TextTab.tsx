@@ -19,7 +19,6 @@ import { useFavoritesStore } from "@/store/favoritesStore";
 import { useTranslation } from "@/i18n";
 import { SubTabPills } from "@/components/editor/sidebar/SubTabPills";
 import { AiCreationPanel } from "@/features/ai-creation/AiCreationPanel";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 
 export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const { t } = useTranslation();
@@ -309,15 +308,6 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
         </Button>
 
         <div className="w-px h-5 bg-border/80 shrink-0" />
-
-        {isKineticV1DevEnabled() && (
-          <span
-            data-testid="kinetic-dev-badge"
-            className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-amber-950 bg-amber-300"
-          >
-            KINETIC DEV
-          </span>
-        )}
 
         <SubTabPills
           value={activeTab}

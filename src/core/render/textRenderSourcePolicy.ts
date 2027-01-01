@@ -1,6 +1,5 @@
 import type { EvaluatedScene, EvaluatedTextLayer } from "@/core/evaluation/types";
 import { dlog } from "@/lib/devLog";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 
 export type TextRenderConsumer =
   | "canvas-preview"
@@ -50,7 +49,6 @@ export function resolveDrawableTextSources(
   scene: EvaluatedScene,
   consumer: TextRenderConsumer,
 ): TextRenderRoute[] {
-  const kineticEnabled = isKineticV1DevEnabled();
   const seenGroups = new Set<string>();
   const routes: TextRenderRoute[] = [];
 
@@ -62,7 +60,7 @@ export function resolveDrawableTextSources(
     if (groupId) seenGroups.add(groupId);
 
     const hasPlan = Boolean(layer.resolvedChoreography?.beats?.length);
-    const useKinetic = hasPlan && (kineticEnabled || layer.convertedKinetic === true);
+    const useKinetic = hasPlan || layer.convertedKinetic === true;
     const isTemplate = !grouped && !layer.captionCue &&
       (layer.clipKind === "text-template" || Boolean(layer.templateId));
     const source: TextRenderSource = useKinetic

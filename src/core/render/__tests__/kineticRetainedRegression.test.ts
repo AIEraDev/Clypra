@@ -99,7 +99,6 @@ function makeTwoBeatScene(timeSec: number) {
 describe("Phase 3g follow-up: retained-path telemetry parity & identity-leak regression", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (globalThis as { __CLYPRA_KINETIC_V1?: boolean }).__CLYPRA_KINETIC_V1 = true;
     (globalThis as { __devlogEnabled?: (c: number, l: number) => boolean }).__devlogEnabled = () => true;
   });
 

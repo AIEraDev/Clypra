@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createIntroPopV1Template } from "@clypra-studio/engine";
 import { instantiateTemplate } from "@/features/text-templates/instantiateTemplate";
 import {
-  buildDevIntroPopV1TemplateEntry,
   computeDefaultKineticDurationSec,
   reSolveKineticClip,
-} from "@/features/text-templates/kineticV1DevFlag";
+} from "@/features/text-templates/kineticV1";
 import { requiredKineticBlurPaddingPx } from "@/core/render/kineticBeatLayers";
 import { UpdateClipCommand } from "@/core/history/commands";
 import { useHistoryStore } from "@/store/historyStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { validateAndMigrateProjectPayload, toRustProject } from "@/types/serialization";
 import type { Project, Track } from "@/types";
+import type { TemplateDefinition } from "@/features/text-templates/types";
 
 const textTrack: Track = {
   id: "track-text-1",
@@ -144,11 +144,22 @@ describe("Phase 3g: Intro Pop persistence and real timeline history", () => {
   });
 
   it("derives default duration from beat count, bundles a local thumbnail, re-solves simple controls, and fits text-length matrix with padding", () => {
-    const devEntry = buildDevIntroPopV1TemplateEntry();
-    expect(devEntry.thumbnail).toBeTruthy();
-    expect(devEntry.thumbnail).not.toMatch(/^https?:\/\//i);
+    const artifact = createIntroPopV1Template();
+    const template: TemplateDefinition = {
+      id: artifact.metadata.id,
+      name: "Intro Pop v1",
+      category: "kinetic-type",
+      description: "Kinetic caption choreography fixture",
+      thumbnail: "",
+      duration: artifact.timing.duration,
+      tags: [],
+      elements: [],
+      canvasWidth: artifact.document.canvas.width,
+      canvasHeight: artifact.document.canvas.height,
+      templateData: artifact,
+    };
 
-    const applied = instantiateTemplate(devEntry, {
+    const applied = instantiateTemplate(template, {
       trackId: textTrack.id,
       startTime: 0,
       canvasWidth: 1920,

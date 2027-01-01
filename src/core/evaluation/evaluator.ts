@@ -99,7 +99,6 @@ import {
 } from "@/core/text/wordTimingTicks";
 import { TICKS_PER_SECOND, type CaptionTrack } from "@/types/captions";
 import { captionGroupForClip, resolveCaptionRenderClip } from "@/core/captions/captionOwnership";
-import { shouldResolveCaptionTracks } from "@/core/captions/captionOwnershipMode";
 
 /**
  * Caption text edits must update the timed word payload used by caption
@@ -185,7 +184,6 @@ export function evaluateTimelineScene(
   prebuiltTree?: TimelineIntervalTree<CompositorClip> | null,
   prebuiltCompositorClips?: CompositorClip[] | null,
 ): EvaluatedScene {
-  const captionOwnershipActive = shouldResolveCaptionTracks(captionTracks);
   const evalStartMs = performance.now();
   let keyframeEvaluationsCount = 0;
   let springEvaluationsCount = 0;
@@ -552,10 +550,8 @@ export function evaluateTimelineScene(
 
     if (isTextClip) {
       const sourceText = clip as unknown as TextClip;
-      if (captionOwnershipActive && captionGroupForClip(sourceText, captionTracks)?.convertedToText) continue;
-      const textClip = captionOwnershipActive
-        ? resolveCaptionRenderClip(sourceText, captionTracks, project?.transcripts, clips)
-        : sourceText;
+      if (captionGroupForClip(sourceText, captionTracks)?.convertedToText) continue;
+      const textClip = resolveCaptionRenderClip(sourceText, captionTracks, project?.transcripts, clips);
       const templateArtifact =
         clip.kind === "text-template"
           ? resolveTextTemplateArtifact((clip as any).templateSnapshot)
@@ -850,7 +846,7 @@ export function evaluateTimelineScene(
         lineHeight: evalLineHeight,
         letterSpacing: evalLetterSpacing,
         captionCue,
-        captionGroupId: captionOwnershipActive && textClip.textRole === "caption" && !textClip.captionDetached
+        captionGroupId: textClip.textRole === "caption" && !textClip.captionDetached
           ? captionGroupForClip(textClip, captionTracks)?.id ?? textClip.captionGroupId
           : textClip.captionGroupId,
         activeWordIndex,
@@ -870,10 +866,10 @@ export function evaluateTimelineScene(
         templateRevisionId: textClip.templateRevisionId,
         templateContentHash: textClip.templateContentHash,
         templateSnapshot: textClip.templateSnapshot,
-        ...((captionOwnershipActive && textClip.textRole === "caption" && !textClip.captionDetached
+        ...((textClip.textRole === "caption" && !textClip.captionDetached
           ? captionGroupForClip(textClip, captionTracks)?.resolvedChoreography
           : textClip.resolvedChoreography)
-          ? { resolvedChoreography: captionOwnershipActive && textClip.textRole === "caption" && !textClip.captionDetached
+          ? { resolvedChoreography: textClip.textRole === "caption" && !textClip.captionDetached
               ? captionGroupForClip(textClip, captionTracks)?.resolvedChoreography
               : textClip.resolvedChoreography }
           : {}),

@@ -8,8 +8,7 @@ import { createSyntheticWordTicks, type CaptionTrack, type KineticCaptionGroup }
 import type { TextClip } from "@/types";
 import type { BeatOverrideDelta } from "@clypra-studio/engine";
 import { generateId } from "@/lib/utils/id";
-import { KINETIC_CAPTION_PRESETS, type KineticCaptionStyle } from "./kineticCaptions";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
+import { type KineticCaptionStyle } from "./kineticCaptions";
 import { remapKineticOverrides } from "./kineticOverrideRemap";
 import { dlog } from "@/lib/devLog";
 import { speechWordsForCue, type CaptionSpeechWord } from "./captionSpeechWords";
@@ -53,8 +52,6 @@ export function createKineticCaptionRun(
   if (endTicks <= startTicks) throw new Error("Kinetic caption group timing is invalid.");
   const text = ordered.map((cue) => cue.text.trim()).filter(Boolean).join(" ");
   const templateSnapshot = createIntroPopV1Template();
-  const enabled = existingGroup
-    ? existingGroup.renderMode === "choreography" : isKineticV1DevEnabled();
   const baseChoreography = templateSnapshot.document.choreography;
   if (!baseChoreography) throw new Error("The retained kinetic renderer has no choreography spec.");
   const still = style.inMotion === "none";
@@ -62,11 +59,11 @@ export function createKineticCaptionRun(
     ...baseChoreography,
     timing: {
       ...baseChoreography.timing,
-      ...(enabled && !still ? { inDurationTicks: 140_000, outDurationTicks: 100_000 } : {}),
+      ...(!still ? { inDurationTicks: 140_000, outDurationTicks: 100_000 } : {}),
       ...(still ? { inDurationTicks: 0, outDurationTicks: 0 } : {}),
     },
     emphasis: { ...baseChoreography.emphasis, enabled: !still,
-      ...(enabled ? { scaleMultiplier: 1.10, colorOverride: style.highlightColor } : {}) },
+      scaleMultiplier: 1.10, colorOverride: style.highlightColor },
     placement: {
       ...baseChoreography.placement,
       presets: ["lower-center" as const],
@@ -76,7 +73,7 @@ export function createKineticCaptionRun(
     },
     motion: {
       ...baseChoreography.motion,
-      ...(enabled ? { spring: { stiffness: 210, damping: 22, mass: 1 } } : {}),
+      spring: { stiffness: 210, damping: 22, mass: 1 },
       inStyle: still || style.inMotion.includes("fade")
         ? "fade" as const
         : style.inMotion.includes("blur")
@@ -93,11 +90,11 @@ export function createKineticCaptionRun(
   };
   templateSnapshot.document.choreography = choreography;
 
-  const words = enabled ? ordered.flatMap((cue) => {
+  const words = ordered.flatMap((cue) => {
     const speech = speechWordsForCue(speechWords, cue);
     return trackWords(sourceTrack, cue, speech);
   }).map((word) => ({ ...word, startTicks: Math.max(0, word.startTicks - startTicks),
-    endTicks: Math.min(endTicks, word.endTicks) - startTicks })) : undefined;
+    endTicks: Math.min(endTicks, word.endTicks) - startTicks }));
   const inputs = {
       text,
       targetDurationTicks: endTicks - startTicks,
@@ -123,7 +120,7 @@ export function createKineticCaptionRun(
     beat.beatId, (words ?? []).slice(beat.wordRange[0], beat.wordRange[1]).map((word) => word.id),
   ]));
   let overrides = existingGroup?.kineticOverrides ?? {};
-  if (enabled && existingGroup) {
+  if (existingGroup) {
     const remap = remapKineticOverrides(existingGroup.resolvedChoreography, resolvedChoreography,
       overrides, existingGroup.beatWordIds, beatWords);
     overrides = remap.overrides;
@@ -134,14 +131,6 @@ export function createKineticCaptionRun(
     resolvedChoreography.orphanedOverrides = Object.fromEntries(
       Object.entries(resolvedChoreography.orphanedOverrides).slice(-128));
   }
-  if (!enabled && (still || style.id === KINETIC_CAPTION_PRESETS[0].id)) {
-    resolvedChoreography.beats = resolvedChoreography.beats.map((beat) => ({
-      ...beat,
-      ...(still ? { inDurationTicks: 0, outDurationTicks: 0 } : {}),
-      motion: { ...beat.motion, inStyle: still ? "fade" : "word-pop", outStyle: still ? "fade" : "blur-out" },
-    }));
-  }
-
   const group: KineticCaptionGroup = {
     id: groupId,
     cueIds: ordered.map((cue) => cue.id),
@@ -151,9 +140,10 @@ export function createKineticCaptionRun(
     resolvedChoreography,
     kineticOverrides: overrides,
     solverVersion: resolvedChoreography.solverVersion ?? KINETIC_SOLVER_VERSION,
-    ...(enabled ? { renderMode: "choreography" as const, beatWordIds: beatWords } : {}),
+    renderMode: "choreography",
+    beatWordIds: beatWords,
   };
-  if (enabled) dlog.info("text", "caption.kinetic.solve", {
+  dlog.info("text", "caption.kinetic.solve", {
     solverVersion: KINETIC_SOLVER_VERSION, cueCount: ordered.length, beatCount: resolvedChoreography.beats.length,
   });
   const replacedGroupIds = new Set(
@@ -176,7 +166,7 @@ export function createKineticCaptionRun(
     (decision) => !replacedGroupIds.has(decision.groupId),
   );
   const syntheticWordTicksByCueId = { ...sourceTrack.syntheticWordTicksByCueId };
-  if (enabled) for (const cue of ordered) {
+  for (const cue of ordered) {
     if (!syntheticWordTicksByCueId[cue.id] && !speechWordsForCue(speechWords, cue).length)
       syntheticWordTicksByCueId[cue.id] = createSyntheticWordTicks(cue.id, cue.text, cue.startTicks, cue.endTicks);
   }
@@ -186,7 +176,7 @@ export function createKineticCaptionRun(
       cues,
       kineticGroups: [...retainedGroups, group],
       directorDecisions,
-      ...(enabled ? { syntheticWordTicksByCueId } : {}),
+      syntheticWordTicksByCueId,
     },
     group,
     cueIds: group.cueIds,
@@ -226,20 +216,9 @@ export function applyGeneratedKineticCaptions(
       track, [clip.captionCueId], style, canvasWidth, canvasHeight, fps, undefined, speechWords,
     );
     track = run.track;
-    if (run.group.renderMode === "choreography") return {
+    return {
       ...clip, captionGroupId: run.group.id, captionCueIds: run.cueIds,
       captionPlanHash: captionPlanHash(run.group.resolvedChoreography),
-    };
-    return {
-      ...clip,
-      captionGroupId: run.group.id,
-      captionCueIds: run.cueIds,
-      presetId: style.id,
-      templateId: run.templateSnapshot.metadata.id,
-      templateSnapshot: run.templateSnapshot,
-      resolvedChoreography: run.group.resolvedChoreography,
-      kineticOverrides: run.group.kineticOverrides,
-      wordTiming: { ...style.wordTiming, enabled: true },
     };
   });
   return { track, clips: projections };

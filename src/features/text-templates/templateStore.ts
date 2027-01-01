@@ -8,7 +8,6 @@ import {
 import { renderToFrameSequence } from "./FrameRenderer";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
-import { buildDevIntroPopV1TemplateEntry, isKineticV1DevEnabled } from "./kineticV1DevFlag";
 
 interface TemplateState {
   templates: TemplateDefinition[];
@@ -57,15 +56,8 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
       // The template API owns the revision-aware IndexedDB cache. Do not put
       // the catalog through the generic localStorage API cache as well.
       const apiTemplates = await TextEffectsApi.getTemplatesIndex();
-      const templates = isKineticV1DevEnabled()
-        ? [
-            ...apiTemplates.filter((t) => t.id !== "kinetic-intro-pop-v1"),
-            buildDevIntroPopV1TemplateEntry(),
-          ]
-        : apiTemplates;
-
       set({
-        templates,
+        templates: apiTemplates.filter((template) => template.category !== "kinetic-type"),
         isApiConnected: true,
         isLoading: false,
       });

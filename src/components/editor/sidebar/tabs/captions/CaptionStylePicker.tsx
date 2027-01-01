@@ -1,26 +1,15 @@
-import React, { useState, useCallback } from "react";
+import React, { useState } from "react";
 import { AlertCircle, Check, Play, Plus, RefreshCw } from "lucide-react";
 import { resolveCaptionPreview } from "@/features/subtitles/captionStyles";
 import {
   KINETIC_CAPTION_PRESETS,
-  applyReduceMotionToCaptionStyle,
   type KineticCaptionStyle,
 } from "@/features/subtitles/kineticCaptions";
-import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
-import { useProjectStore } from "@/store/projectStore";
-import { useHistoryStore } from "@/store/historyStore";
-import { UpdateClipCommand } from "@/core/history/commands";
-import { AddCaptionTrackCommand, UpdateCaptionTrackCommand } from "@/core/history/commands/CaptionCommands";
-import { toast } from "@/lib/toast";
-import { planKineticCaptionApplication } from "@/features/subtitles/applyKineticCaptionStyle";
-import type { TextClip } from "@/types";
 import type { CaptionStylePickerProps } from "./types";
 import { useI18n } from "@/i18n";
-import { Button } from "@/components/ui/Button";
 import { ConvertKineticGroupsButton } from "./ConvertKineticGroupsButton";
 import { KineticSelectionActions } from "./KineticSelectionActions";
-import { isKineticV1DevEnabled } from "@/features/text-templates/kineticV1DevFlag";
 
 /**
  * Section A — API catalog style picker and apply-scope toggle.
@@ -46,60 +35,6 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
   const { t } = useI18n();
   const [previewStyle, setPreviewStyle] = useState<KineticCaptionStyle | null>(null);
   const selectedClipIds = useUIStore((state) => state.selectedClipIds);
-  const handleApplyKinetic = useCallback(
-    (style: KineticCaptionStyle) => {
-      const effective = applyReduceMotionToCaptionStyle(style, reduceMotion);
-      const timeline = useTimelineStore.getState();
-      const project = useProjectStore.getState().project;
-      const selectedIds = new Set(useUIStore.getState().selectedClipIds);
-      const captionClips = timeline.clips.filter(
-        (clip): clip is TextClip =>
-          clip.kind === "text" && (clip as TextClip).textRole === "caption",
-      );
-      const media = timeline.clips.filter(
-        (clip) => clip.kind === "video" || clip.kind === "audio",
-      );
-      try {
-        const plan = planKineticCaptionApplication(
-          captionClips, timeline.captionTracks, timeline.activeCaptionTrackId,
-          selectedIds, media, effective,
-          project?.canvasWidth ?? 1920, project?.canvasHeight ?? 1080, project?.frameRate ?? 30,
-        );
-        if (!plan.updates.length) {
-          if (!captionClips.length) {
-            onKineticStyleApplied(style.id);
-            toast.info(t("captions.kineticApply.armed"));
-          } else {
-            toast.warning(t("captions.kineticApply.noTargets"));
-          }
-          return;
-        }
-        const history = useHistoryStore.getState();
-        history.beginTransaction("Apply Kinetic Caption Style");
-        try {
-          for (const track of plan.tracks) {
-            history.execute(track.before
-              ? new UpdateCaptionTrackCommand(track.before, track.after, "Apply Kinetic Caption Style")
-              : new AddCaptionTrackCommand(track.after, timeline.captionTracks));
-          }
-          for (const { clip, patch } of plan.updates) {
-            history.execute(new UpdateClipCommand(clip.id, clip, patch));
-          }
-          history.commitTransaction();
-        } catch (error) {
-          history.rollbackTransaction();
-          throw error;
-        }
-        onKineticStyleApplied(style.id);
-        toast.success(t("captions.kineticApply.success", { count: String(plan.updates.length) }));
-      } catch (error) {
-        console.error("Kinetic caption application failed", error);
-        toast.error(t("captions.kineticApply.failed"));
-      }
-    },
-    [onKineticStyleApplied, reduceMotion, t],
-  );
-
   return (
     <div className="space-y-1.5">
       {collection === "kinetic" && (
@@ -277,16 +212,11 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
               );
             })}
           </div>
-          {isKineticV1DevEnabled() && <ConvertKineticGroupsButton onConverted={() => setPreviewStyle(null)} />}
-          {previewStyle && isKineticV1DevEnabled() && (
+          <ConvertKineticGroupsButton onConverted={() => setPreviewStyle(null)} />
+          {previewStyle && (
             <KineticSelectionActions style={previewStyle} reduceMotion={reduceMotion}
               onClose={() => setPreviewStyle(null)}
               onApplied={() => onKineticStyleApplied(previewStyle.id)} />
-          )}
-          {previewStyle && !isKineticV1DevEnabled() && (
-            <Button onClick={() => { handleApplyKinetic(previewStyle); setPreviewStyle(null); }}>
-              {t("captions.design.apply")}
-            </Button>
           )}
         </div>
       )}

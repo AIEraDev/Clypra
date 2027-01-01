@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Clip, MediaAsset, Project, TextClip, Track } from "@/types";
 import type { CaptionTrack } from "@/types/captions";
 import { createTextClip } from "@/lib/text/textClip";
@@ -55,9 +55,7 @@ const collectOutput = () => fixtures.flatMap((fixture) => sampleTimes.map((time)
 }));
 
 describe("legacy caption evaluator differential", () => {
-  afterEach(() => vi.unstubAllEnvs());
   it("matches synthetic legacy evaluated text output at sampled times", () => {
-    vi.stubEnv("VITE_CLYPRA_CAPTION_OWNERSHIP", "0");
     const output = collectOutput();
     if (process.env.CAPTION_DIFF_WRITE === "1") {
       writeFileSync(resolve(__dirname, "fixtures/legacy-caption-evaluator-golden.json"), `${JSON.stringify(output, null, 2)}\n`);

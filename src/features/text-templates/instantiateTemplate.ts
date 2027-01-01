@@ -26,7 +26,7 @@ import {
 } from "@clypra-studio/engine";
 import { calculateOptimalTemplateLayout } from "@/core/render/templateScale";
 import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
-import { computeDefaultKineticDurationSec } from "./kineticV1DevFlag";
+import { computeDefaultKineticDurationSec } from "./kineticV1";
 
 export interface InstantiateTemplateOptions {
   /** Target timeline track ID */

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { EvaluatedScene, EvaluatedTextLayer } from "@/core/evaluation/types";
 import {
   buildCaptionVisibleLayersEvent,
@@ -44,15 +44,12 @@ function groupedScene(): EvaluatedScene {
 
 describe("shared caption drawable source policy", () => {
   it.each(consumers)("routes a grouped cue to one drawn source for %s", (consumer) => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const routes = resolveDrawableTextSources(groupedScene(), consumer);
     expect(routes).toHaveLength(1);
     expect(routes[0]).toMatchObject({ source: "kinetic-beat", draw: true, hitTestProxy: true });
-    vi.unstubAllGlobals();
   });
 
   it("emits caption.visible_layers with a single source for each consumer", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", true);
     const scene = groupedScene();
     for (const consumer of consumers) {
       const event = buildCaptionVisibleLayersEvent(
@@ -65,15 +62,6 @@ describe("shared caption drawable source policy", () => {
         layers: [{ source: "kinetic-beat", cueId: "cue-1", groupId: "group-1", beatId: "beat-1" }],
       });
     }
-    vi.unstubAllGlobals();
-  });
-
-  it("keeps grouped cues flat when the kinetic flag is off", () => {
-    vi.stubGlobal("__CLYPRA_KINETIC_V1", false);
-    expect(resolveDrawableTextSources(groupedScene(), "canvas-preview")).toMatchObject([
-      { source: "caption-flat", draw: true, hitTestProxy: false },
-    ]);
-    vi.unstubAllGlobals();
   });
 
   it("requires every drawable consumer to use the shared resolver", () => {
