@@ -69,7 +69,8 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler, WKNaviga
         super.init()
         ramCache.countLimit = 64
         tplRamCache.countLimit = 120
-        capRamCache.countLimit = 160
+        capRamCache.countLimit = 200
+        capRamCache.totalCostLimit = 32 * 1024 * 1024 // 32 MB byte budget for cropped caption frames
         kineticBeatCache.countLimit = 96
     }
 

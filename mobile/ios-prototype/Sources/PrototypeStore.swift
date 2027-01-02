@@ -1579,7 +1579,8 @@ final class PrototypeStore: ObservableObject {
         }
         let words = target.textContent.split(separator: " ").map(String.init)
         let midWord = max(1, words.count / 2)
-        let halfDur = max(0.4, target.durationSec * 0.5)
+        let halfDur = max(0.08, target.durationSec * 0.5)
+        let remDur = max(0.08, target.durationSec - halfDur)
         let firstText = words.count >= 2 ? words[0..<midWord].joined(separator: " ") : target.textContent
         let secondText = words.count >= 2 ? words[midWord...].joined(separator: " ") : target.textContent
         executeCommand("Split Caption") { tracks, clips in
@@ -1591,9 +1592,11 @@ final class PrototypeStore: ObservableObject {
                     left.mediaDurationSec = halfDur
                     left.textContent = firstText
                     left.name = String(firstText.prefix(24))
+                    left.captionWordsJson = nil
                     seq += 1
-                    var right = c.copying(id: "c-\(seq)", name: String(secondText.prefix(24)), startTimeSec: c.startTimeSec + halfDur, durationSec: max(0.4, c.durationSec - halfDur))
+                    var right = c.copying(id: "c-\(seq)", name: String(secondText.prefix(24)), startTimeSec: c.startTimeSec + halfDur, durationSec: remDur)
                     right.textContent = secondText
+                    right.captionWordsJson = nil
                     out.append(left)
                     out.append(right)
                 } else {
@@ -1618,7 +1621,8 @@ final class PrototypeStore: ObservableObject {
             return
         }
         let mergedText = "\(cur.textContent) \(nxt.textContent)".trimmingCharacters(in: .whitespacesAndNewlines)
-        let mergedEnd = max(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec)
+        let afterEnd = idx + 2 < sorted.count ? sorted[idx + 2].startTimeSec : .infinity
+        let mergedEnd = min(max(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec), afterEnd)
         executeCommand("Merge Captions") { tracks, all in
             let nextClips = all.compactMap { c -> Clip? in
                 if c.id == nxt.id { return nil }
@@ -1626,8 +1630,9 @@ final class PrototypeStore: ObservableObject {
                     var copy = c
                     copy.textContent = mergedText
                     copy.name = String(mergedText.prefix(24))
-                    copy.durationSec = max(0.4, mergedEnd - cur.startTimeSec)
+                    copy.durationSec = max(0.08, mergedEnd - cur.startTimeSec)
                     copy.mediaDurationSec = copy.durationSec
+                    copy.captionWordsJson = nil
                     return copy
                 }
                 return c

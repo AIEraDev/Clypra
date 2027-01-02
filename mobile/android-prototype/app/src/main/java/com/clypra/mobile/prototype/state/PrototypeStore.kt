@@ -1538,7 +1538,12 @@ class PrototypeStore {
                 var next = c
                 if (c.id == clipId && !text.isNullOrBlank()) {
                     val t = text.trim()
-                    next = next.copy(textContent = t, name = t.take(24))
+                    val changed = t != next.textContent
+                    next = next.copy(
+                        textContent = t,
+                        name = t.take(24),
+                        captionWordsJson = if (changed) null else next.captionWordsJson
+                    )
                 }
                 if (c.id == clipId || applyStyleToAll) {
                     next = next.copy(
@@ -1558,19 +1563,24 @@ class PrototypeStore {
     }
 
     fun splitCaptionCue(clipId: String) {
-        val target = activeProject?.clips?.firstOrNull { it.id == clipId && it.kind == ClipKind.CAPTION } ?: return
+        val proj = activeProject ?: return
+        val target = proj.clips.firstOrNull { it.id == clipId && it.kind == ClipKind.CAPTION } ?: return
+        if (TimelineRules.isTrackLocked(target.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
         val words = target.textContent.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val mid = (words.size / 2).coerceAtLeast(1)
-        val halfDur = (target.durationSec * 0.5).coerceAtLeast(0.4)
+        val halfDur = (target.durationSec * 0.5).coerceAtLeast(0.08)
+        val rem = (target.durationSec - halfDur).coerceAtLeast(0.08)
         val firstText = if (words.size >= 2) words.subList(0, mid).joinToString(" ") else target.textContent
         val secondText = if (words.size >= 2) words.subList(mid, words.size).joinToString(" ") else target.textContent
         executeCommand("Split Caption") { tracks, clips ->
             val out = mutableListOf<Clip>()
             clips.forEach { c ->
                 if (c.id == clipId) {
-                    out.add(c.copy(durationSec = halfDur, mediaDurationSec = halfDur, textContent = firstText, name = firstText.take(24)))
-                    val rem = (c.durationSec - halfDur).coerceAtLeast(0.4)
-                    out.add(c.copy(id = "c-${++seq}", startTimeSec = c.startTimeSec + halfDur, durationSec = rem, mediaDurationSec = rem, textContent = secondText, name = secondText.take(24)))
+                    out.add(c.copy(durationSec = halfDur, mediaDurationSec = halfDur, textContent = firstText, name = firstText.take(24), captionWordsJson = null))
+                    out.add(c.copy(id = "c-${++seq}", startTimeSec = c.startTimeSec + halfDur, durationSec = rem, mediaDurationSec = rem, textContent = secondText, name = secondText.take(24), captionWordsJson = null))
                 } else out.add(c)
             }
             tracks to out
@@ -1578,19 +1588,26 @@ class PrototypeStore {
     }
 
     fun mergeCaptionWithNext(clipId: String) {
-        val sorted = activeProject?.clips?.filter { it.kind == ClipKind.CAPTION }?.sortedBy { it.startTimeSec } ?: return
+        val proj = activeProject ?: return
+        val sorted = proj.clips.filter { it.kind == ClipKind.CAPTION }.sortedBy { it.startTimeSec }
         val idx = sorted.indexOfFirst { it.id == clipId }
         if (idx < 0 || idx + 1 >= sorted.size) return
         val cur = sorted[idx]
         val nxt = sorted[idx + 1]
+        if (TimelineRules.isTrackLocked(cur.trackId, proj.tracks) ||
+            TimelineRules.isTrackLocked(nxt.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
         val mergedText = "${cur.textContent} ${nxt.textContent}".trim()
-        val mergedEnd = maxOf(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec)
-        val newDur = (mergedEnd - cur.startTimeSec).coerceAtLeast(0.4)
+        val afterEnd = if (idx + 2 < sorted.size) sorted[idx + 2].startTimeSec else Double.POSITIVE_INFINITY
+        val mergedEnd = maxOf(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec).coerceAtMost(afterEnd)
+        val newDur = (mergedEnd - cur.startTimeSec).coerceAtLeast(0.08)
         executeCommand("Merge Captions") { tracks, clips ->
             tracks to clips.mapNotNull { c ->
                 when (c.id) {
                     nxt.id -> null
-                    cur.id -> c.copy(textContent = mergedText, name = mergedText.take(24), durationSec = newDur, mediaDurationSec = newDur)
+                    cur.id -> c.copy(textContent = mergedText, name = mergedText.take(24), durationSec = newDur, mediaDurationSec = newDur, captionWordsJson = null)
                     else -> c
                 }
             }

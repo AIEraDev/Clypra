@@ -28,7 +28,9 @@ object StudioTextEffectRenderer {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ramCache = LruCache<String, Bitmap>(64)
     private val tplRamCache = LruCache<String, Bitmap>(120)
-    private val capRamCache = LruCache<String, Bitmap>(160)
+    private val capRamCache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
     private val inFlight = ConcurrentHashMap<String, MutableList<(Bitmap?) -> Unit>>()
     private val pendingQueue = mutableListOf<PendingRender>()
     private val pendingCallbacks = ConcurrentHashMap<Int, PendingMeta>()
