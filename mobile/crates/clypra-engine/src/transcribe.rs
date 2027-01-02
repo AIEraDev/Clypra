@@ -152,6 +152,24 @@ pub fn is_non_speech_annotation(text: &str) -> bool {
         || lower.ends_with("music")
 }
 
+/// Ensures consecutive Whisper segments never overlap on the timeline.
+pub fn clamp_non_overlapping_segments(segments: &mut Vec<WhisperSegment>) {
+    segments.sort_by(|a, b| {
+        a.start_sec
+            .total_cmp(&b.start_sec)
+            .then_with(|| a.end_sec.total_cmp(&b.end_sec))
+    });
+    for i in 0..segments.len() {
+        if i + 1 < segments.len() {
+            let next_start = segments[i + 1].start_sec;
+            if segments[i].end_sec > next_start {
+                segments[i].end_sec = next_start.max(segments[i].start_sec);
+            }
+        }
+    }
+    segments.retain(|seg| seg.end_sec - seg.start_sec >= 0.02);
+}
+
 /// Transcribes a media file window into timed `WhisperSegment`s using a local GGML model.
 #[cfg(all(feature = "whisper", feature = "ffmpeg"))]
 pub fn transcribe_media_file(
@@ -249,6 +267,8 @@ pub fn transcribe_media_file(
         });
     }
 
+    clamp_non_overlapping_segments(&mut segments);
+
     crate::devlog::log_json(
         "captions",
         "info",
@@ -330,5 +350,20 @@ mod tests {
         assert!(json.contains("\"endSec\":2.25"));
         let decoded: Vec<WhisperSegment> = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded, segs);
+    }
+
+    #[test]
+    fn clamp_non_overlapping_segments_trims_overlaps_and_drops_empty() {
+        let mut segs = vec![
+            WhisperSegment { start_sec: 1.0, end_sec: 2.5, text: "first".to_string() },
+            WhisperSegment { start_sec: 2.0, end_sec: 3.0, text: "second".to_string() },
+            WhisperSegment { start_sec: 2.0, end_sec: 2.01, text: "tiny".to_string() },
+        ];
+        clamp_non_overlapping_segments(&mut segs);
+        assert_eq!(segs.len(), 2);
+        assert_eq!(segs[0].text, "first");
+        assert!((segs[0].end_sec - 2.0).abs() < 1e-6);
+        assert_eq!(segs[1].text, "second");
+        assert!(segs[0].end_sec <= segs[1].start_sec);
     }
 }

@@ -686,6 +686,34 @@ pub fn merge_tokens_to_words(
     (result, dtw_fallbacks, warnings)
 }
 
+/// Ensures consecutive Whisper subtitle segments (and their words) never overlap.
+pub fn clamp_non_overlapping_subtitle_segments(segments: &mut Vec<SubtitleSegment>) {
+    segments.sort_by_key(|s| (s.start_ticks, s.end_ticks));
+    for i in 0..segments.len() {
+        if i + 1 < segments.len() {
+            let next_start_ticks = segments[i + 1].start_ticks;
+            let next_start_ms = segments[i + 1].start_ms;
+            if segments[i].end_ticks > next_start_ticks {
+                segments[i].end_ticks = next_start_ticks.max(segments[i].start_ticks);
+            }
+            if segments[i].end_ms > next_start_ms {
+                segments[i].end_ms = next_start_ms.max(segments[i].start_ms);
+            }
+            let seg_end_ticks = segments[i].end_ticks;
+            let seg_end_ms = segments[i].end_ms;
+            for w in &mut segments[i].words {
+                if w.end_ticks > seg_end_ticks {
+                    w.end_ticks = seg_end_ticks.max(w.start_ticks);
+                }
+                if w.end_ms > seg_end_ms {
+                    w.end_ms = seg_end_ms.max(w.start_ms);
+                }
+            }
+        }
+    }
+    segments.retain(|s| s.end_ticks > s.start_ticks);
+}
+
 #[tauri::command]
 pub async fn generate_auto_captions(
     app: tauri::AppHandle,
@@ -693,14 +721,20 @@ pub async fn generate_auto_captions(
     model_size: Option<String>,
     language: Option<String>,
     job_id: Option<String>,
+    source_start_ticks: Option<i64>,
+    duration_ticks: Option<i64>,
 ) -> Result<Vec<SubtitleSegment>, CaptionError> {
     let effective_job_id = job_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let effective_source_start_ticks = source_start_ticks.unwrap_or(0).max(0);
+    let effective_duration_ticks = duration_ticks.filter(|&d| d > 0).unwrap_or(-1);
     log::debug!(
-        "🦀 [generate_auto_captions] Starting captioning (job: {}) for: {} model: {:?} language: {:?}",
+        "🦀 [generate_auto_captions] Starting captioning (job: {}) for: {} model: {:?} language: {:?} start_ticks: {} dur_ticks: {}",
         effective_job_id,
         video_path,
         model_size,
-        language
+        language,
+        effective_source_start_ticks,
+        effective_duration_ticks
     );
 
     let cancellation = CaptionCancellation::new();
@@ -756,8 +790,8 @@ pub async fn generate_auto_captions(
         id: format!("caption_extract_{}", effective_job_id),
         path: video_path.clone(),
         timeline_start_ticks: 0,
-        source_start_ticks: 0,
-        duration_ticks: -1, // Decode entire file
+        source_start_ticks: effective_source_start_ticks,
+        duration_ticks: effective_duration_ticks,
         gain: 1.0,
         fade_in_ticks: 0,
         fade_out_ticks: 0,
@@ -960,6 +994,8 @@ pub async fn generate_auto_captions(
                     warnings,
                 });
             }
+
+            clamp_non_overlapping_subtitle_segments(&mut segments);
 
             log::debug!(
             "🦀 [generate_auto_captions] Generated {} segments, {} words (DTW fallbacks: {}/{})",

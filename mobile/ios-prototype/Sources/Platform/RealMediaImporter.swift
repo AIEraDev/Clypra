@@ -72,6 +72,7 @@ enum RealMediaImporter {
             if kind == .video {
                 let asset = AVURLAsset(url: dest)
                 let dur = (try? await asset.load(.duration)).map { CMTimeGetSeconds($0) } ?? 5.0
+                let audioTracks = try? await asset.loadTracks(withMediaType: .audio)
                 var aspect = "9:16"
                 if let track = (try? await asset.loadTracks(withMediaType: .video))?.first,
                    let size = try? await track.load(.naturalSize),
@@ -85,7 +86,8 @@ enum RealMediaImporter {
                     kind: .video,
                     durationSec: max(0.5, dur.isFinite ? dur : 5.0),
                     aspectLabel: aspect,
-                    colorSeedHex: 0x28557A
+                    colorSeedHex: 0x28557A,
+                    hasAudio: audioTracks.map { !$0.isEmpty }
                 ))
             } else if kind == .image {
                 let aspect = probeImageAspect(at: dest) ?? "9:16"
@@ -106,7 +108,8 @@ enum RealMediaImporter {
                     kind: .audio,
                     durationSec: max(0.5, dur.isFinite ? dur : 5.0),
                     aspectLabel: "Audio",
-                    colorSeedHex: 0x2A6B5C
+                    colorSeedHex: 0x2A6B5C,
+                    hasAudio: true
                 ))
             }
         }
@@ -136,6 +139,7 @@ enum RealMediaImporter {
             if isVideo {
                 let asset = AVURLAsset(url: dest)
                 let dur = (try? await asset.load(.duration)).map { CMTimeGetSeconds($0) } ?? 5.0
+                let audioTracks = try? await asset.loadTracks(withMediaType: .audio)
                 var aspect = "9:16"
                 if let track = (try? await asset.loadTracks(withMediaType: .video))?.first,
                    let size = try? await track.load(.naturalSize),
@@ -149,7 +153,8 @@ enum RealMediaImporter {
                     kind: .video,
                     durationSec: max(0.5, dur.isFinite ? dur : 5.0),
                     aspectLabel: aspect,
-                    colorSeedHex: 0x28557A
+                    colorSeedHex: 0x28557A,
+                    hasAudio: audioTracks.map { !$0.isEmpty }
                 ))
             } else {
                 let img = UIImage(data: data)

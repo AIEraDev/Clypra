@@ -462,7 +462,8 @@ final class PrototypeStore: ObservableObject {
                         durationSec: max(0.3, a.durationSec),
                         aspectLabel: a.aspectLabel,
                         colorSeedHex: a.colorSeedHex,
-                        isMissing: false
+                        isMissing: false,
+                        hasAudio: a.hasAudio
                     )
                 )
                 added += 1
@@ -488,7 +489,7 @@ final class PrototypeStore: ObservableObject {
             guard p.id == pid else { return p }
             var copy = p
             copy.mediaAssets = copy.resolvedBinAssets.map { a in
-                a.id == assetId ? ProjectMediaAsset(id: a.id, name: trimmed, kind: a.kind, durationSec: a.durationSec, aspectLabel: a.aspectLabel, colorSeedHex: a.colorSeedHex, isMissing: a.isMissing) : a
+                a.id == assetId ? ProjectMediaAsset(id: a.id, name: trimmed, kind: a.kind, durationSec: a.durationSec, aspectLabel: a.aspectLabel, colorSeedHex: a.colorSeedHex, isMissing: a.isMissing, hasAudio: a.hasAudio) : a
             }
             copy.updatedAtLabel = "Just now"
             copy.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
@@ -518,7 +519,7 @@ final class PrototypeStore: ObservableObject {
         outSec: Double,
         asOverlay: Bool
     ) {
-        saveAssetsToBin([MediaAsset(id: asset.id, name: asset.name, kind: asset.kind, durationSec: asset.durationSec, aspectLabel: asset.aspectLabel, colorSeedHex: asset.colorSeedHex)], showConfirmation: false)
+        saveAssetsToBin([MediaAsset(id: asset.id, name: asset.name, kind: asset.kind, durationSec: asset.durationSec, aspectLabel: asset.aspectLabel, colorSeedHex: asset.colorSeedHex, hasAudio: asset.hasAudio)], showConfirmation: false)
         let clampedIn = max(0, min(asset.durationSec - 0.3, inSec))
         let clampedOut = asset.kind == .image ? asset.durationSec : max(clampedIn + 0.3, min(asset.durationSec, outSec))
         let dur = max(0.3, clampedOut - clampedIn)
@@ -593,7 +594,8 @@ final class PrototypeStore: ObservableObject {
                 kind: a.kind,
                 durationSec: max(0.3, a.durationSec),
                 aspectLabel: a.aspectLabel,
-                colorSeedHex: a.colorSeedHex
+                colorSeedHex: a.colorSeedHex,
+                hasAudio: a.hasAudio
             )
         }
     }
@@ -1490,10 +1492,10 @@ final class PrototypeStore: ObservableObject {
                     offsetY: 0.32,
                     colorSeedHex: 0x3A2E5C,
                     textContent: txt, textStyle: styleLabel,
-                    captionStyleJson: styleJson,
                     textTemplateId: kineticTemplateJson == nil ? nil : "kinetic-intro-pop-v1",
                     textTemplateSpecJson: kineticTemplateJson,
                     textTemplateControlsJson: kineticTemplateJson == nil ? nil : "{}",
+                    captionStyleJson: styleJson,
                     catalogRevisionId: revisionId, catalogContentHash: contentHash
                 )
                 nextClips.append(clip)

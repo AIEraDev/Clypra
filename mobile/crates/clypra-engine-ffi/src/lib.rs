@@ -187,6 +187,21 @@ pub unsafe extern "C" fn clypra_engine_attach_metal_layer(
     })
 }
 
+/// Configures an attached native surface. On iOS callers must invoke this on
+/// the main thread because wgpu mutates the backing CAMetalLayer during configure.
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_prepare_surface(
+    handle: *mut ClypraEngineHandle,
+    width: u32,
+    height: u32,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    guard_ffi(handle, out_error, |h| {
+        h.engine
+            .prepare_surface(SurfaceSize::new(width.max(1), height.max(1)))
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn clypra_engine_attach_android_window(
     handle: *mut ClypraEngineHandle,

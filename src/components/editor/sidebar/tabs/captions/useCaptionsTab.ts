@@ -41,7 +41,10 @@ import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTr
 import { findCaptionMotionStyle, KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle } from "@/features/subtitles/kineticCaptions";
 import { applyGeneratedKineticCaptions, createKineticCaptionRun } from "@/features/subtitles/kineticCaptionGroups";
 import { editCaptionTrack } from "@/core/captions/captionBarEdits";
-import { sourceRangeToClipTimeline } from "@/core/timeline/sourceTime";
+import {
+  resolveSourceTimeFromMapping,
+  sourceRangeToClipTimeline,
+} from "@/core/timeline/sourceTime";
 import { captionSpeechWords } from "@/features/subtitles/captionSpeechWords";
 import { runKineticDirector, type DirectorIntensity, type DirectorProposal } from "@/features/subtitles/kineticDirector";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
@@ -981,11 +984,36 @@ export function useCaptionsTab() {
             break;
           }
           progressSetter(`Transcribing "${displayName}"…`);
+          const srcA = resolveSourceTimeFromMapping(
+            (mediaClip as any).playbackMapping,
+            (mediaClip as any).speed,
+            0,
+            (mediaClip as any).trimIn ?? 0,
+            (mediaClip as any).trimOut ?? 0,
+          );
+          const srcB = resolveSourceTimeFromMapping(
+            (mediaClip as any).playbackMapping,
+            (mediaClip as any).speed,
+            (mediaClip as any).duration ?? 0,
+            (mediaClip as any).trimIn ?? 0,
+            (mediaClip as any).trimOut ?? 0,
+          );
+          const clipSourceStartSec = Math.max(0, Math.min(srcA, srcB));
+          const clipSourceEndSec = Math.max(clipSourceStartSec, Math.max(srcA, srcB));
+          const sourceDurationSec = clipSourceEndSec - clipSourceStartSec;
+          const sourceStartTicks = Math.round(clipSourceStartSec * 1_000_000);
+          const sourceDurationTicks = sourceDurationSec > 0.05
+            ? Math.round(sourceDurationSec * 1_000_000)
+            : null;
+          const sourceStartOffsetMs = Math.round(clipSourceStartSec * 1000);
+
           const rawSegments = await invoke<any[]>("generate_auto_captions", {
             videoPath: asset.path,
             modelSize: model,
             language: language === "auto" ? null : language,
             jobId,
+            sourceStartTicks,
+            durationTicks: sourceDurationTicks,
           });
 
           if (!isSameProject() || useCaptionGenerationStore.getState().status === "cancelling") {
@@ -995,23 +1023,23 @@ export function useCaptionsTab() {
 
           if (!rawSegments || rawSegments.length === 0) continue;
 
-          // Flatten token-level word timestamps
+          // Flatten token-level word timestamps (shifted back to source-media coordinates)
           const allWords: InputWordTimestamp[] = [];
           rawSegments.forEach((seg) => {
             if (seg.words && seg.words.length > 0) {
               seg.words.forEach((w: any) => {
                 allWords.push({
                   word: w.word,
-                  startMs: w.startMs ?? w.start_ms ?? 0,
-                  endMs: w.endMs ?? w.end_ms ?? 0,
+                  startMs: (w.startMs ?? w.start_ms ?? 0) + sourceStartOffsetMs,
+                  endMs: (w.endMs ?? w.end_ms ?? 0) + sourceStartOffsetMs,
                   probability: w.probability,
                 });
               });
             } else {
               allWords.push({
                 word: seg.text,
-                startMs: seg.startMs ?? seg.start_ms ?? 0,
-                endMs: seg.endMs ?? seg.end_ms ?? 0,
+                startMs: (seg.startMs ?? seg.start_ms ?? 0) + sourceStartOffsetMs,
+                endMs: (seg.endMs ?? seg.end_ms ?? 0) + sourceStartOffsetMs,
               });
             }
           });
@@ -1051,7 +1079,9 @@ export function useCaptionsTab() {
           const segmentedCues = segmentWordTimestamps(allWords, {
             preset: kineticStyle?.mode === "word-highlight" ? "phrase" : pacingPreset,
             maxLines: 1,
-            maxWordsPerCue: kineticStyle?.preferredWordsPerCue ?? (pacingPreset === "kinetic" ? 3 : 5),
+            maxWordsPerCue:
+              kineticStyle?.preferredWordsPerCue ??
+              (pacingPreset === "word" ? 1 : pacingPreset === "kinetic" ? 3 : 5),
             ...(kineticStyle?.mode === "word-highlight" ? { maxCharsPerLine: 36 } : {}),
           });
 

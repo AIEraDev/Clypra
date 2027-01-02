@@ -19,7 +19,7 @@ describe("API-only caption catalog", () => {
     const result = textEffectToCaptionTemplate({ id: "published-caption", name: "Published Caption", category: "caption", fillColor: "#FFFFFF", strokeEnabled: true, strokeColor: "#000000", strokeWidth: 2, panelEnabled: true, panelColor: "#111111", tags: ["kinetic"] });
     expect(result.schemaVersion).toBe(1);
     expect((result as any).previewText).toBe("Aa");
-    expect((result as any).patch.captionPreset.activeScale).toBe(1.06);
+    expect((result as any).patch.captionPreset.activeScale).toBe(1);
   });
 
   it("maps a selected published caption style into the renderer and editable text controls", () => {

@@ -524,6 +524,12 @@ export function renderRichTextRuns(
         ctx.rect(rx, ry, rw, rh);
       }
       ctx.fill();
+      if ((engineConfig as any).panelStrokeEnabled && (engineConfig as any).panelStrokeColor) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = (engineConfig as any).panelStrokeColor;
+        ctx.lineWidth = Math.max(1, Number((engineConfig as any).panelStrokeWidth) || 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

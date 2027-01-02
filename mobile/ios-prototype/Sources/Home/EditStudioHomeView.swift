@@ -210,32 +210,24 @@ struct EditStudioHomeView: View {
                     VStack(spacing: 8) {
                         HStack(spacing: 8) {
                             ToolBentoCard(icon: .launchTemplates, label: "Library", subtitle: "FX & assets", accent: p.accentPrimary, palette: p) { store.homeTab = .templates }
-                            ToolBentoCard(icon: .captionsTab, label: "Captions", subtitle: "Auto subtitle", accent: Color(hex: 0xC06CC6), palette: p) { openOrCreate(.captions, nil) }
-                        }
-                        HStack(spacing: 8) {
                             ToolBentoCard(icon: .launchCameraBooth, label: "Camera", subtitle: "In-app shoot", accent: Color(hex: 0xE26061), palette: p) { store.homeTab = .capture }
+                        }
+                        HStack(spacing: 8) {
                             ToolBentoCard(icon: .effectsTab, label: "Effects", subtitle: "Glow & lens", accent: Color(hex: 0x8B5CF6), palette: p) { openOrCreate(.catalog, .videoEffect) }
-                        }
-                        HStack(spacing: 8) {
                             ToolBentoCard(icon: .filtersTab, label: "Filters", subtitle: "Color LUTs", accent: Color(hex: 0xD98A36), palette: p) { openOrCreate(.filters, .filter) }
-                            ToolBentoCard(icon: .stickersTab, label: "Stickers", subtitle: "Badges & icons", accent: Color(hex: 0x4FB39A), palette: p) { openOrCreate(.catalog, .sticker) }
                         }
                         HStack(spacing: 8) {
+                            ToolBentoCard(icon: .stickersTab, label: "Stickers", subtitle: "Badges & icons", accent: Color(hex: 0x4FB39A), palette: p) { openOrCreate(.catalog, .sticker) }
                             ToolBentoCard(icon: .audioTab, label: "Audio", subtitle: "Music & VO", accent: Color(hex: 0x2EA88C), palette: p) { openOrCreate(.audio, nil) }
+                        }
+                        HStack(spacing: 8) {
                             ToolBentoCard(icon: .textTab, label: "Text styles", subtitle: "Titles & FX", accent: Color(hex: 0x3B82F6), palette: p) {
                                 openOrCreate(.text, nil)
                                 store.preferredTextStudioTab = "effects"
                             }
-                        }
-                        ToolBentoCard(
-                            icon: .launchPhoneTransfer,
-                            label: "To Desktop",
-                            subtitle: "Send project via LocalSend v2",
-                            accent: p.accentPrimary,
-                            palette: p,
-                            trailingChevron: true
-                        ) {
-                            store.activeSheet = .sendToDesktop
+                            ToolBentoCard(icon: .launchPhoneTransfer, label: "To Desktop", subtitle: "LocalSend v2", accent: p.accentPrimary, palette: p) {
+                                store.activeSheet = .sendToDesktop
+                            }
                         }
                     }
 

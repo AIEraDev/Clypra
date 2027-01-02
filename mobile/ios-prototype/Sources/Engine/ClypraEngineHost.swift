@@ -74,6 +74,15 @@ public final class ClypraEngineHost: @unchecked Sendable {
         }
     }
 
+    /// Call from the main thread after attaching the CAMetalLayer. wgpu's surface
+    /// configuration updates UIKit-owned layer properties and is main-thread-only.
+    public func prepareSurface(width: UInt32, height: UInt32) throws {
+        guard let handle else { return }
+        try Self.checkCall { errPtr in
+            clypra_engine_prepare_surface(handle, width, height, &errPtr)
+        }
+    }
+
     public func resize(width: UInt32, height: UInt32) throws {
         guard let handle else { return }
         try Self.checkCall { errPtr in

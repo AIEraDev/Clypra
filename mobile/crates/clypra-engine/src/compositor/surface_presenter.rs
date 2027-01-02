@@ -194,13 +194,13 @@ impl NativeSurfacePresenter {
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.surface.configure(&gpu.device, &self.config);
-                self.surface.get_current_texture().map_err(|e| {
-                    EngineError::new(
-                        EngineErrorCode::SurfaceLost,
-                        format!("Failed to acquire swapchain texture after reconfigure: {e}"),
-                    )
-                })?
+                // Reconfiguring a CAMetalLayer here would run UIKit-owned layer
+                // mutations on the render worker. Ask the host to reconfigure
+                // through its main-thread surface-resize boundary instead.
+                return Err(EngineError::new(
+                    EngineErrorCode::SurfaceLost,
+                    "Swapchain surface lost; reconfigure on main thread before retrying",
+                ));
             }
             Err(e) => {
                 return Err(EngineError::new(
@@ -232,13 +232,10 @@ impl NativeSurfacePresenter {
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.surface.configure(&gpu.device, &self.config);
-                self.surface.get_current_texture().map_err(|e| {
-                    EngineError::new(
-                        EngineErrorCode::SurfaceLost,
-                        format!("Failed to acquire swapchain texture after reconfigure: {e}"),
-                    )
-                })?
+                return Err(EngineError::new(
+                    EngineErrorCode::SurfaceLost,
+                    "Swapchain surface lost; reconfigure on main thread before retrying",
+                ));
             }
             Err(e) => {
                 return Err(EngineError::new(

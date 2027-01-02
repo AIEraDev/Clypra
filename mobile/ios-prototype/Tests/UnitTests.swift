@@ -201,6 +201,45 @@ struct MobileUnitTests {
         expect(SubtitleTools.resolveActiveWordIndex(text: "one two three four", localSec: 2.5, durationSec: 4.0) == 2, "active word at mid")
         expect(SubtitleTools.resolveActiveWordIndex(text: "one two three four", localSec: 9.0, durationSec: 4.0) == 3, "active word clamped at EOF")
 
+        let highlightSeed = """
+        [{"id":"caption-word-highlight-v1","name":"Word Highlight","kind":"word-color","color":"#FFD166"},
+        {"id":"caption-highlight-draw-underline-v1","name":"Draw Underline","kind":"underline","color":"#5EEAD4"},
+        {"id":"caption-highlight-double-rule-v1","name":"Double Rule","kind":"double-underline","color":"#A5B4FC"},
+        {"id":"caption-highlight-marker-sweep-v1","name":"Marker Sweep","kind":"marker","color":"#86530B","textColor":"#FFFFFF"},
+        {"id":"caption-highlight-soft-pill-v1","name":"Soft Pill","kind":"pill","color":"#12566A","textColor":"#ECFEFF"},
+        {"id":"caption-highlight-square-block-v1","name":"Square Block","kind":"block","color":"#F8C451","textColor":"#171717"},
+        {"id":"caption-highlight-outline-frame-v1","name":"Outline Frame","kind":"outline","color":"#67E8F9"},
+        {"id":"caption-highlight-baseline-bar-v1","name":"Baseline Bar","kind":"baseline","color":"#FB7185"},
+        {"id":"caption-highlight-reverse-ink-v1","name":"Reverse Ink","kind":"inverted","color":"#F8FAFC","textColor":"#0F172A"},
+        {"id":"caption-highlight-neon-glow-v1","name":"Neon Glow","kind":"glow","color":"#C4B5FD","textColor":"#EDE9FE"}]
+        """
+        let highlights = CaptionHighlightStyle.decode(Data(highlightSeed.utf8))
+        expect(highlights.count == 10, "mobile highlight catalog contains ten desktop presets")
+        expect(highlights.map(\.id).first == "caption-word-highlight-v1" && highlights.last?.id == "caption-highlight-neon-glow-v1", "mobile highlight IDs retain desktop catalog order")
+        if let marker = highlights.first(where: { $0.id == "caption-highlight-marker-sweep-v1" }),
+           let jsonData = marker.toPresetJson().data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+           let treatment = json["highlightTreatment"] as? [String: String] {
+            expect(treatment["kind"] == "marker" && treatment["color"] == "#86530B" && treatment["textColor"] == "#FFFFFF", "iOS keeps highlight treatment data in the caption style JSON")
+        } else { expect(false, "iOS serializes highlight treatment data") }
+
+        let plainSeed = """
+        [{"id":"classic-yellow","name":"Classic Yellow","description":"High contrast","fillColor":"#FFE600","strokeColor":"#000000","strokeWidth":4,"fontFamily":"Outfit Variable","fontSize":38,"fontWeight":800,"bold":true},
+        {"id":"dark-pill","name":"Dark Pill","description":"Pill","fillColor":"#FFFFFF","backgroundColor":"rgba(0,0,0,0.75)","fontFamily":"Inter Variable","fontSize":34,"fontWeight":700,"bold":true},
+        {"id":"outline-white","name":"Outline White","description":"Outline","fillColor":"#FFFFFF","strokeColor":"#1a1a1a","strokeWidth":3,"fontFamily":"Inter Variable","fontSize":32,"fontWeight":600,"bold":true},
+        {"id":"neon-pop","name":"Neon Pop","description":"Neon","fillColor":"#00FFFF","strokeColor":"#0044EE","strokeWidth":3,"fontFamily":"Outfit Variable","fontSize":38,"fontWeight":800,"bold":true},
+        {"id":"minimal-clean","name":"Minimal Clean","description":"Minimal","fillColor":"#FFFFFF","strokeColor":"rgba(0,0,0,0.3)","strokeWidth":1.5,"fontFamily":"Inter Variable","fontSize":30,"fontWeight":400,"bold":false},
+        {"id":"fire-orange","name":"Fire Orange","description":"Fire","fillColor":"#FF6B1A","strokeColor":"#1A0800","strokeWidth":4,"fontFamily":"Outfit Variable","fontSize":40,"fontWeight":900,"bold":true},
+        {"id":"frosted-glass","name":"Frosted Glass","description":"Glass","fillColor":"#FFFFFF","backgroundColor":"rgba(255,255,255,0.12)","strokeColor":"rgba(255,255,255,0.3)","strokeWidth":1,"fontFamily":"Inter Variable","fontSize":32,"fontWeight":600,"bold":true}]
+        """
+        let plains = PlainCaptionStyle.decode(Data(plainSeed.utf8))
+        expect(plains.map(\.id) == ["classic-yellow", "dark-pill", "outline-white", "neon-pop", "minimal-clean", "fire-orange", "frosted-glass"], "iOS Plain catalog matches desktop preset IDs and order")
+        if let first = plains.first, let data = first.toPresetJson().data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            expect(json["id"] as? String == "classic-yellow" && json["fillColor"] as? String == "#FFE600" && json["fontSize"] as? Double == 38, "iOS serializes Plain preset styling and defaults")
+            expect(json["activeWordAnim"] == nil && json["highlightTreatment"] == nil && json["activeScale"] == nil, "Plain preset data has no word animation or active-word scaling")
+        } else { expect(false, "iOS serializes a Plain preset") }
+
         // 10. ProjectPersistence: portable Documents:// URI handling
         let rotated = "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/media/vo_123.m4a"
         expect(ProjectPersistence.toPortablePath(rotated) == "documents://media/vo_123.m4a", "toPortablePath collapses rotated sandbox UUID")

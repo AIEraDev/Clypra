@@ -398,7 +398,7 @@ struct MediaPickerSheetView: View {
                                                 store.sourceRangeAsset = ProjectMediaAsset(
                                                     id: first.id, name: first.name, kind: first.kind,
                                                     durationSec: first.durationSec, aspectLabel: first.aspectLabel,
-                                                    colorSeedHex: first.colorSeedHex
+                                                    colorSeedHex: first.colorSeedHex, hasAudio: first.hasAudio
                                                 )
                                             } else {
                                                 store.showToast("Could not open clip for trimming")

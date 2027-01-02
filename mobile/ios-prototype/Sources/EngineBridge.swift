@@ -340,6 +340,8 @@ final class ClypraEngineBridge: ObservableObject {
     private let queue = DispatchQueue(label: "com.clypra.native-engine", qos: .userInteractive)
     private var generation: UInt64 = 0
     private var surfaceAttached = false
+    private var surfaceWidth: UInt32 = 1
+    private var surfaceHeight: UInt32 = 1
     private var renderInFlight = false
     private var pendingSceneJson: String? = nil
 
@@ -385,18 +387,31 @@ final class ClypraEngineBridge: ObservableObject {
             ClypraEngineHost.devLog(category: "render", level: "warn", msg: "surface_attach_skipped", fieldsJson: "{\"reason\":\"no_host\"}")
             return
         }
+        surfaceWidth = width
+        surfaceHeight = height
         nonisolated(unsafe) let layer = metalLayer
         queue.async { [weak self] in
             do {
                 try engine.attach(metalLayer: layer, width: width, height: height)
-                ClypraEngineHost.devLog(category: "render", msg: "surface_attached", fieldsJson: "{\"w\":\(width),\"h\":\(height)}")
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    self.surfaceAttached = true
-                    self.isSurfaceReady = true
-                    self.attachRevision += 1
-                    self.lastError = nil
-                    self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(width)×\(height)"
+                    do {
+                        // `prepareSurface` calls wgpu::Surface::configure, which
+                        // mutates CAMetalLayer and must remain on UIKit's main thread.
+                        try engine.prepareSurface(width: self.surfaceWidth, height: self.surfaceHeight)
+                        ClypraEngineHost.devLog(category: "render", msg: "surface_attached", fieldsJson: "{\"w\":\(self.surfaceWidth),\"h\":\(self.surfaceHeight)}")
+                        self.surfaceAttached = true
+                        self.isSurfaceReady = true
+                        self.attachRevision += 1
+                        self.lastError = nil
+                        self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(self.surfaceWidth)×\(self.surfaceHeight)"
+                    } catch {
+                        let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+                        ClypraEngineHost.devLog(category: "render", level: "error", msg: "surface_prepare_failed", fieldsJson: "{\"err\":\"\(safe)\"}")
+                        self.surfaceAttached = false
+                        self.isSurfaceReady = false
+                        self.lastError = error.localizedDescription
+                    }
                 }
             } catch {
                 let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
@@ -412,23 +427,22 @@ final class ClypraEngineBridge: ObservableObject {
     }
 
     func resize(width: UInt32, height: UInt32) {
+        surfaceWidth = width
+        surfaceHeight = height
         guard surfaceAttached, let engine = host else { return }
-        queue.async { [weak self] in
-            do {
-                try engine.resize(width: width, height: height)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(width)×\(height)"
-                }
-            } catch {
-                let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
-                ClypraEngineHost.devLog(category: "render", level: "error", msg: "surface_resize_failed", fieldsJson: "{\"err\":\"\(safe)\"}")
-                DispatchQueue.main.async { self?.lastError = error.localizedDescription }
-            }
+        do {
+            // CAMetalLayer drawable-size and wgpu surface configuration are both
+            // changed from UIView.layoutSubviews on the main thread.
+            try engine.resize(width: width, height: height)
+            statusMessage = "Rust v\(apiMajorVersion) · Metal \(width)×\(height)"
+        } catch {
+            let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+            ClypraEngineHost.devLog(category: "render", level: "error", msg: "surface_resize_failed", fieldsJson: "{\"err\":\"\(safe)\"}")
+            lastError = error.localizedDescription
         }
     }
 
-    func renderSceneAsync(sceneJson: String) {
+    func renderSceneAsync(sceneJson: String, allowSurfaceRecovery: Bool = true) {
         guard surfaceAttached, let engine = host else { return }
         // Coalesce rapid live drag/resize updates so the newest transform always renders next.
         pendingSceneJson = sceneJson
@@ -459,6 +473,21 @@ final class ClypraEngineBridge: ObservableObject {
                     guard let self else { return }
                     self.renderInFlight = false
                     self.lastError = error.localizedDescription
+                    let needsSurfaceRecovery = allowSurfaceRecovery &&
+                        error.localizedDescription.localizedCaseInsensitiveContains("reconfigure on main thread")
+                    if needsSurfaceRecovery {
+                        do {
+                            // The only recovery path for a lost swapchain is a
+                            // main-thread resize/configure, then one bounded retry.
+                            try engine.resize(width: self.surfaceWidth, height: self.surfaceHeight)
+                            let retryScene = self.pendingSceneJson ?? sceneJson
+                            self.pendingSceneJson = nil
+                            self.renderSceneAsync(sceneJson: retryScene, allowSurfaceRecovery: false)
+                            return
+                        } catch {
+                            self.lastError = error.localizedDescription
+                        }
+                    }
                     if let next = self.pendingSceneJson, next != sceneJson {
                         self.pendingSceneJson = nil
                         self.renderSceneAsync(sceneJson: next)

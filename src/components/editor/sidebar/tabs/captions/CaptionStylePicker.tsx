@@ -110,7 +110,7 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
               >
                 <span className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1 text-center transition-transform duration-200 group-hover:scale-[1.04]">
                   <span
-                    className="line-clamp-3 max-w-full rounded px-1.5 py-1 text-[clamp(10px,2.5vw,18px)] leading-tight"
+                    className="max-w-full whitespace-nowrap rounded px-2 py-1 text-[clamp(11px,1.15vw,15px)] leading-tight"
                     style={{
                       color: preview.textColor,
                       backgroundColor: preview.bgColor || "transparent",
@@ -122,7 +122,7 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
                       fontWeight: preview.fontWeight || 700,
                     }}
                   >
-                    {template.previewText || "Aa"}
+                    Stay sharp
                   </span>
                 </span>
                 <span className="flex w-full items-center justify-between gap-1 px-0.5">
@@ -156,8 +156,8 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
                 <button
                   key={style.id}
                   type="button"
-                  onPointerEnter={() => preloadCaptionFont({ family: style.fontFamily, weight: 700, style: "normal" })}
-                  onFocus={() => preloadCaptionFont({ family: style.fontFamily, weight: 700, style: "normal" })}
+                  onPointerEnter={() => preloadCaptionFont({ family: style.fontFamily, weight: style.wordTiming.active?.fontWeight ?? 700, style: "normal" })}
+                  onFocus={() => preloadCaptionFont({ family: style.fontFamily, weight: style.wordTiming.active?.fontWeight ?? 700, style: "normal" })}
                   onClick={() => {
                     const nextId = active ? null : style.id;
                     onKineticStyleApplied(nextId);

@@ -206,6 +206,9 @@ struct ContextualToolbarView: View {
         }
         // --- L1: Audio / Voiceover Context ---
         else if let clip, clip.kind == .audio {
+            if clip.volume > 0 {
+                clypraTool(.captionsTab, "Captions", p.accentPrimary) { store.activeSheet = .captions }
+            }
             clypraTool(.toolbarSplit, "Split", p.textPrimary) { store.splitSelectedClip() }
             clypraTool(.scissors, "Trim", p.textPrimary, hasNested: true) {
                 withAnimation(.easeInOut(duration: 0.16)) { subMode = .trim }
@@ -240,6 +243,10 @@ struct ContextualToolbarView: View {
         }
         // --- L1: Main Video (V1) Context ---
         else if let clip {
+            let hasAudioTrack = store.activeProject?.resolvedBinAssets.first(where: { $0.id == clip.mediaAssetId })?.hasAudio
+            if clip.kind == .video && clip.volume > 0 && hasAudioTrack != false {
+                clypraTool(.captionsTab, "Captions", p.accentPrimary) { store.activeSheet = .captions }
+            }
             clypraTool(.toolbarSplit, "Split", p.textPrimary) { store.splitSelectedClip() }
             clypraTool(.scissors, "Trim", p.textPrimary, hasNested: true) {
                 withAnimation(.easeInOut(duration: 0.16)) { subMode = .trim }
@@ -267,7 +274,6 @@ struct ContextualToolbarView: View {
             clypraTool(.scissors, "Edit", p.accentPrimary) { selectClipAtPlayhead() }
             clypraTool(.audioTab, "Audio", p.textPrimary) { store.activeSheet = .audio }
             clypraTool(.textTab, "Text", p.textPrimary) { store.activeSheet = .text }
-            clypraTool(.captionsTab, "Captions", p.textPrimary) { store.activeSheet = .captions }
             clypraTool(.layers, "Overlay", p.textPrimary, hasNested: true) {
                 store.isOverlayToolbarOpen = true
                 withAnimation(.easeInOut(duration: 0.16)) { subMode = .overlay }

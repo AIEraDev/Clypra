@@ -28,8 +28,8 @@ function highlightRunStyle(beat: CaptionHighlightBeat, start: number, end: numbe
     case "outline":
       return { highlightColor: treatment.color, highlightShape: treatment.kind === "outline" ? "outline" : "fill",
         highlightRadius: treatment.kind === "pill" ? fontSize : treatment.kind === "outline" ? fontSize * 0.09 : 0,
-        highlightPaddingXEm: treatment.kind === "pill" ? 0.22 : 0.13,
-        highlightPaddingYEm: treatment.kind === "pill" ? 0.10 : 0.07,
+        highlightPaddingXEm: 4 / Math.max(1, fontSize),
+        highlightPaddingYEm: 2 / Math.max(1, fontSize),
         highlightGapEm: 0.06,
         suppressStroke: treatment.textColor === "#0F172A" || treatment.textColor === "#171717" };
     case "glow":

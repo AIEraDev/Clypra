@@ -13,7 +13,7 @@ import type { CaptionSpeechWord } from "@/features/subtitles/captionSpeechWords"
 import { opaquePixelBounds, stableRevealCrop, type PreviewCrop } from "./revealPreviewCrop";
 import "./caption-preset-motion-preview.css";
 
-const SAMPLE_WORDS = ["Move", "boldly"];
+const SAMPLE_WORDS = ["Stay", "sharp"];
 
 interface CaptionPresetMotionPreviewProps {
   style: KineticCaptionStyle;
@@ -60,6 +60,8 @@ export function CaptionPresetMotionPreview({
       data-treatment={style.highlightTreatment?.kind ?? "word-color"}
       data-reduce-motion={reduceMotion || undefined}
       style={{
+        fontFamily: `"${style.fontFamily}", Inter, sans-serif`,
+        fontWeight: style.wordTiming.active?.fontWeight ?? 750,
         animationPlayState: visible && !reduceMotion ? "running" : "paused",
         ["--preset-accent" as string]: style.highlightTreatment?.color ?? style.highlightColor ?? "#FFD166",
         ["--preset-active-text" as string]: style.highlightTreatment?.textColor ??

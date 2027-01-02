@@ -80,6 +80,8 @@ struct MediaAsset: Identifiable, Equatable {
     let aspectLabel: String
     let colorSeedHex: UInt32
     var isCorrupt: Bool = false
+    /// `nil` means the media stream has not been probed (legacy or generated assets).
+    var hasAudio: Bool? = nil
 }
 
 /// Persistent per-project media bin entry mirroring desktop `MediaAsset` (`MediaTab.tsx`).
@@ -93,6 +95,8 @@ struct ProjectMediaAsset: Identifiable, Equatable, Codable {
     var aspectLabel: String = "9:16"
     var colorSeedHex: UInt32 = 0x28477F
     var isMissing: Bool = false
+    /// Optional for backward compatibility with projects saved before stream probing.
+    var hasAudio: Bool? = nil
 }
 
 struct Track: Identifiable, Equatable, Codable {
@@ -563,7 +567,8 @@ struct Project: Identifiable, Equatable, Codable {
                     durationSec: max(0.3, clip.mediaDurationSec),
                     aspectLabel: clip.aspectLabel,
                     colorSeedHex: clip.colorSeedHex,
-                    isMissing: clip.isMissing
+                    isMissing: clip.isMissing,
+                    hasAudio: clip.kind == .audio ? true : nil
                 )
             )
         }

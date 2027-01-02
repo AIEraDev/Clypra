@@ -8,7 +8,7 @@
 
 import { TICKS_PER_SECOND } from "@/types/captions";
 
-export type CaptionPacingPreset = "standard" | "kinetic" | "phrase";
+export type CaptionPacingPreset = "standard" | "kinetic" | "phrase" | "word";
 
 export interface InputWordTimestamp {
   word: string;
@@ -72,6 +72,14 @@ const PRESET_CONFIGS: Record<CaptionPacingPreset, Required<Omit<SegmentationOpti
     maxDurationMs: 3000,
     minDurationMs: 500,
     maxGapMs: 300,
+  },
+  word: {
+    maxCharsPerLine: 20,
+    maxLines: 1,
+    maxWordsPerCue: 1,
+    maxDurationMs: 1200,
+    minDurationMs: 180,
+    maxGapMs: 0,
   },
 };
 
@@ -180,7 +188,25 @@ export function segmentWordTimestamps(
   }
 
   flushCue();
-  return cues;
+
+  // Clamp consecutive cues so minDurationMs padding never overlaps the next cue.
+  for (let i = 0; i < cues.length - 1; i++) {
+    const nextStartMs = cues[i + 1].startMs;
+    if (cues[i].endMs > nextStartMs) {
+      const clampedEndMs = Math.max(cues[i].startMs, nextStartMs);
+      cues[i].endMs = clampedEndMs;
+      cues[i].endTicks = Math.round((clampedEndMs / 1000) * TICKS_PER_SECOND);
+      cues[i].words = cues[i].words.map((w) => {
+        const wEndMs = Math.max(w.startMs, Math.min(w.endMs, clampedEndMs));
+        return {
+          ...w,
+          endMs: wEndMs,
+          end: Math.max(0, (wEndMs - cues[i].startMs) / 1000),
+        };
+      });
+    }
+  }
+  return cues.filter((c) => c.endMs > c.startMs);
 }
 
 /**

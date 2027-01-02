@@ -11,11 +11,8 @@ import { loadCustomCaptionStyles, subscribeCustomCaptionStyles, type CustomCapti
 export const CaptionsTab: React.FC<TabProps> = () => {
   const ctx = useCaptionsTab();
   const { t } = useI18n();
-  const [section, setSection] = useState<"plain" | "kinetic" | "highlight" | "reveal" | "emphasis">("plain");
-  const [kineticId, setKineticId] = useState<string | null>(null);
+  const [section, setSection] = useState<"plain" | "highlight">("plain");
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const [revealId, setRevealId] = useState<string | null>(null);
-  const [emphasisId, setEmphasisId] = useState<string | null>(null);
   const [reduceMotion, setReduceMotion] = useState(() =>
     typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
   const [designs, setDesigns] = useState<CustomCaptionStyle[]>([]);
@@ -43,13 +40,9 @@ export const CaptionsTab: React.FC<TabProps> = () => {
 
   const tabs = [
     { value: "plain", label: t("captions.tabs.plain") },
-    { value: "kinetic", label: t("captions.stylePicker.kineticTab") },
     { value: "highlight", label: t("captions.tabs.highlight") },
-    { value: "reveal", label: t("captions.tabs.reveal") },
-    { value: "emphasis", label: t("captions.tabs.emphasis") },
   ] as const;
-  const motionId = section === "highlight" ? highlightId : section === "reveal" ? revealId :
-    section === "emphasis" ? emphasisId : kineticId;
+  const motionId = highlightId;
   const hasTemplate = ctx.captionTemplates.some((template) => template.id === ctx.selectedTemplateId);
 
   return <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
@@ -72,8 +65,7 @@ export const CaptionsTab: React.FC<TabProps> = () => {
           if (!template) { ctx.handleClearCaptionTemplateSelection(); return Promise.resolve(); }
           return ctx.handleApplyCaptionTemplate(template);
         }}
-        onKineticStyleApplied={section === "highlight" ? setHighlightId : section === "reveal" ? setRevealId :
-          section === "emphasis" ? setEmphasisId : setKineticId}
+        onKineticStyleApplied={setHighlightId}
       />
       {section === "plain" && designs.length > 0 && <section className="space-y-2 px-2">
         <h3 className="text-sm font-semibold text-text-primary">{t("captions.design.savedTitle")}</h3>

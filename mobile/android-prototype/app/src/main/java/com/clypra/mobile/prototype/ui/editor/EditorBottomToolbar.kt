@@ -385,6 +385,11 @@ internal fun EditorBottomToolbar(
 
                     // --- L1: Audio / Voiceover Context ---
                     targetHasClip && targetKindName == ClipKind.AUDIO.name && clip != null -> {
+                        if (clip.volume > 0f) {
+                            ClypraToolButton(ClypraIcons.CaptionsTab, "Captions", palette.accentPrimary) {
+                                store.activeSheet = EditorSheet.CAPTIONS
+                            }
+                        }
                         ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
                             store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                         }
@@ -458,6 +463,11 @@ internal fun EditorBottomToolbar(
 
                     // --- L1: Main Video (V1) Context ---
                     targetHasClip && clip != null -> {
+                        if (clip.kind == ClipKind.VIDEO && clip.volume > 0f) {
+                            ClypraToolButton(ClypraIcons.CaptionsTab, "Captions", palette.accentPrimary) {
+                                store.activeSheet = EditorSheet.CAPTIONS
+                            }
+                        }
                         ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
                             store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                         }
@@ -520,9 +530,6 @@ internal fun EditorBottomToolbar(
                         }
                         ClypraToolButton(ClypraIcons.TextTab, "Text", palette.textPrimary) {
                             store.activeSheet = EditorSheet.TEXT
-                        }
-                        ClypraToolButton(ClypraIcons.CaptionsTab, "Captions", palette.textPrimary) {
-                            store.activeSheet = EditorSheet.CAPTIONS
                         }
                         ClypraToolButton(ClypraIcons.Layers, "Overlay", palette.textPrimary, hasNested = true) {
                             store.isOverlayToolbarOpen = true

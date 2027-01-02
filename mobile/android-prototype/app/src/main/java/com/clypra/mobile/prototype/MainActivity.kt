@@ -229,6 +229,8 @@ class MainActivity : ComponentActivity() {
                     )
                 )
             }
+            s.isPlaying = false
+            com.clypra.mobile.prototype.engine.AudioPlaybackEngine.stop()
             s.engineSession.onPause()
         }
         super.onPause()
@@ -388,8 +390,19 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             }
         }
 
-        // Audio-hardware-locked master clock (with monotonic wall-clock fallback for silent videos)
-        LaunchedEffect(store.isPlaying, store.activeProjectId) {
+        // Audio-hardware-locked master clock (with monotonic wall-clock fallback for silent videos).
+        // Keyed on audible clip trim/timing signature so trimming/moving/speed edits during playback
+        // immediately re-anchor and re-decode audio instead of playing stale pre-trim buffers.
+        val audioSyncSig = store.activeProject?.clips
+            ?.filter { it.kind == com.clypra.mobile.prototype.model.ClipKind.VIDEO || it.kind == com.clypra.mobile.prototype.model.ClipKind.AUDIO }
+            ?.joinToString("|") {
+                String.format(
+                    java.util.Locale.US,
+                    "%s:%s:%.4f:%.4f:%.4f:%.3f:%.3f",
+                    it.id, it.trackId, it.startTimeSec, it.durationSec, it.trimStartSec, it.speed, it.volume
+                )
+            } ?: ""
+        LaunchedEffect(store.isPlaying, store.activeProjectId, audioSyncSig) {
             if (!store.isPlaying) {
                 com.clypra.mobile.prototype.engine.AudioPlaybackEngine.stop()
                 return@LaunchedEffect

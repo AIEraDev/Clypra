@@ -186,6 +186,53 @@ fun EditorScreen(store: PrototypeStore, fallbackProject: Project? = null) {
             // 1. Top Bar
             EditorTopBar(store, project)
 
+            // Persistent caption generation status pill (visible even after closing CaptionsStudioSheet)
+            if (store.isGeneratingCaptions) {
+                var elapsedSec by remember(store.captionGenerationStartedMs) { mutableStateOf(0) }
+                LaunchedEffect(store.isGeneratingCaptions, store.captionGenerationStartedMs) {
+                    while (store.isGeneratingCaptions) {
+                        elapsedSec = ((System.currentTimeMillis() - store.captionGenerationStartedMs) / 1000L).toInt().coerceAtLeast(0)
+                        kotlinx.coroutines.delay(1000L)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .background(palette.accentPrimary.copy(alpha = 0.16f))
+                        .border(0.8.dp, palette.accentPrimary.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = palette.accentPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        "Generating captions · ${store.captionGenerationClipName ?: "clip"} · ${elapsedSec}s",
+                        color = palette.textPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "Cancel",
+                        color = palette.danger,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                            .clickable { store.cancelCaptionGeneration() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
             // 2. Preview Canvas (splits side-by-side with Inspector summary on Tablet/Foldable)
             if (!store.isFullscreen && isTablet) {
                 Row(

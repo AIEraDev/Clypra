@@ -107,6 +107,24 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val overlays = active.filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.id != baseVisual?.id }
     val texts = active.filter { it.kind == ClipKind.TEXT }
     val captions = active.filter { it.kind == ClipKind.CAPTION }
+    val prewarmCtx = LocalContext.current
+    val lookaheadBucket = (store.playheadSec * 2.0).toInt()
+    LaunchedEffect(project.id, lookaheadBucket) {
+        val windowStart = store.playheadSec
+        val windowEnd = windowStart + 3.0
+        project.clips
+            .filter { it.kind == ClipKind.CAPTION && it.startTimeSec <= windowEnd && (it.startTimeSec + it.durationSec) >= windowStart }
+            .take(4)
+            .forEach { cap ->
+                val sJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
+                if (StudioTextEffectRenderer.getCachedCaptionFrame(prewarmCtx, cap.textContent, sJson, 0) == null) {
+                    StudioTextEffectRenderer.renderCaptionFrame(
+                        prewarmCtx, cap.textContent, sJson, 0, (cap.durationSec * 1000.0).coerceAtLeast(400.0),
+                        persistToDisk = false
+                    ) {}
+                }
+            }
+    }
     val hasRealMedia = active.any { it.mediaAssetId?.startsWith("/") == true }
     val frameShape = androidx.compose.ui.graphics.RectangleShape
 
@@ -137,7 +155,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             val effX = lt?.offsetX ?: kf.offsetX
             val effY = lt?.offsetY ?: kf.offsetY
             val effR = lt?.rotationDeg ?: kf.rotationDeg
-            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)}:${if (it.flipX) 1 else 0}${if (it.flipY) 1 else 0}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation, it.temperature, it.tint, it.brightness, it.vignette, it.grainIntensity)}"
+            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.4f,%.4f,%.4f,%.3f", it.trimStartSec, it.startTimeSec, it.durationSec, it.speed)}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)}:${if (it.flipX) 1 else 0}${if (it.flipY) 1 else 0}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation, it.temperature, it.tint, it.brightness, it.vignette, it.grainIntensity)}"
         }
     val activeFilterClip = TimelineRules.activeFilterClip(project.tracks, project.clips, store.playheadSec)
     val filterSig = activeFilterClip?.let { "${it.id}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}" } ?: "none"
@@ -1402,13 +1420,7 @@ private fun StudioCaptionFrame(
             modifier = Modifier.size(width = wDp.dp, height = hDp.dp)
         )
     } else {
-        Box(
-            modifier = Modifier
-                .widthIn(max = maxWidthDp.dp)
-                .background(Color.Black.copy(alpha = 0.76f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 9.dp, vertical = 4.dp)
-        ) {
-            Text(text, color = Color(0xFFFACC15), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, textAlign = TextAlign.Center)
-        }
+        // Never flash a hardcoded yellow placeholder while the styled caption bitmap renders.
+        Spacer(Modifier.size(0.dp))
     }
 }

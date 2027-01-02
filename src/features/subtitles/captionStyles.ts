@@ -211,9 +211,9 @@ export function textEffectToCaptionTemplate(effect: any): TemplateDefinition {
     ? { color: effect.shadowColor || "rgba(0,0,0,0.85)", blur: effect.shadowBlur || 4, offsetX: effect.shadowOffsetX || 0, offsetY: effect.shadowOffsetY || 2 }
     : undefined;
   const tags = new Set<string>(Array.isArray(effect.tags) ? effect.tags : []);
-  const activeColor = effect.captionActiveColor || effect.strokeColorSecondary || effect.glowLayers?.find((layer: any) => layer?.enabled)?.color || effect.fillColor || effect.strokeColor || "#FBBF24";
-  const activeBackgroundColor = effect.captionActiveBackgroundColor || (tags.has("broadcast") && tags.has("alert") ? "#EF4444" : undefined);
-  const activeWordAnim: CaptionPresetDefinition["activeWordAnim"] = tags.has("neon") ? "glow" : tags.has("kinetic") || tags.has("karaoke") || tags.has("creator") ? "pop" : "none";
+  const activeColor = effect.captionActiveColor || effect.strokeColorSecondary || effect.glowLayers?.find((layer: any) => layer?.enabled)?.color || textColor;
+  const activeBackgroundColor = effect.captionActiveBackgroundColor || undefined;
+  const activeWordAnim: CaptionPresetDefinition["activeWordAnim"] = "none";
   const captionPreset: CaptionPresetDefinition = {
     id: `cloud-caption-${effect.id || "style"}`,
     name: effect.name || effect.id || "Cloud Caption",
@@ -227,11 +227,11 @@ export function textEffectToCaptionTemplate(effect: any): TemplateDefinition {
     textAlign: "center",
     verticalAlign: "bottom",
     inactiveColor: textColor,
-    inactiveOpacity: 0.85,
+    inactiveOpacity: 1.0,
     activeColor,
-    activeScale: tags.has("kinetic") || tags.has("creator") || tags.has("neon") ? 1.06 : 1.02,
+    activeScale: 1.0,
     activeWordAnim,
-    ...(activeBackgroundColor ? { activeBackgroundColor, activeBackgroundPaddingX: 8, activeBackgroundPaddingY: 4, activeBackgroundBorderRadius: 5 } : {}),
+    ...(activeBackgroundColor ? { activeBackgroundColor, activeBackgroundPaddingX: 4, activeBackgroundPaddingY: 2, activeBackgroundBorderRadius: 5 } : {}),
     strokeEnabled: !!stroke,
     strokeColor: stroke?.color,
     strokeWidth: stroke?.width,
@@ -245,9 +245,9 @@ export function textEffectToCaptionTemplate(effect: any): TemplateDefinition {
     backgroundPaddingX: bgPadding,
     backgroundPaddingY: effect.panelPaddingY || 10,
     backgroundBorderRadius: bgRadius,
-    glowEnabled: tags.has("neon"),
+    glowEnabled: false,
     glowColor: activeColor,
-    glowBlur: tags.has("neon") ? 16 : undefined,
+    glowBlur: undefined,
   };
   const revisionId = effect.revisionId ?? effect.revision?.revisionId;
   const contentHash = effect.contentHash ?? effect.revision?.contentHash;

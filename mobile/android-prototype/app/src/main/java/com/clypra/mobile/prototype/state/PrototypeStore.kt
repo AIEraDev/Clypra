@@ -30,6 +30,11 @@ import com.clypra.mobile.prototype.persistence.PersistedAppState
 import com.clypra.mobile.prototype.persistence.ProjectPersistence
 import androidx.compose.ui.geometry.Offset
 import com.clypra.mobile.prototype.ui.ThemeTransitionStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -193,6 +198,67 @@ class PrototypeStore {
     var skipInitialSplash by mutableStateOf(false)
     var fpsEstimate by mutableIntStateOf(60)
     var lastFrameMs by mutableFloatStateOf(8.2f)
+
+    // Persistent on-device caption generation state (survives closing CaptionsStudioSheet)
+    private val captionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var captionJob: Job? = null
+    var isGeneratingCaptions by mutableStateOf(false)
+    var captionGenerationClipName by mutableStateOf<String?>(null)
+    var captionGenerationStartedMs by mutableLongStateOf(0L)
+    var captionGenerationStatus by mutableStateOf<String?>(null)
+    var captionGenerationError by mutableStateOf<String?>(null)
+
+    fun startCaptionGeneration(
+        context: android.content.Context,
+        modelId: String,
+        target: Clip,
+        styleLabel: String,
+        styleJson: String,
+        revisionId: String?,
+        contentHash: String?,
+        onSuccess: (Int) -> Unit = {}
+    ) {
+        if (isGeneratingCaptions) return
+        captionJob?.cancel()
+        isGeneratingCaptions = true
+        captionGenerationClipName = target.name
+        captionGenerationStartedMs = System.currentTimeMillis()
+        captionGenerationStatus = "Generating captions from ${target.name}…"
+        captionGenerationError = null
+        val appCtx = context.applicationContext
+        captionJob = captionScope.launch {
+            val res = com.clypra.mobile.prototype.engine.WhisperModelManager.transcribe(appCtx, modelId, target)
+            isGeneratingCaptions = false
+            res.onSuccess { cues ->
+                importCaptionCues(
+                    cues, styleLabel, styleJson,
+                    revisionId = revisionId,
+                    contentHash = contentHash,
+                    replaceExisting = false,
+                    kineticTemplateJson = null
+                )
+                val msg = "Generated ${cues.size} captions from ${target.name}."
+                captionGenerationStatus = msg
+                captionGenerationError = null
+                showToast(msg)
+                onSuccess(cues.size)
+            }.onFailure { err ->
+                val msg = err.message ?: "Transcription failed."
+                captionGenerationError = msg
+                captionGenerationStatus = null
+                showToast(msg)
+            }
+        }
+    }
+
+    fun cancelCaptionGeneration() {
+        captionJob?.cancel()
+        captionJob = null
+        isGeneratingCaptions = false
+        captionGenerationStatus = null
+        captionGenerationClipName = null
+        showToast("Caption generation cancelled")
+    }
 
     private var seq = 100
 

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { DEFAULT_CAPTION_STYLE, type CaptionTrack } from "@/types/captions";
 import type { EvaluatedTextLayer } from "@/core/evaluation/types";
 import { createKineticBeatTextLayer } from "@/core/render/kineticCaptionBeatLayer";
@@ -6,6 +8,7 @@ import { rebuildCaptionProjections } from "@/core/captions/captionOwnership";
 import { editCaptionTrack } from "@/core/captions/captionBarEdits";
 import { createTextClip } from "@/lib/text/textClip";
 import { CAPTION_HIGHLIGHT_PRESETS, KINETIC_CAPTION_PACK, applyReduceMotionToCaptionStyle, findCaptionMotionStyle } from "../kineticCaptions";
+import { CAPTION_STYLE_PRESETS } from "../captionPresets";
 import { createKineticCaptionRun } from "../kineticCaptionGroups";
 import { planKineticSelection } from "../kineticCaptionSelection";
 import type { CaptionHighlightBeat } from "../wordHighlightPlan";
@@ -19,6 +22,24 @@ function fixture(): CaptionTrack {
 }
 
 describe("caption highlight treatments", () => {
+  it("keeps the mobile Plain preset seed identical to the desktop catalog", () => {
+    const mobile = JSON.parse(readFileSync(resolve(process.cwd(), "mobile/shared/caption-presets/plain-v1.json"), "utf8")) as typeof CAPTION_STYLE_PRESETS;
+    expect(mobile).toEqual(CAPTION_STYLE_PRESETS);
+  });
+
+  it("keeps the mobile preset seed in parity with the desktop highlight catalog", () => {
+    const mobile = JSON.parse(readFileSync(resolve(process.cwd(), "mobile/shared/caption-presets/highlight-v1.json"), "utf8")) as Array<{
+      id: string; name: string; kind: string; color: string; textColor?: string; fontFamily: string; fontWeight: number;
+    }>;
+    expect(mobile).toHaveLength(CAPTION_HIGHLIGHT_PRESETS.length);
+    expect(mobile.map(({ id, name, fontFamily, fontWeight }) => [id, name, fontFamily, fontWeight])).toEqual(
+      CAPTION_HIGHLIGHT_PRESETS.map(({ id, name, fontFamily, wordTiming }) => [id, name, fontFamily, wordTiming.active?.fontWeight]),
+    );
+    expect(mobile.slice(1).map(({ kind, color, textColor }) => ({ kind, color, textColor }))).toEqual(
+      CAPTION_HIGHLIGHT_PRESETS.slice(1).map(({ highlightTreatment }) => highlightTreatment),
+    );
+  });
+
   it("resolves ten stable presets and renders the intended active-word styles", () => {
     expect(CAPTION_HIGHLIGHT_PRESETS).toHaveLength(10);
     expect(new Set(CAPTION_HIGHLIGHT_PRESETS.map((style) => style.id)).size).toBe(10);

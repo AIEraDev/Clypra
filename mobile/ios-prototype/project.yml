@@ -22,6 +22,8 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/GoogleSansFlex.ttf
       - path: Resources/clypra_mark.png
+      - path: Resources/caption-presets
+        type: folder
       - path: Resources/text-effect-engine
         type: folder
     settings:

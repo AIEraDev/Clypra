@@ -161,7 +161,7 @@ struct SpotlightSearchOverlay: View {
                             miniHeader("TRY & COMMANDS", p)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
-                                    ForEach(["Glow", "Captions", "LUT", "9:16", ">theme", ">new 9:16"], id: \.self) { c in
+                                    ForEach(["Glow", "LUT", "9:16", ">theme", ">new 9:16"], id: \.self) { c in
                                         chipButton(c, isCmd: c.hasPrefix(">") || c.hasPrefix("#"), p: p, hairline: hairline) { query = c }
                                     }
                                 }
@@ -262,12 +262,6 @@ struct SpotlightSearchOverlay: View {
             SpotlightCommand(id: "splash", trigger: ">splash", title: "Replay Launch Splash", subtitle: "Cinema Frame Splice launch intro", icon: .play) {
                 dismiss()
                 store.splashReplayTrigger += 1
-            },
-            SpotlightCommand(id: "captions", trigger: ">captions", title: "Auto-Captions", subtitle: "Open Captions sheet on latest project", icon: .captionsTab) {
-                if let first = store.projects.first { store.openProject(first.id) }
-                else { store.createProject(name: "Quick Captions", aspectRatio: store.defaultAspect, openPickerAfter: false) }
-                store.activeSheet = .captions
-                dismiss()
             },
             SpotlightCommand(id: "camera", trigger: ">camera", title: "Open Camera Capture", subtitle: "Record clips directly into Clypra", icon: .launchCameraBooth) {
                 store.homeTab = .capture; dismiss()

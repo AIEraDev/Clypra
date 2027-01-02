@@ -129,7 +129,8 @@ enum ProjectPersistence {
                         durationSec: a.durationSec,
                         aspectLabel: a.aspectLabel,
                         colorSeedHex: a.colorSeedHex,
-                        isMissing: a.isMissing
+                        isMissing: a.isMissing,
+                        hasAudio: a.hasAudio
                     )
                 }
             }
@@ -226,7 +227,8 @@ enum ProjectPersistence {
                         durationSec: asset.durationSec,
                         aspectLabel: asset.aspectLabel,
                         colorSeedHex: asset.colorSeedHex,
-                        isMissing: missing
+                        isMissing: missing,
+                        hasAudio: asset.hasAudio
                     )
                 }
             }

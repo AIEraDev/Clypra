@@ -69,6 +69,7 @@ pub fn decode_with_ffmpeg_next(
     let mut decoded_frame = ffmpeg::frame::Audio::empty();
     let mut resampled_frame = ffmpeg::frame::Audio::empty();
     let mut next_frame_start_ticks: Option<i64> = None;
+    let input_rate = i64::from(decoder.rate().max(1));
 
     let target_duration_samples = if config.duration_ticks > 0 {
         Some(
@@ -87,11 +88,27 @@ pub fn decode_with_ffmpeg_next(
 
         if decoder.send_packet(&packet).is_ok() {
             while decoder.receive_frame(&mut decoded_frame).is_ok() {
+                let frame_start_ticks = decoded_frame
+                    .timestamp()
+                    .map(|timestamp| timestamp.rescale(time_base, (1, 1_000_000)))
+                    .or(next_frame_start_ticks);
+                if source_start_ticks > 0 && frame_start_ticks.is_none() {
+                    continue;
+                }
+                let in_samples = decoded_frame.samples() as i64;
+                let frame_dur_ticks = in_samples.saturating_mul(TICKS_PER_SECOND) / input_rate;
+                if let Some(frame_start) = frame_start_ticks {
+                    next_frame_start_ticks = Some(frame_start.saturating_add(frame_dur_ticks));
+                    // Drop whole preroll frames BEFORE calling resampler.run() so
+                    // rate conversion (e.g. 44.1 kHz -> 48 kHz) never traps stale
+                    // preroll samples inside swr's internal FIFO buffer.
+                    if source_start_ticks > 0
+                        && frame_start.saturating_add(frame_dur_ticks) <= source_start_ticks
+                    {
+                        continue;
+                    }
+                }
                 if resampler.run(&decoded_frame, &mut resampled_frame).is_ok() {
-                    let frame_start_ticks = decoded_frame
-                        .timestamp()
-                        .map(|timestamp| timestamp.rescale(time_base, (1, 1_000_000)))
-                        .or(next_frame_start_ticks);
                     let skip_samples = frame_start_ticks
                         .map(|frame_start| {
                             samples_to_skip_before_source_start(
@@ -110,12 +127,6 @@ pub fn decode_with_ffmpeg_next(
                         &config.id,
                         target_sample_rate,
                     )?;
-                    if let Some(frame_start) = frame_start_ticks {
-                        next_frame_start_ticks = Some(frame_start.saturating_add(
-                            (resampled_frame.samples() as i64).saturating_mul(TICKS_PER_SECOND)
-                                / i64::from(target_sample_rate.max(1)),
-                        ));
-                    }
                 }
             }
         }

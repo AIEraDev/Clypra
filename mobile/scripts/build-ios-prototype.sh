@@ -45,6 +45,10 @@ if [ -d "$IOS_PROTO/Resources/text-effect-engine" ]; then
   rm -rf "$APP_BUNDLE/text-effect-engine"
   cp -R "$IOS_PROTO/Resources/text-effect-engine" "$APP_BUNDLE/text-effect-engine"
 fi
+if [ -d "$IOS_PROTO/Resources/caption-presets" ]; then
+  rm -rf "$APP_BUNDLE/caption-presets"
+  cp -R "$IOS_PROTO/Resources/caption-presets" "$APP_BUNDLE/caption-presets"
+fi
 
 if [ -f "$IOS_PROTO/Resources/AppIcon60x60@3x.png" ]; then
   cp "$IOS_PROTO/Resources/AppIcon60x60@3x.png" "$APP_BUNDLE/AppIcon60x60@3x.png"

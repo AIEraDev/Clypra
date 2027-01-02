@@ -17,6 +17,25 @@ data class SubtitleCue(
     val durationSec: Double get() = max(0.4, endSec - startSec)
 }
 
+data class PlainCaptionStyle(
+    val id: String, val name: String, val description: String, val fillColor: String,
+    val strokeColor: String?, val strokeWidth: Double, val backgroundColor: String?,
+    val fontFamily: String, val fontSize: Double, val fontWeight: Int, val bold: Boolean
+) {
+    fun toPresetJson(fontFamilyOverride: String? = null, fontSizeOverride: Double? = null): String = JSONObject().apply {
+        put("id", id); put("name", name); put("fontFamily", fontFamilyOverride ?: fontFamily)
+        put("fontWeight", fontWeight); put("fontStyle", "normal"); put("fontSize", fontSizeOverride ?: fontSize)
+        put("lineHeight", 1.26); put("textTransform", "none"); put("textAlign", "center"); put("verticalAlign", "middle")
+        put("inactiveColor", fillColor); put("fillColor", fillColor); put("activeColor", fillColor)
+        put("activeScale", 1.0); put("activeWordAnim", "none")
+        put("strokeEnabled", strokeColor != null); put("strokeColor", strokeColor ?: "#000000"); put("strokeWidth", strokeWidth)
+        put("shadowEnabled", true); put("shadowColor", "rgba(0,0,0,0.8)"); put("shadowBlur", 6); put("shadowOffsetY", 2)
+        put("backgroundEnabled", backgroundColor != null); put("panelEnabled", backgroundColor != null)
+        put("backgroundColor", backgroundColor ?: "rgba(0,0,0,0)"); put("backgroundPaddingX", 14)
+        put("backgroundPaddingY", 8); put("backgroundBorderRadius", 10)
+    }.toString()
+}
+
 /** Canonical built-in caption style preset matching `@clypra-studio/engine/captions`
  *  AND desktop `src/features/subtitles/captionPresets.ts`. */
 data class BuiltInCaptionStyle(
@@ -87,8 +106,73 @@ data class BuiltInCaptionStyle(
     }
 }
 
+data class CaptionHighlightStyle(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val color: String,
+    val textColor: String?,
+    val fontFamily: String = "Inter Variable",
+    val fontWeight: Int = 800
+) {
+    fun toPresetJson(fontFamily: String? = null, fontSizePx: Double = 54.0): String {
+        val treatment = JSONObject().apply {
+            put("kind", kind)
+            put("color", color)
+            textColor?.let { put("textColor", it) }
+        }
+        return JSONObject().apply {
+            put("id", id); put("name", name)
+            put("fontFamily", fontFamily ?: this@CaptionHighlightStyle.fontFamily)
+            put("fontWeight", this@CaptionHighlightStyle.fontWeight)
+            put("fontStyle", "normal"); put("fontSize", fontSizePx); put("lineHeight", 1.28)
+            put("letterSpacing", 0); put("textTransform", "none"); put("textAlign", "center")
+            put("verticalAlign", "middle"); put("inactiveColor", "#FFFFFF"); put("activeColor", "#FFD166")
+            put("activeScale", 1.04); put("inactiveOpacity", 0.88); put("strokeEnabled", true)
+            put("strokeColor", "#000000"); put("strokeWidth", 3); put("shadowEnabled", true)
+            put("shadowColor", "rgba(0,0,0,0.8)"); put("shadowBlur", 6); put("shadowOffsetX", 0)
+            put("shadowOffsetY", 2); put("highlightTreatment", treatment)
+        }.toString()
+    }
+}
+
 /** Exact mobile port of desktop `src/features/subtitles/parser.ts` + word timing + script segmentation. */
 object SubtitleTools {
+    fun decodePlainStyles(json: String): List<PlainCaptionStyle> {
+        val rows = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = row.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val description = row.optString("description")
+            val fill = row.optString("fillColor").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val font = row.optString("fontFamily").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            PlainCaptionStyle(id, name, description, fill, row.optString("strokeColor").takeIf { it.isNotBlank() },
+                row.optDouble("strokeWidth", 0.0), row.optString("backgroundColor").takeIf { it.isNotBlank() },
+                font, row.optDouble("fontSize", 34.0), row.optInt("fontWeight", 700), row.optBoolean("bold", false))
+        }
+    }
+
+    fun decodeHighlightStyles(json: String): List<CaptionHighlightStyle> {
+        val rows = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = row.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val kind = row.optString("kind").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val color = row.optString("color").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            CaptionHighlightStyle(
+                id = id,
+                name = name,
+                kind = kind,
+                color = color,
+                textColor = row.optString("textColor").takeIf { it.isNotBlank() },
+                fontFamily = row.optString("fontFamily").takeIf { it.isNotBlank() } ?: "Inter Variable",
+                fontWeight = row.optInt("fontWeight", 800)
+            )
+        }
+    }
+
     val builtInStyles: List<BuiltInCaptionStyle> = listOf(
         // --- 6 @clypra-studio/engine/captions presets ---
         BuiltInCaptionStyle(

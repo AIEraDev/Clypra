@@ -586,33 +586,24 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                     ToolBentoItem(ClypraIcons.LaunchTemplates, "Library", "FX & assets", palette.accentPrimary) {
                         store.homeTab = HomeTab.TEMPLATES
                     },
-                    ToolBentoItem(ClypraIcons.CaptionsTab, "Captions", "Auto subtitle", Color(0xFFC06CC6)) {
-                        openOrCreateForTool(EditorSheet.CAPTIONS, null)
-                    }
-                ),
-                listOf(
                     ToolBentoItem(ClypraIcons.LaunchCameraBooth, "Camera", "In-app shoot", Color(0xFFE26061)) {
                         store.homeTab = HomeTab.CAPTURE
-                    },
+                    }
+                ),
+                listOf(
                     ToolBentoItem(ClypraIcons.EffectsTab, "Effects", "Glow & lens", Color(0xFF8B5CF6)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.VIDEO_EFFECT)
-                    }
-                ),
-                listOf(
+                    },
                     ToolBentoItem(ClypraIcons.FiltersTab, "Filters", "Color LUTs", Color(0xFFD98A36)) {
                         openOrCreateForTool(EditorSheet.FILTERS, CatalogKind.FILTER)
-                    },
-                    ToolBentoItem(ClypraIcons.StickersTab, "Stickers", "Badges & icons", Color(0xFF4FB39A)) {
-                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.STICKER)
                     }
                 ),
                 listOf(
+                    ToolBentoItem(ClypraIcons.StickersTab, "Stickers", "Badges & icons", Color(0xFF4FB39A)) {
+                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.STICKER)
+                    },
                     ToolBentoItem(ClypraIcons.AudioTab, "Audio", "Music & VO", Color(0xFF2EA88C)) {
                         openOrCreateForTool(EditorSheet.AUDIO, null)
-                    },
-                    ToolBentoItem(ClypraIcons.TextTab, "Text styles", "Titles & FX", Color(0xFF3B82F6)) {
-                        openOrCreateForTool(EditorSheet.TEXT, null)
-                        store.preferredTextStudioTab = "effects"
                     }
                 )
             )
@@ -633,6 +624,19 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                             )
                         }
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ToolBentoCard(
+                        item = ToolBentoItem(ClypraIcons.TextTab, "Text styles", "Titles & FX", Color(0xFF3B82F6)) {
+                            openOrCreateForTool(EditorSheet.TEXT, null)
+                            store.preferredTextStudioTab = "effects"
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.weight(1f))
                 }
                 // Full-width featured transfer tile (prevents orphan grid slot)
                 ToolBentoCard(

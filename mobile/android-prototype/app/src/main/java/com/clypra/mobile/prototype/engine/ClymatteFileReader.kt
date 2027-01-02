@@ -31,7 +31,9 @@ class ClymatteFileReader(
     init {
         require(bytes.limit() >= 96) { "Invalid .clymatte header" }
         val magic = ByteArray(8)
-        bytes.duplicate().position(0).get(magic)
+        val magicView = bytes.duplicate()
+        magicView.position(0)
+        magicView.get(magic)
         require(magic.contentEquals("CLYMATTE".toByteArray(Charsets.US_ASCII))) { "Invalid .clymatte magic" }
         val header = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         require(header.getShort(8).toInt() and 0xffff == 1) { "Unsupported .clymatte version" }
@@ -78,7 +80,9 @@ class ClymatteFileReader(
         val entry = entries.minByOrNull { abs(it.timestampUs - timestampUs) } ?: return null
         if (abs(entry.timestampUs - timestampUs) > toleranceUs) return null
         val payload = ByteArray(entry.length)
-        bytes.duplicate().position(entry.offset.toInt()).get(payload)
+        val payloadView = bytes.duplicate()
+        payloadView.position(entry.offset.toInt())
+        payloadView.get(payload)
         val alpha = if (codec == 0) payload else decompressSizePrefixedLz4(payload, frameLength)
         require(alpha.size == frameLength) { "Decoded matte frame has wrong size" }
         return Frame(entry.timestampUs, width, height, alpha)

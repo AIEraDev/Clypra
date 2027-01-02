@@ -10,6 +10,52 @@ struct SubtitleCue: Identifiable, Equatable {
     var durationSec: Double { max(0.4, endSec - startSec) }
 }
 
+struct PlainCaptionStyle: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let description: String
+    let fillColor: String
+    let strokeColor: String?
+    let strokeWidth: Double
+    let backgroundColor: String?
+    let fontFamily: String
+    let fontSize: Double
+    let fontWeight: Int
+    let bold: Bool
+
+    static func decode(_ data: Data) -> [PlainCaptionStyle] {
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return rows.compactMap { row in
+            guard let id = row["id"] as? String, let name = row["name"] as? String,
+                  let description = row["description"] as? String, let fill = row["fillColor"] as? String,
+                  let font = row["fontFamily"] as? String, let size = row["fontSize"] as? Double,
+                  let weight = row["fontWeight"] as? Int else { return nil }
+            return PlainCaptionStyle(id: id, name: name, description: description, fillColor: fill,
+                strokeColor: row["strokeColor"] as? String, strokeWidth: row["strokeWidth"] as? Double ?? 0,
+                backgroundColor: row["backgroundColor"] as? String, fontFamily: font, fontSize: size,
+                fontWeight: weight, bold: row["bold"] as? Bool ?? false)
+        }
+    }
+
+    func toPresetJson(fontFamilyOverride: String? = nil, fontSizeOverride: Double? = nil) -> String {
+        let payload: [String: Any] = [
+            "id": id, "name": name, "fontFamily": fontFamilyOverride ?? fontFamily,
+            "fontWeight": fontWeight, "fontStyle": "normal", "fontSize": fontSizeOverride ?? fontSize,
+            "lineHeight": 1.26, "textTransform": "none", "textAlign": "center", "verticalAlign": "middle",
+            "inactiveColor": fillColor, "fillColor": fillColor, "activeColor": fillColor,
+            "activeScale": 1.0, "activeWordAnim": "none",
+            "strokeEnabled": strokeColor != nil, "strokeColor": strokeColor ?? "#000000", "strokeWidth": strokeWidth,
+            "shadowEnabled": true, "shadowColor": "rgba(0,0,0,0.8)", "shadowBlur": 6, "shadowOffsetY": 2,
+            "backgroundEnabled": backgroundColor != nil, "panelEnabled": backgroundColor != nil,
+            "backgroundColor": backgroundColor ?? "rgba(0,0,0,0)", "backgroundPaddingX": 14,
+            "backgroundPaddingY": 8, "backgroundBorderRadius": 10
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return "{}" }
+        return json
+    }
+}
+
 /// Canonical built-in caption style preset matching `@clypra-studio/engine/captions`
 /// AND desktop `src/features/subtitles/captionPresets.ts`.
 struct BuiltInCaptionStyle: Identifiable, Equatable {
@@ -78,6 +124,46 @@ struct BuiltInCaptionStyle: Identifiable, Equatable {
         guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]),
               let s = String(data: data, encoding: .utf8) else { return "{}" }
         return s
+    }
+}
+
+struct CaptionHighlightStyle: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let kind: String
+    let color: String
+    let textColor: String?
+    let fontFamily: String
+    let fontWeight: Int
+
+    static func decode(_ data: Data) -> [CaptionHighlightStyle] {
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return rows.compactMap { row in
+            guard let id = row["id"] as? String, let name = row["name"] as? String,
+                  let kind = row["kind"] as? String, let color = row["color"] as? String else { return nil }
+            return CaptionHighlightStyle(
+                id: id, name: name, kind: kind, color: color,
+                textColor: row["textColor"] as? String,
+                fontFamily: (row["fontFamily"] as? String) ?? "Inter Variable",
+                fontWeight: (row["fontWeight"] as? Int) ?? 800
+            )
+        }
+    }
+
+    func toPresetJson(fontFamily overrideFont: String? = nil, fontSizePx: Double = 54) -> String {
+        var treatment: [String: String] = ["kind": kind, "color": color]
+        if let textColor { treatment["textColor"] = textColor }
+        let payload: [String: Any] = [
+            "id": id, "name": name, "fontFamily": overrideFont ?? fontFamily, "fontWeight": fontWeight, "fontStyle": "normal",
+            "fontSize": fontSizePx, "lineHeight": 1.28, "letterSpacing": 0, "textTransform": "none",
+            "textAlign": "center", "verticalAlign": "middle", "inactiveColor": "#FFFFFF", "activeColor": "#FFD166",
+            "activeScale": 1.04, "inactiveOpacity": 0.88, "strokeEnabled": true, "strokeColor": "#000000",
+            "strokeWidth": 3, "shadowEnabled": true, "shadowColor": "rgba(0,0,0,0.8)", "shadowBlur": 6,
+            "shadowOffsetX": 0, "shadowOffsetY": 2, "highlightTreatment": treatment
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let string = String(data: data, encoding: .utf8) else { return "{}" }
+        return string
     }
 }
 

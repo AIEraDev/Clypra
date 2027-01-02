@@ -153,6 +153,10 @@ struct ClypraMobilePrototypeApp: App {
                     store.refreshRelativeClock()
                 }
                 if phase == .background || phase == .inactive {
+                    if store.isPlaying {
+                        store.isPlaying = false
+                    }
+                    AudioPlaybackEngine.shared.stop()
                     if let proj = store.activeProject {
                         let t = store.playheadSec
                         ProjectThumbnailService.shared.captureAndSave(project: proj, preferredTimeSec: t, force: true) { _ in

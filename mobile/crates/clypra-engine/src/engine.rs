@@ -248,6 +248,33 @@ impl Engine {
         Ok(())
     }
 
+    /// Configures the native presenter before the first render. On iOS this must
+    /// be called by the main thread because wgpu configures the backing CAMetalLayer.
+    pub fn prepare_surface(&self, size: SurfaceSize) -> Result<(), EngineError> {
+        let mut state = self.inner.state.lock();
+        ensure_not_destroyed(state.lifecycle)?;
+        let surface = state.surface.as_ref().ok_or_else(|| {
+            EngineError::new(EngineErrorCode::SurfaceUnavailable, "No render surface attached")
+        })?;
+        surface.resize(SurfaceSize::new(size.width.max(1), size.height.max(1)))?;
+        let handle = state.surface_handle.ok_or_else(|| {
+            EngineError::new(EngineErrorCode::SurfaceUnavailable, "No render surface handle attached")
+        })?;
+        let gpu = ensure_gpu_locked(&mut state)?;
+        state.presenter = NativeSurfacePresenter::attach(
+            &gpu,
+            handle,
+            SurfaceSize::new(size.width.max(1), size.height.max(1)),
+        )?;
+        if state.presenter.is_none() {
+            return Err(EngineError::new(
+                EngineErrorCode::SurfaceUnavailable,
+                "Attached surface is headless and cannot present directly",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn surface_lost(&self) -> Result<(), EngineError> {
         let transition = {
             let mut state = self.inner.state.lock();
@@ -684,18 +711,21 @@ impl Engine {
         let (config, gpu, scene, default_path) = {
             let mut state = self.inner.state.lock();
             ensure_not_destroyed(state.lifecycle)?;
+            #[cfg(not(target_os = "ios"))]
             let handle = state.surface_handle.ok_or_else(|| {
                 EngineError::new(
                     EngineErrorCode::SurfaceUnavailable,
                     "No render surface attached",
                 )
             })?;
+            #[cfg(not(target_os = "ios"))]
             let size = state
                 .surface
                 .as_ref()
                 .map(|s| s.size())
                 .unwrap_or_else(|| SurfaceSize::new(1280, 720));
             let gpu = ensure_gpu_locked(&mut state)?;
+            #[cfg(not(target_os = "ios"))]
             if state.presenter.is_none() {
                 state.presenter = NativeSurfacePresenter::attach(&gpu, handle, size)?;
             }
@@ -771,7 +801,7 @@ impl Engine {
         );
         if needs_rebuild {
             state.composer = Some((
-                MultiTrackCompositor::new_with_target_format(&gpu.device, &gpu.queue, w, h, fmt),
+                create_compositor_with_expanded_stack(Arc::clone(&gpu), w, h, fmt)?,
                 w,
                 h,
                 fmt,
@@ -1394,6 +1424,43 @@ impl Engine {
                 .emit(EngineEvent::LifecycleChanged { previous, current });
         }
     }
+}
+
+/// Naga's recursive WGSL validator can exceed the small stack used by GCD
+/// dispatch queues on iOS when validating the full compositor shader. Build
+/// shader-backed compositor pipelines on a dedicated Rust thread with a normal
+/// native stack instead of risking a process-level stack-guard SIGBUS.
+fn create_compositor_with_expanded_stack(
+    gpu: Arc<GpuContext>,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+) -> Result<MultiTrackCompositor, EngineError> {
+    std::thread::Builder::new()
+        .name("clypra-compositor-init".to_string())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            MultiTrackCompositor::new_with_target_format(
+                &gpu.device,
+                &gpu.queue,
+                width,
+                height,
+                format,
+            )
+        })
+        .map_err(|err| {
+            EngineError::new(
+                EngineErrorCode::GpuInitFailed,
+                format!("Failed to start compositor initialization thread: {err}"),
+            )
+        })?
+        .join()
+        .map_err(|_| {
+            EngineError::new(
+                EngineErrorCode::GpuInitFailed,
+                "Compositor initialization thread panicked while validating shaders",
+            )
+        })
 }
 
 fn ensure_gpu_locked(state: &mut EngineState) -> Result<Arc<GpuContext>, EngineError> {

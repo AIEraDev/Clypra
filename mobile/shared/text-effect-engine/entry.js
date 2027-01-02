@@ -516,23 +516,10 @@ function effectSpecToCaptionPreset(raw) {
   const activeColor = raw.captionActiveColor
     || raw.strokeColorSecondary
     || (firstGlow && firstGlow.color)
-    || (tags.has("yellow") ? "#FACC15" : undefined)
-    || (tags.has("gold") ? "#FBBF24" : undefined)
-    || (tags.has("cyan") ? "#22D3EE" : undefined)
-    || (tags.has("lime") ? "#A3E635" : undefined)
-    || (tags.has("magenta") ? "#E879F9" : undefined)
-    || (tags.has("coral") ? "#FB7185" : undefined)
-    || (tags.has("rose") ? "#FDA4AF" : undefined)
-    || (tags.has("blue") ? "#60A5FA" : undefined)
-    || (tags.has("red") || tags.has("alert") ? "#F87171" : undefined)
     || raw.fillColor
-    || "#FACC15";
-  const activeBackgroundColor = raw.captionActiveBackgroundColor
-    || (tags.has("broadcast") && tags.has("alert") ? "#EF4444" : undefined)
-    || (tags.has("broadcast") && tags.has("news") && !tags.has("alert") ? "#2563EB" : undefined);
-  const activeWordAnim = tags.has("neon")
-    ? "glow"
-    : (tags.has("kinetic") || tags.has("karaoke") || tags.has("creator") ? "pop" : "none");
+    || "#FFFFFF";
+  const activeBackgroundColor = raw.captionActiveBackgroundColor || undefined;
+  const activeWordAnim = tags.has("neon") ? "glow" : "none";
 
   return {
     id: raw.id || "cloud-caption",
@@ -547,9 +534,9 @@ function effectSpecToCaptionPreset(raw) {
     textAlign: "center",
     verticalAlign: "middle",
     inactiveColor: textColor,
-    inactiveOpacity: 0.88,
+    inactiveOpacity: 1.0,
     activeColor,
-    activeScale: tags.has("kinetic") || tags.has("creator") || tags.has("karaoke") || tags.has("neon") ? 1.05 : 1.02,
+    activeScale: 1.0,
     activeWordAnim,
     ...(activeBackgroundColor ? {
       activeBackgroundColor,

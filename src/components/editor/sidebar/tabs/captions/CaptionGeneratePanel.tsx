@@ -22,7 +22,7 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
   hasSelectedTemplate,
   hasSelectedMediaClips,
   pacingPreset,
-  pacingOptions = ["standard", "kinetic", "phrase"],
+  pacingOptions = ["standard", "kinetic", "phrase", "word"],
   onGenerate,
   onPacingChange,
   onOpenSettings,
@@ -100,7 +100,7 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
             Pacing & Chunking
           </label>
           <div
-            className={`grid gap-1 text-[11px] ${pacingOptions.length === 1 ? "grid-cols-1" : pacingOptions.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
+            className={`grid gap-1 text-[11px] ${pacingOptions.length === 1 ? "grid-cols-1" : pacingOptions.length === 2 ? "grid-cols-2" : pacingOptions.length === 3 ? "grid-cols-3" : "grid-cols-4"}`}
           >
             {(
               [
@@ -119,6 +119,11 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
                   value: "phrase" as CaptionPacingPreset,
                   label: "Phrase",
                   title: "Balanced phrase chunks (5-8 words/clip)",
+                },
+                {
+                  value: "word" as CaptionPacingPreset,
+                  label: "Word",
+                  title: "Single word at a time (1 word/clip)",
                 },
               ] as const
             )

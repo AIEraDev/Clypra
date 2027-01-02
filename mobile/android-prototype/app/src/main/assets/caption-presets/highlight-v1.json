@@ -1,0 +1,12 @@
+[
+  {"id":"caption-word-highlight-v1","name":"Word Highlight","kind":"word-color","color":"#FFD166","fontFamily":"Outfit Variable","fontWeight":800},
+  {"id":"caption-highlight-draw-underline-v1","name":"Draw Underline","kind":"underline","color":"#5EEAD4","fontFamily":"Space Grotesk Variable","fontWeight":700},
+  {"id":"caption-highlight-double-rule-v1","name":"Double Rule","kind":"double-underline","color":"#A5B4FC","fontFamily":"Playfair Display Variable","fontWeight":700},
+  {"id":"caption-highlight-marker-sweep-v1","name":"Marker Sweep","kind":"marker","color":"#86530B","textColor":"#FFFFFF","fontFamily":"Oswald Variable","fontWeight":700},
+  {"id":"caption-highlight-soft-pill-v1","name":"Soft Pill","kind":"pill","color":"#12566A","textColor":"#ECFEFF","fontFamily":"Nunito Variable","fontWeight":800},
+  {"id":"caption-highlight-square-block-v1","name":"Square Block","kind":"block","color":"#F8C451","textColor":"#171717","fontFamily":"Anton","fontWeight":400},
+  {"id":"caption-highlight-outline-frame-v1","name":"Outline Frame","kind":"outline","color":"#67E8F9","fontFamily":"Roboto Condensed Variable","fontWeight":700},
+  {"id":"caption-highlight-baseline-bar-v1","name":"Baseline Bar","kind":"baseline","color":"#FB7185","fontFamily":"Raleway Variable","fontWeight":700},
+  {"id":"caption-highlight-reverse-ink-v1","name":"Reverse Ink","kind":"inverted","color":"#F8FAFC","textColor":"#0F172A","fontFamily":"Geist Variable","fontWeight":800},
+  {"id":"caption-highlight-neon-glow-v1","name":"Neon Glow","kind":"glow","color":"#C4B5FD","textColor":"#EDE9FE","fontFamily":"Bebas Neue","fontWeight":400}
+]

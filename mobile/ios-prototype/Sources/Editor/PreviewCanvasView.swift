@@ -1135,13 +1135,8 @@ private struct StudioCaptionFrameView: View {
                     .interpolation(.high)
                     .frame(width: w, height: h)
             } else {
-                Text(text)
-                    .font(ClypraFont.sans(13, weight: .bold))
-                    .foregroundColor(Color(hex: 0xFACC15))
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(Color.black.opacity(0.76))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .frame(maxWidth: maxWidth)
+                // Never flash a hardcoded yellow placeholder while the styled caption bitmap renders.
+                Color.clear.frame(width: 0, height: 0)
             }
         }
         .task(id: "\(identity)||\(activeWordIdx)") {

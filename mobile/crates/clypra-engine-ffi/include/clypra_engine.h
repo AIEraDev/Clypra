@@ -48,6 +48,14 @@ int32_t clypra_engine_attach_metal_layer(
     char **out_error
 );
 
+/** Configures an attached native surface. iOS callers must call on the main thread. */
+int32_t clypra_engine_prepare_surface(
+    ClypraEngineHandle *handle,
+    uint32_t width,
+    uint32_t height,
+    char **out_error
+);
+
 /** Attaches an Android `ANativeWindow *` pointer. Returns 0 on success. */
 int32_t clypra_engine_attach_android_window(
     ClypraEngineHandle *handle,

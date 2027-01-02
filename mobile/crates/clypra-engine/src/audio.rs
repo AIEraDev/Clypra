@@ -138,6 +138,10 @@ pub fn decode_audio_pcm_f32(
     let mut decoded_frame = ffmpeg::frame::Audio::empty();
     let mut resampled_frame = ffmpeg::frame::Audio::empty();
     let mut next_frame_start_ticks: Option<i64> = None;
+    let mut first_pts_us: Option<i64> = None;
+    let mut first_kept_pts_us: Option<i64> = None;
+    let mut preroll_skipped_samples: usize = 0;
+    let input_rate = i64::from(decoder.rate().max(1));
 
     let append_frame = |frame: &ffmpeg::frame::Audio,
                         skip_per_ch: usize,
@@ -177,11 +181,42 @@ pub fn decode_audio_pcm_f32(
         }
         if decoder.send_packet(&packet).is_ok() {
             while decoder.receive_frame(&mut decoded_frame).is_ok() {
+                let frame_start = decoded_frame
+                    .timestamp()
+                    .map(|ts| ts.rescale(time_base, (1, 1_000_000)))
+                    .or(next_frame_start_ticks);
+                if first_pts_us.is_none() {
+                    first_pts_us = frame_start;
+                }
+                // When seeking into a trimmed clip, never blindly append packets with
+                // unknown timestamp before we have synced onto a real PTS.
+                if source_start_ticks > 0 && frame_start.is_none() {
+                    continue;
+                }
+                let in_samples = decoded_frame.samples() as i64;
+                let frame_dur_ticks = in_samples.saturating_mul(TICKS_PER_SECOND) / input_rate;
+                if let Some(fs) = frame_start {
+                    next_frame_start_ticks = Some(fs.saturating_add(frame_dur_ticks));
+                    // CRITICAL: Drop whole preroll frames BEFORE calling resampler.run()!
+                    // Feeding 44.1 kHz preroll frames into a 48 kHz swr context leaves
+                    // ~91 samples/frame trapped in swr's internal FIFO buffer, which then
+                    // spills stale preroll audio into the start of the trimmed clip.
+                    if source_start_ticks > 0 && fs.saturating_add(frame_dur_ticks) <= source_start_ticks {
+                        preroll_skipped_samples = preroll_skipped_samples.saturating_add(
+                            samples_to_skip_before_source_start(
+                                fs,
+                                source_start_ticks,
+                                ((in_samples * i64::from(sample_rate) + input_rate - 1) / input_rate) as usize,
+                                sample_rate,
+                            ),
+                        );
+                        continue;
+                    }
+                }
+                if first_kept_pts_us.is_none() {
+                    first_kept_pts_us = frame_start;
+                }
                 if resampler.run(&decoded_frame, &mut resampled_frame).is_ok() {
-                    let frame_start = decoded_frame
-                        .timestamp()
-                        .map(|ts| ts.rescale(time_base, (1, 1_000_000)))
-                        .or(next_frame_start_ticks);
                     let skip = frame_start
                         .map(|fs| {
                             samples_to_skip_before_source_start(
@@ -192,13 +227,8 @@ pub fn decode_audio_pcm_f32(
                             )
                         })
                         .unwrap_or(0);
+                    preroll_skipped_samples = preroll_skipped_samples.saturating_add(skip);
                     append_frame(&resampled_frame, skip, &mut all_samples)?;
-                    if let Some(fs) = frame_start {
-                        next_frame_start_ticks = Some(fs.saturating_add(
-                            (resampled_frame.samples() as i64).saturating_mul(TICKS_PER_SECOND)
-                                / i64::from(sample_rate.max(1)),
-                        ));
-                    }
                 }
             }
         }
@@ -234,7 +264,12 @@ pub fn decode_audio_pcm_f32(
             }
         }
         let mut flushed = ffmpeg::frame::Audio::empty();
+        let mut flush_iters = 0usize;
         loop {
+            flush_iters += 1;
+            if flush_iters > 64 {
+                break;
+            }
             let pending = resampler.delay().map(|d| d.output as usize).unwrap_or(0);
             if pending == 0 {
                 break;
@@ -248,6 +283,9 @@ pub fn decode_audio_pcm_f32(
             }
             match resampler.flush(&mut flushed) {
                 Ok(more) => {
+                    if flushed.samples() == 0 {
+                        break;
+                    }
                     append_frame(&flushed, 0, &mut all_samples)?;
                     if more.is_none() {
                         break;
@@ -270,8 +308,10 @@ pub fn decode_audio_pcm_f32(
         "info",
         "audio_decoded",
         &format!(
-            "{{\"sr\":{sample_rate},\"ch\":{channels},\"samples\":{},\"start_s\":{source_start_secs:.2},\"dur_s\":{duration_secs:.2},\"ms\":{elapsed_ms:.1}}}",
-            all_samples.len()
+            "{{\"sr\":{sample_rate},\"in_sr\":{input_rate},\"ch\":{channels},\"samples\":{},\"start_s\":{source_start_secs:.2},\"target_us\":{source_start_ticks},\"first_pts_us\":{},\"first_kept_pts_us\":{},\"preroll_skip\":{preroll_skipped_samples},\"dur_s\":{duration_secs:.2},\"ms\":{elapsed_ms:.1}}}",
+            all_samples.len(),
+            first_pts_us.unwrap_or(-1),
+            first_kept_pts_us.unwrap_or(-1)
         ),
     );
     Ok(all_samples)

@@ -60,7 +60,7 @@ export const WORD_HIGHLIGHT_STYLE: KineticCaptionStyle = {
   id: "caption-word-highlight-v1",
   name: "Word Highlight",
   category: "word-highlight",
-  fontFamily: "Inter",
+  fontFamily: "Outfit Variable",
   fontLicense: "SIL OFL 1.1",
   techniques: ["moving-highlight"],
   highlightColor: "#FFD166",
@@ -81,21 +81,26 @@ export const WORD_HIGHLIGHT_STYLE: KineticCaptionStyle = {
 export const CAPTION_HIGHLIGHT_PRESETS: readonly KineticCaptionStyle[] = [
   WORD_HIGHLIGHT_STYLE,
   ...([
-    ["draw-underline", "Draw Underline", "underline", "#5EEAD4"],
-    ["double-rule", "Double Rule", "double-underline", "#A5B4FC"],
-    ["marker-sweep", "Marker Sweep", "marker", "#86530B", "#FFFFFF"],
-    ["soft-pill", "Soft Pill", "pill", "#12566A", "#ECFEFF"],
-    ["square-block", "Square Block", "block", "#F8C451", "#171717"],
-    ["outline-frame", "Outline Frame", "outline", "#67E8F9"],
-    ["baseline-bar", "Baseline Bar", "baseline", "#FB7185"],
-    ["reverse-ink", "Reverse Ink", "inverted", "#F8FAFC", "#0F172A"],
-    ["neon-glow", "Neon Glow", "glow", "#C4B5FD", "#EDE9FE"],
-  ] as const).map(([id, name, kind, color, ...rest]): KineticCaptionStyle => ({
+    ["draw-underline", "Draw Underline", "underline", "#5EEAD4", "Space Grotesk Variable", 700],
+    ["double-rule", "Double Rule", "double-underline", "#A5B4FC", "Playfair Display Variable", 700],
+    ["marker-sweep", "Marker Sweep", "marker", "#86530B", "Oswald Variable", 700, "#FFFFFF"],
+    ["soft-pill", "Soft Pill", "pill", "#12566A", "Nunito Variable", 800, "#ECFEFF"],
+    ["square-block", "Square Block", "block", "#F8C451", "Anton", 400, "#171717"],
+    ["outline-frame", "Outline Frame", "outline", "#67E8F9", "Roboto Condensed Variable", 700],
+    ["baseline-bar", "Baseline Bar", "baseline", "#FB7185", "Raleway Variable", 700],
+    ["reverse-ink", "Reverse Ink", "inverted", "#F8FAFC", "Geist Variable", 800, "#0F172A"],
+    ["neon-glow", "Neon Glow", "glow", "#C4B5FD", "Bebas Neue", 400, "#EDE9FE"],
+  ] as const).map(([id, name, kind, color, fontFamily, fontWeight, textColor]): KineticCaptionStyle => ({
     ...WORD_HIGHLIGHT_STYLE, id: `caption-highlight-${id}-v1`, name,
+    fontFamily,
     labelKey: `captions.highlight.presets.${id}`,
     highlightColor: color,
-    highlightTreatment: { kind, color, textColor: rest[0] },
-    wordTiming: { ...WORD_HIGHLIGHT_STYLE.wordTiming, presetId: `caption-highlight-${id}-v1` },
+    highlightTreatment: { kind, color, textColor },
+    wordTiming: {
+      ...WORD_HIGHLIGHT_STYLE.wordTiming,
+      presetId: `caption-highlight-${id}-v1`,
+      active: { ...WORD_HIGHLIGHT_STYLE.wordTiming.active, fontWeight },
+    },
   })),
 ];
 
