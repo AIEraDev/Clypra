@@ -1743,6 +1743,8 @@ final class PrototypeStore: ObservableObject {
             executeCommand("Transition \(item.title)") { tracks, clips in
                 (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.transitionAfter = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
             }
+            RemoteCatalogClient.saveDownloadedTransition(item)
+            catalogRepo.markCached(item)
             showToast("Transition: \(item.title)")
         case .textEffect:
             preferredTextStudioTab = "effects"

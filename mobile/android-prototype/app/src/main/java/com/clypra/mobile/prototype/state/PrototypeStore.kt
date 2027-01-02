@@ -1746,6 +1746,7 @@ class PrototypeStore {
                         ) else it
                     }
                 }
+                catalogRepo.markTransitionDownloaded(item)
                 showToast("Transition: ${item.title}")
             }
             CatalogKind.TEXT_EFFECT -> {

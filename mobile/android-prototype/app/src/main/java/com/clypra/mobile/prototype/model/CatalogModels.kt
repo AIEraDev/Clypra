@@ -255,6 +255,48 @@ object RemoteCatalogClient {
         cacheDir = dir
     }
 
+    private fun downloadedTransitionsFile(): File? = cacheDir?.let { File(it, "transitions_downloaded.json") }
+
+    @Synchronized
+    fun saveDownloadedTransition(item: CatalogItem) {
+        if (item.kind != CatalogKind.TRANSITION) return
+        val file = downloadedTransitionsFile() ?: return
+        runCatching {
+            val current = loadDownloadedTransitions().filter { it.id != item.id }.toMutableList()
+            current.add(item.copy(isBuiltIn = false, isFromApi = true))
+            val arr = JSONArray()
+            current.forEach { t ->
+                arr.put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("name", t.title)
+                        .put("category", t.category)
+                        .put("revisionId", t.revisionId)
+                        .put("duration", t.durationSec)
+                        .put("renderer", t.renderer ?: "")
+                        .put("easing", t.easing ?: "")
+                )
+            }
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(JSONObject().put("transitions", arr).toString())
+            if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true).also { tmp.delete() }
+            android.util.Log.i("ClypraTransitions", "transitions_download_saved id=${item.id} total=${current.size}")
+        }
+    }
+
+    @Synchronized
+    fun loadDownloadedTransitions(): List<CatalogItem> {
+        val file = downloadedTransitionsFile() ?: return emptyList()
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            val raw = file.readText()
+            parse(CatalogKind.TRANSITION, raw)
+        }.getOrDefault(emptyList())
+    }
+
+    fun isTransitionDownloaded(id: String): Boolean =
+        loadDownloadedTransitions().any { it.id == id }
+
     fun endpoint(kind: CatalogKind): String? = when (kind) {
         CatalogKind.FILTER -> "$BASE_URL/filters/manifest"
         CatalogKind.TRANSITION -> "$BASE_URL/transitions/manifest"
@@ -1334,11 +1376,26 @@ class CatalogRepository {
 
     fun markCached(item: CatalogItem) {
         cachedIds.add(item.id)
+        if (item.kind == CatalogKind.TRANSITION) {
+            RemoteCatalogClient.saveDownloadedTransition(item)
+        }
+    }
+
+    fun markTransitionDownloaded(item: CatalogItem) {
+        if (item.kind != CatalogKind.TRANSITION) return
+        cachedIds.add(item.id)
+        RemoteCatalogClient.saveDownloadedTransition(item)
     }
 
     fun mergeRemote(kind: CatalogKind, items: List<CatalogItem>) {
         remoteItemsByKind[kind] = items
-        items.forEach { cachedIds.add(it.id) }
+        if (kind == CatalogKind.TRANSITION) {
+            android.util.Log.i("ClypraTransitions", "transitions_api_loaded count=${items.size}")
+            // Only transitions explicitly downloaded/applied belong in offline cache.
+            RemoteCatalogClient.loadDownloadedTransitions().forEach { cachedIds.add(it.id) }
+        } else {
+            items.forEach { cachedIds.add(it.id) }
+        }
     }
 
     fun hasRemote(kind: CatalogKind): Boolean = !remoteItemsByKind[kind].isNullOrEmpty()
@@ -1433,6 +1490,38 @@ class CatalogRepository {
     }
 
     fun fetch(kind: CatalogKind, isOnline: Boolean, includeBuiltIn: Boolean = true): CatalogFetchResult {
+        if (kind == CatalogKind.TRANSITION) {
+            val downloaded = RemoteCatalogClient.loadDownloadedTransitions()
+            downloaded.forEach { cachedIds.add(it.id) }
+            if (isOnline) {
+                val inMemory = remoteItemsByKind[kind]
+                val remote = inMemory ?: RemoteCatalogClient.loadCache(kind).also {
+                    remoteItemsByKind[kind] = it
+                }
+                val isLive = inMemory != null && remote.isNotEmpty()
+                android.util.Log.i("ClypraTransitions", "transitions_fetch_online count=${remote.size} downloaded=${downloaded.size} live=$isLive")
+                return CatalogFetchResult(
+                    items = remote,
+                    isFromOfflineCache = false,
+                    isLiveApi = isLive,
+                    hasCachedRemote = remote.isNotEmpty(),
+                    message = if (remote.isEmpty()) "Loading transitions from API…" else null
+                )
+            } else {
+                android.util.Log.i("ClypraTransitions", "transitions_fetch_offline count=${downloaded.size}")
+                return CatalogFetchResult(
+                    items = downloaded,
+                    isFromOfflineCache = true,
+                    isLiveApi = false,
+                    hasCachedRemote = downloaded.isNotEmpty(),
+                    message = if (downloaded.isEmpty()) {
+                        "Offline — no downloaded transitions yet."
+                    } else {
+                        "Offline — showing ${downloaded.size} downloaded transition${if (downloaded.size == 1) "" else "s"}."
+                    }
+                )
+            }
+        }
         val builtIn = if (includeBuiltIn) allCatalogItems.filter { it.kind == kind } else emptyList()
         val inMemory = remoteItemsByKind[kind]
         val remote = inMemory ?: RemoteCatalogClient.loadCache(kind).also {
@@ -1503,9 +1592,7 @@ class CatalogRepository {
             CatalogItem("fx-glow", CatalogKind.VIDEO_EFFECT, "Light", "Glow", "rev-2", "sha256:fx02", 0xFF4C3691, isBuiltIn = true, params = mapOf("glowIntensity" to 0.55)),
             CatalogItem("fx-grain", CatalogKind.VIDEO_EFFECT, "Retro", "Grain", "rev-1", "sha256:fx03", 0xFF4B4237, isBuiltIn = true, params = mapOf("grain_intensity" to 0.22)),
 
-            // Transitions
-            CatalogItem("tr-fade", CatalogKind.TRANSITION, "Basic", "Fade", "rev-1", "sha256:tr01", 0xFF28477F, isBuiltIn = true, durationSec = 0.5, easing = "ease-in-out"),
-            CatalogItem("tr-dissolve", CatalogKind.TRANSITION, "Basic", "Dissolve", "rev-1", "sha256:tr02", 0xFF3B65B0, isBuiltIn = true, durationSec = 0.6, easing = "ease-in-out")
+            // Transitions are loaded strictly from the API and persisted locally when downloaded.
         )
     }
 }

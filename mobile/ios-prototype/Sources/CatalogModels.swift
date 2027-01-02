@@ -283,6 +283,39 @@ enum RemoteCatalogClient {
         return dir
     }
 
+    private static var downloadedTransitionsFile: URL? {
+        cacheDir?.appendingPathComponent("transitions_downloaded.json")
+    }
+
+    static func saveDownloadedTransition(_ item: CatalogItem) {
+        guard item.kind == .transition, let file = downloadedTransitionsFile else { return }
+        var current = loadDownloadedTransitions().filter { $0.id != item.id }
+        var saved = item
+        saved.isBuiltIn = false
+        saved.isFromApi = true
+        current.append(saved)
+        let arr: [[String: Any]] = current.map { t in
+            [
+                "id": t.id,
+                "name": t.title,
+                "category": t.category,
+                "revisionId": t.revisionId,
+                "duration": t.durationSec,
+                "renderer": t.renderer ?? "",
+                "easing": t.easing ?? ""
+            ]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: ["transitions": arr]) {
+            try? data.write(to: file, options: .atomic)
+        }
+    }
+
+    static func loadDownloadedTransitions() -> [CatalogItem] {
+        guard let file = downloadedTransitionsFile,
+              let data = try? Data(contentsOf: file) else { return [] }
+        return parse(kind: .transition, data: data)
+    }
+
     static func endpoint(for kind: CatalogKind) -> String? {
         switch kind {
         case .filter: return "\(baseUrl)/filters/manifest"
@@ -1071,7 +1104,11 @@ final class CatalogRepository {
 
     func mergeRemote(_ kind: CatalogKind, items: [CatalogItem]) {
         remoteItemsByKind[kind] = items
-        items.forEach { cachedIds.insert($0.id) }
+        if kind == .transition {
+            RemoteCatalogClient.loadDownloadedTransitions().forEach { cachedIds.insert($0.id) }
+        } else {
+            items.forEach { cachedIds.insert($0.id) }
+        }
     }
 
     func hasRemote(_ kind: CatalogKind) -> Bool {
@@ -1170,6 +1207,32 @@ final class CatalogRepository {
     }
 
     func fetch(_ kind: CatalogKind, isOnline: Bool, includeBuiltIn: Bool = true) -> CatalogFetchResult {
+        if kind == .transition {
+            let downloaded = RemoteCatalogClient.loadDownloadedTransitions()
+            downloaded.forEach { cachedIds.insert($0.id) }
+            if isOnline {
+                let inMemory = remoteItemsByKind[kind]
+                let remote = inMemory ?? RemoteCatalogClient.loadCache(kind: kind)
+                let isLive = inMemory != nil && !remote.isEmpty
+                return CatalogFetchResult(
+                    items: remote,
+                    isFromOfflineCache: false,
+                    isLiveApi: isLive,
+                    hasCachedRemote: !remote.isEmpty,
+                    message: remote.isEmpty ? "Loading transitions from API…" : nil
+                )
+            } else {
+                return CatalogFetchResult(
+                    items: downloaded,
+                    isFromOfflineCache: true,
+                    isLiveApi: false,
+                    hasCachedRemote: !downloaded.isEmpty,
+                    message: downloaded.isEmpty
+                        ? "Offline — no downloaded transitions yet."
+                        : "Offline — showing \(downloaded.count) downloaded transition\(downloaded.count == 1 ? "" : "s")."
+                )
+            }
+        }
         let builtIn = includeBuiltIn ? Self.allCatalogItems.filter { $0.kind == kind } : []
         let inMemory = remoteItemsByKind[kind]
         let remote = inMemory ?? RemoteCatalogClient.loadCache(kind: kind)
@@ -1217,8 +1280,7 @@ final class CatalogRepository {
         CatalogItem(id: "fx-none", kind: .videoEffect, category: "Core", title: "None", revisionId: "rev-1", contentHash: "sha256:fx00", colorSeedHex: 0x27313B, isBuiltIn: true),
         CatalogItem(id: "fx-blur", kind: .videoEffect, category: "Lens", title: "Blur", revisionId: "rev-1", contentHash: "sha256:fx01", colorSeedHex: 0x35414E, isBuiltIn: true, params: ["blur_strength": 1.0, "blur_radius": 10.0]),
         CatalogItem(id: "fx-glow", kind: .videoEffect, category: "Light", title: "Glow", revisionId: "rev-2", contentHash: "sha256:fx02", colorSeedHex: 0x4C3691, isBuiltIn: true, params: ["glowIntensity": 0.55]),
-        CatalogItem(id: "fx-grain", kind: .videoEffect, category: "Retro", title: "Grain", revisionId: "rev-1", contentHash: "sha256:fx03", colorSeedHex: 0x4B4237, isBuiltIn: true, params: ["grain_intensity": 0.22]),
-        CatalogItem(id: "tr-fade", kind: .transition, category: "Basic", title: "Fade", revisionId: "rev-1", contentHash: "sha256:tr01", colorSeedHex: 0x28477F, isBuiltIn: true, durationSec: 0.5, easing: "ease-in-out"),
-        CatalogItem(id: "tr-dissolve", kind: .transition, category: "Basic", title: "Dissolve", revisionId: "rev-1", contentHash: "sha256:tr02", colorSeedHex: 0x3B65B0, isBuiltIn: true, durationSec: 0.6, easing: "ease-in-out")
+        CatalogItem(id: "fx-grain", kind: .videoEffect, category: "Retro", title: "Grain", revisionId: "rev-1", contentHash: "sha256:fx03", colorSeedHex: 0x4B4237, isBuiltIn: true, params: ["grain_intensity": 0.22])
+        // Transitions are loaded strictly from the API and persisted locally when downloaded.
     ]
 }
