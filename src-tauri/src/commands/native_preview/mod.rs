@@ -4562,6 +4562,13 @@ pub(crate) fn schedule_lookahead_predecode(
             let frame_delta = target_frame_index as i64 - base_frame_index as i64;
             let target_time_secs = target_frame_index as f64 / fps;
 
+            // Never speculatively clone a transition request to future frames: `transition.progress`
+            // and dual-layer `source_time` clamping are only valid for `base_frame_index`, so cloning
+            // freezes progress and desyncs frames across the cut boundary.
+            if frame_delta != 0 && base_request.project.transition.is_some() {
+                break;
+            }
+
             let mut req = base_request.clone();
             req.mode = Some("prefetch".to_string());
             req.generation = Some(generation);
