@@ -169,6 +169,13 @@ fn record_first_failure(event: DxgiFirstFailureEvent) {
                 event.reason,
                 event.hresult
             );
+            crate::dlog_dyn!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                "dxgi.import.first_failure reason={:?} hresult={:?}",
+                event.reason,
+                event.hresult
+            );
             *guard = Some(event);
         }
     }
@@ -367,6 +374,11 @@ pub fn import_into_wgpu(
         .contains(wgpu::Features::TEXTURE_FORMAT_NV12)
     {
         log::warn!("DXGI zero-copy import skipped: device does not support TEXTURE_FORMAT_NV12");
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+            "dxgi.import.unsupported_nv12"
+        );
         let attempt_duration_ns = attempt_start.elapsed().as_nanos() as u64;
         record_attempt(DxgiAttemptMetadata {
             attempted_at: attempt_start,
@@ -436,6 +448,13 @@ pub fn import_into_wgpu(
             if array_index >= array_size {
                 log::warn!(
                     "[dxgi_import] array_index {array_index} >= DepthOrArraySize {array_size}"
+                );
+                crate::dlog!(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                    "dxgi.import.wrong_array_slice",
+                    array_index = array_index as i64,
+                    array_size = array_size as i64
                 );
                 return Err((DxgiFailureReason::WrongArraySlice, None, keyed_mutex));
             }

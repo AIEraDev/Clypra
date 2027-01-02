@@ -67,4 +67,16 @@ describe("DiagnosticsTab development log upload", () => {
       );
     });
   });
+
+  it("exposes the manual upload button in production desktop builds", () => {
+    vi.stubEnv("DEV", false);
+    try {
+      render(<DiagnosticsTab />);
+      expect(
+        screen.getByRole("button", { name: /upload latest dev logs/i }),
+      ).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

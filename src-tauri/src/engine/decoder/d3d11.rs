@@ -69,6 +69,15 @@ pub struct D3D11VASession {
 
 impl D3D11VASession {
     pub fn new(stream: StreamProfile) -> Self {
+        crate::dlog_dyn!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "d3d11va.session.created codec={:?} {}x{}@{:.2}fps",
+            stream.codec,
+            stream.width,
+            stream.height,
+            stream.fps
+        );
         let metadata = DecoderInitMetadata {
             execution_mode: DecoderExecutionMode::Hardware {
                 backend: DecoderBackend::D3D11VA,
@@ -94,6 +103,12 @@ impl DecoderSession for D3D11VASession {
     }
 
     fn seek(&mut self, target: SeekTarget, generation: u64) -> Result<(), DecoderError> {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+            "d3d11va.seek",
+            generation = generation
+        );
         self.generation = generation;
         self.current_pts = target.requested_time;
         Ok(())
@@ -140,6 +155,12 @@ impl DecoderSession for D3D11VASession {
     }
 
     fn cancel_generation(&mut self, generation: u64) {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+            "d3d11va.cancel_generation",
+            generation = generation
+        );
         self.generation = generation;
     }
 

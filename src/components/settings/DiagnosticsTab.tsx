@@ -54,7 +54,7 @@ export const DiagnosticsTab: React.FC = () => {
         </p>
       </section>
 
-      {import.meta.env.DEV && isTauriRuntime() && (
+      {isTauriRuntime() && (
         <section className="rounded-xl bg-surface-card border border-border-default/70 p-4 sm:p-5 shadow-xs">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
             {t("settings.diagnostics.devLogsTitle")}

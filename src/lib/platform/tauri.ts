@@ -4,6 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AudioFadeCurve, DensityLevel, ThumbnailTile } from "../../types";
 import type { ColdStartReport } from "./nativeCore";
 import { toNativePath } from "./pathConversion";
+import { getApiBaseUrl } from "@/lib/api/apiUtils";
+import { getAppVersion } from "@/lib/app/appVersion";
 import { dlog, dspan } from "@/lib/devLog";
 import type {
   NativeFrameRequest,
@@ -43,7 +45,11 @@ export async function uploadLatestDevLogSession(): Promise<DevLogUploadResult> {
   if (!isTauriRuntime()) {
     throw new Error("Diagnostic log upload requires the desktop runtime");
   }
-  return invoke<DevLogUploadResult>("devlog_upload_latest_session");
+  const appVersion = await getAppVersion().catch(() => undefined);
+  return invoke<DevLogUploadResult>("devlog_upload_latest_session", {
+    apiBaseUrl: getApiBaseUrl(),
+    appVersion,
+  });
 }
 
 export interface NativeMediaStream {

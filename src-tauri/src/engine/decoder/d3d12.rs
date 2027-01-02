@@ -108,6 +108,15 @@ pub struct D3D12VASession {
 
 impl D3D12VASession {
     pub fn new(stream: StreamProfile) -> Self {
+        crate::dlog_dyn!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "d3d12va.session.created codec={:?} {}x{}@{:.2}fps",
+            stream.codec,
+            stream.width,
+            stream.height,
+            stream.fps
+        );
         let pool = DecoderSurfacePool::new(&stream, SurfaceBackend::D3D12);
         let telemetry = DecoderTelemetry {
             decoder_backend: "D3D12VA".to_string(),
@@ -155,6 +164,12 @@ impl DecoderSession for D3D12VASession {
     }
 
     fn seek(&mut self, target: SeekTarget, generation: u64) -> Result<(), DecoderError> {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+            "d3d12va.seek",
+            generation = generation
+        );
         self.active_generation.store(generation, Ordering::SeqCst);
         self.current_pts = target.requested_time;
         Ok(())
@@ -162,6 +177,12 @@ impl DecoderSession for D3D12VASession {
 
     fn submit(&mut self, packet: EncodedPacket) -> Result<(), DecoderError> {
         if packet.generation < self.active_generation.load(Ordering::Acquire) {
+            crate::dlog!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+                "d3d12va.submit.cancelled",
+                generation = packet.generation
+            );
             return Err(DecoderError::GenerationCancelled(packet.generation));
         }
         self.current_pts = packet.pts;
@@ -210,6 +231,12 @@ impl DecoderSession for D3D12VASession {
     }
 
     fn cancel_generation(&mut self, generation: u64) {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+            "d3d12va.cancel_generation",
+            generation = generation
+        );
         self.active_generation.store(generation, Ordering::SeqCst);
     }
 

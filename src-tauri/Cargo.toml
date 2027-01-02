@@ -1,6 +1,6 @@
 [package]
 name = "clypra"
-version = "1.9.5"
+version = "1.9.6"
 description = "A modern, open-source video editor with native performance and GPU-accelerated preview"
 authors = ["Clypra Contributors"]
 edition = "2021"
@@ -8,14 +8,14 @@ autobins = false
 default-run = "clypra"
 
 [features]
-default = []
+default = ["devlog"]
 # Embed the Vite `dist/` assets in release binaries. Development runs keep
 # using the configured dev URL unless this feature is explicitly selected.
 custom-protocol = ["tauri/custom-protocol"]
 # Development-only deterministic native preview scenario driver. Release
 # artifacts intentionally omit this feature.
 perf-driver = []
-# Development-only lock-free tracing logger. Release builds omit this feature.
+# Lock-free diagnostic tracing logger enabled in both dev and production builds.
 devlog = []
 
 [profile.profiling]

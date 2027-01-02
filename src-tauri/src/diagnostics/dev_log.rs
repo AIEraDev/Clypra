@@ -253,11 +253,12 @@ fn apply_env_override() {
 
 pub fn init(app_data_dir: PathBuf) {
     let _ = APP_DATA_DIR.set(app_data_dir.clone());
-    if cfg!(debug_assertions) {
-        for (idx, level) in CATEGORY_LEVELS.iter().enumerate().take(NUM_CATEGORIES) {
-            if let Some(cat) = DevLogCategory::from_u8(idx as u8) {
-                level.store(cat.default_level() as u8, Ordering::Relaxed);
-            }
+    // Enable all 11 categories at their default level (Info) in both dev and
+    // production builds. Users or tests can override via config.json or
+    // CLYPRA_DEVLOG.
+    for (idx, level) in CATEGORY_LEVELS.iter().enumerate().take(NUM_CATEGORIES) {
+        if let Some(cat) = DevLogCategory::from_u8(idx as u8) {
+            level.store(cat.default_level() as u8, Ordering::Relaxed);
         }
     }
     apply_config_file(&app_data_dir);
@@ -271,7 +272,7 @@ fn build_profile_name() -> &'static str {
     if cfg!(debug_assertions) {
         "debug"
     } else {
-        "profiling"
+        "release"
     }
 }
 
@@ -1024,6 +1025,143 @@ fn r2_should_retry(status: reqwest::StatusCode) -> bool {
     status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
 }
 
+const MAX_API_ARCHIVE_BYTES: u64 = 50 * 1024 * 1024;
+
+fn is_path_terminator(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '"' | '\'' | '`' | ',' | '}' | ']' | ')')
+}
+
+fn redact_prefix_span(input: &str, prefix: &str, replacement: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(idx) = rest.find(prefix) {
+        out.push_str(&rest[..idx]);
+        out.push_str(replacement);
+        let after = &rest[idx + prefix.len()..];
+        let end = after.find(is_path_terminator).unwrap_or(after.len());
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn redact_bearer_tokens(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(idx) = rest.find("Bearer ") {
+        out.push_str(&rest[..idx]);
+        out.push_str("Bearer [redacted]");
+        let after = &rest[idx + "Bearer ".len()..];
+        let end = after.find(is_path_terminator).unwrap_or(after.len());
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn redact_windows_drive_paths(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 2 < bytes.len()
+            && bytes[i].is_ascii_alphabetic()
+            && bytes[i + 1] == b':'
+            && (bytes[i + 2] == b'\\' || bytes[i + 2] == b'/')
+        {
+            out.push_str("[redacted-path]");
+            let after = &input[i + 3..];
+            let end = after.find(is_path_terminator).unwrap_or(after.len());
+            i = i + 3 + end;
+            continue;
+        }
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn redact_sensitive_json_fields(input: &str) -> String {
+    const SENSITIVE_KEYS: &[&str] = &[
+        "\"machineId\":",
+        "\"machine_id\":",
+        "\"apiKey\":",
+        "\"api_key\":",
+        "\"accessToken\":",
+        "\"access_token\":",
+        "\"authorization\":",
+        "\"Authorization\":",
+        "\"secret\":",
+        "\"password\":",
+        "\"token\":",
+    ];
+    let mut current = input.to_string();
+    for key in SENSITIVE_KEYS {
+        let mut next = String::with_capacity(current.len());
+        let mut rest = current.as_str();
+        while let Some(idx) = rest.find(key) {
+            next.push_str(&rest[..idx + key.len()]);
+            let after_key = &rest[idx + key.len()..];
+            let ws_len = after_key.len() - after_key.trim_start().len();
+            next.push_str(&after_key[..ws_len]);
+            let val = &after_key[ws_len..];
+            if let Some(quoted) = val.strip_prefix('"') {
+                next.push_str("\"[redacted]\"");
+                let mut escaped = false;
+                let mut end = quoted.len();
+                for (pos, ch) in quoted.char_indices() {
+                    if escaped {
+                        escaped = false;
+                        continue;
+                    }
+                    if ch == '\\' {
+                        escaped = true;
+                        continue;
+                    }
+                    if ch == '"' {
+                        end = pos + 1;
+                        break;
+                    }
+                }
+                rest = &quoted[end..];
+            } else {
+                rest = val;
+            }
+        }
+        next.push_str(rest);
+        current = next;
+    }
+    current
+}
+
+fn redact_devlog_text(input: &str) -> String {
+    let s = redact_prefix_span(input, "file:///", "[redacted-path]");
+    let s = redact_prefix_span(&s, "/Users/", "[redacted-path]");
+    let s = redact_prefix_span(&s, "/home/", "[redacted-path]");
+    let s = redact_windows_drive_paths(&s);
+    let s = redact_bearer_tokens(&s);
+    redact_sensitive_json_fields(&s)
+}
+
+fn validate_devlog_api_endpoint(api_base_url: &str) -> Result<String, String> {
+    let trimmed = api_base_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Diagnostic upload API URL is empty".to_string());
+    }
+    let is_https = trimmed.starts_with("https://");
+    let is_local_http = trimmed.starts_with("http://localhost")
+        || trimmed.starts_with("http://127.0.0.1");
+    if !is_https && !is_local_http {
+        return Err("Diagnostic upload API URL must use HTTPS".to_string());
+    }
+    if trimmed.ends_with("/api/v1") {
+        Ok(format!("{trimmed}/diagnostics/devlogs"))
+    } else {
+        Ok(format!("{trimmed}/api/v1/diagnostics/devlogs"))
+    }
+}
+
 fn archive_session(session_dir: &Path, archive_path: &Path) -> Result<(u64, String), String> {
     let archive_file = File::create(archive_path)
         .map_err(|error| format!("failed to create diagnostic archive: {error}"))?;
@@ -1043,12 +1181,23 @@ fn archive_session(session_dir: &Path, archive_path: &Path) -> Result<(u64, Stri
             return Err("diagnostic session contains an unsafe file name".to_string());
         }
         archive
-            .start_file(name, options)
+            .start_file(&name, options)
             .map_err(|error| format!("failed to add diagnostic file to archive: {error}"))?;
-        let mut input = File::open(entry.path())
-            .map_err(|error| format!("failed to open diagnostic file: {error}"))?;
-        std::io::copy(&mut input, &mut archive)
-            .map_err(|error| format!("failed to archive diagnostic file: {error}"))?;
+        let raw = fs::read_to_string(entry.path());
+        match raw {
+            Ok(text) => {
+                let redacted = redact_devlog_text(&text);
+                archive
+                    .write_all(redacted.as_bytes())
+                    .map_err(|error| format!("failed to archive diagnostic file: {error}"))?;
+            }
+            Err(_) => {
+                let mut input = File::open(entry.path())
+                    .map_err(|error| format!("failed to open diagnostic file: {error}"))?;
+                std::io::copy(&mut input, &mut archive)
+                    .map_err(|error| format!("failed to archive diagnostic file: {error}"))?;
+            }
+        }
     }
 
     let archive_file = archive
@@ -1143,38 +1292,21 @@ async fn download_r2_object(
 }
 
 #[tauri::command]
-pub async fn devlog_upload_latest_session() -> Result<DevLogUploadResult, String> {
+pub async fn devlog_upload_latest_session(
+    api_base_url: Option<String>,
+    app_version: Option<String>,
+) -> Result<DevLogUploadResult, String> {
     let runtime = RUNTIME
         .get()
-        .ok_or_else(|| "No development diagnostic session is active".to_string())?;
+        .ok_or_else(|| "No diagnostic session is active".to_string())?;
     flush_on_exit();
-
-    let access_key = std::env::var("CLOUDFLARE_R2_ACCESS_KEY_ID")
-        .map_err(|_| "CLOUDFLARE_R2_ACCESS_KEY_ID is not configured".to_string())?
-        .trim()
-        .to_string();
-    let secret_key = std::env::var("CLOUDFLARE_R2_SECRET_ACCESS_KEY")
-        .map_err(|_| "CLOUDFLARE_R2_SECRET_ACCESS_KEY is not configured".to_string())?
-        .trim()
-        .to_string();
-    let account_id = std::env::var("CLOUDFLARE_ACCOUNT_ID")
-        .map_err(|_| "CLOUDFLARE_ACCOUNT_ID is not configured".to_string())?
-        .trim()
-        .to_string();
-    let bucket = std::env::var("CLOUDFLARE_R2_BUCKET")
-        .unwrap_or_else(|_| "clypra-dev-logs".to_string())
-        .trim()
-        .to_string();
-    if access_key.is_empty() || secret_key.is_empty() || account_id.is_empty() {
-        return Err("Cloudflare R2 credentials are incomplete".to_string());
-    }
 
     let session_id = runtime
         .session_dir
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| name.starts_with("session-") && name.len() <= 128)
-        .ok_or_else(|| "Invalid development diagnostic session name".to_string())?
+        .ok_or_else(|| "Invalid diagnostic session name".to_string())?
         .to_string();
     let temp_root = std::env::temp_dir().join(format!("clypra-devlog-upload-{session_id}"));
     fs::create_dir_all(&temp_root)
@@ -1183,6 +1315,87 @@ pub async fn devlog_upload_latest_session() -> Result<DevLogUploadResult, String
 
     let result = async {
         let (archive_size, archive_sha256) = archive_session(&runtime.session_dir, &archive_path)?;
+
+        // Primary path: upload redacted archive through clypra-api (works in both dev & prod)
+        if let Some(base_url) = api_base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if archive_size > MAX_API_ARCHIVE_BYTES {
+                return Err("Diagnostic archive exceeds the 50 MB upload limit".to_string());
+            }
+            let endpoint = validate_devlog_api_endpoint(base_url)?;
+            let archive_bytes = fs::read(&archive_path)
+                .map_err(|error| format!("failed to read diagnostic archive: {error}"))?;
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(60))
+                .build()
+                .map_err(|error| format!("failed to create upload HTTP client: {error}"))?;
+            let mut request = client
+                .post(&endpoint)
+                .header(reqwest::header::CONTENT_TYPE, "application/zip")
+                .header("X-Clypra-Client", "clypra-desktop-v1")
+                .header("X-DevLog-Session-Id", &session_id)
+                .header("X-DevLog-Build-Profile", build_profile_name())
+                .header("X-DevLog-Platform", "tauri-desktop")
+                .header("X-DevLog-OS", std::env::consts::OS)
+                .header("X-DevLog-Sha256", &archive_sha256);
+            if let Some(ver) = app_version.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                request = request.header("X-DevLog-App-Version", ver);
+            }
+            let response = request
+                .body(archive_bytes)
+                .send()
+                .await
+                .map_err(|error| format!("failed to upload diagnostic logs: {error}"))?;
+            if !response.status().is_success() {
+                let status = response.status();
+                let detail = response
+                    .text()
+                    .await
+                    .unwrap_or_else(|_| "response body unavailable".to_string());
+                return Err(format!(
+                    "Diagnostic upload failed (HTTP {status}): {}",
+                    detail.chars().take(300).collect::<String>()
+                ));
+            }
+            let body: serde_json::Value = response
+                .json()
+                .await
+                .map_err(|error| format!("failed to parse diagnostic upload response: {error}"))?;
+            let location = body
+                .get("location")
+                .and_then(|v| v.as_str())
+                .unwrap_or("dev-logs/sessions/")
+                .to_string();
+            return Ok(DevLogUploadResult {
+                session_id,
+                location,
+                archive_size,
+            });
+        }
+
+        // Legacy fallback: direct R2 upload when R2 env vars are explicitly configured
+        let access_key = std::env::var("CLOUDFLARE_R2_ACCESS_KEY_ID")
+            .map_err(|_| "CLOUDFLARE_R2_ACCESS_KEY_ID is not configured".to_string())?
+            .trim()
+            .to_string();
+        let secret_key = std::env::var("CLOUDFLARE_R2_SECRET_ACCESS_KEY")
+            .map_err(|_| "CLOUDFLARE_R2_SECRET_ACCESS_KEY is not configured".to_string())?
+            .trim()
+            .to_string();
+        let account_id = std::env::var("CLOUDFLARE_ACCOUNT_ID")
+            .map_err(|_| "CLOUDFLARE_ACCOUNT_ID is not configured".to_string())?
+            .trim()
+            .to_string();
+        let bucket = std::env::var("CLOUDFLARE_R2_BUCKET")
+            .unwrap_or_else(|_| "clypra-dev-logs".to_string())
+            .trim()
+            .to_string();
+        if access_key.is_empty() || secret_key.is_empty() || account_id.is_empty() {
+            return Err("Cloudflare R2 credentials are incomplete".to_string());
+        }
         if archive_size > 300 * 1024 * 1024 {
             return Err("Diagnostic archive exceeds the 300 MB Cloudflare API limit".to_string());
         }
@@ -1977,5 +2190,35 @@ mod tests {
         assert!(!authorization.contains("secret-key"));
         assert_eq!(timestamp.len(), 16);
         assert_eq!(payload_hash.len(), 64);
+    }
+
+    #[test]
+    fn redact_devlog_text_scrubs_paths_tokens_and_machine_ids() {
+        let input = r#"{"msg":"open","path":"/Users/alice/Movies/clip.mov","uri":"file:///Users/alice/a.mp4","win":"C:\\Users\\alice\\video.mp4","auth":"Bearer eyJhbGciOiJIUzI1NiJ9","machineId":"mac-12345","apiKey":"sk-secret"}"#;
+        let out = redact_devlog_text(input);
+        assert!(!out.contains("alice"));
+        assert!(!out.contains("eyJhbGciOiJIUzI1NiJ9"));
+        assert!(!out.contains("mac-12345"));
+        assert!(!out.contains("sk-secret"));
+        assert!(out.contains("[redacted-path]"));
+        assert!(out.contains("[redacted]"));
+    }
+
+    #[test]
+    fn validate_devlog_api_endpoint_requires_https_or_local_http() {
+        assert_eq!(
+            validate_devlog_api_endpoint("https://api.example.com/api/v1/").unwrap(),
+            "https://api.example.com/api/v1/diagnostics/devlogs"
+        );
+        assert_eq!(
+            validate_devlog_api_endpoint("https://api.example.com").unwrap(),
+            "https://api.example.com/api/v1/diagnostics/devlogs"
+        );
+        assert_eq!(
+            validate_devlog_api_endpoint("http://localhost:8787/api/v1").unwrap(),
+            "http://localhost:8787/api/v1/diagnostics/devlogs"
+        );
+        assert!(validate_devlog_api_endpoint("http://example.com/api/v1").is_err());
+        assert!(validate_devlog_api_endpoint("").is_err());
     }
 }
