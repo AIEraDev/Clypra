@@ -63,7 +63,7 @@ object WhisperModelCatalog {
                     val rawStart = o.optDouble("startSec", 0.0)
                     val rawEnd = o.optDouble("endSec", rawStart + 0.5)
                     val s = max(0.0, timelineOffsetSec + rawStart)
-                    val e = max(s + 0.25, timelineOffsetSec + rawEnd)
+                    val e = max(s + 0.08, timelineOffsetSec + rawEnd)
                     val wordsArr = o.optJSONArray("words")
                     val relWords = if (wordsArr != null && wordsArr.length() > 0) {
                         buildList {

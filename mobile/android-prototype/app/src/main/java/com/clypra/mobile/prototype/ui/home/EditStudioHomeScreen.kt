@@ -570,7 +570,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
 
             Spacer(Modifier.height(22.dp))
 
-            // Studio Bento Tiles (Option B) — 2×4 borderless grid + full-width To Desktop tile
+            // Studio Bento Tiles (Option B) — symmetric 2×4 borderless grid
             Text(
                 text = "Tools",
                 color = palette.textPrimary,
@@ -636,21 +636,18 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.weight(1f))
+                    ToolBentoCard(
+                        item = ToolBentoItem(
+                            iconRes = ClypraIcons.LaunchPhoneTransfer,
+                            label = "To Desktop",
+                            subtitle = "LocalSend v2",
+                            accent = palette.accentPrimary
+                        ) {
+                            store.activeSheet = EditorSheet.SEND_TO_DESKTOP
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                // Full-width featured transfer tile (prevents orphan grid slot)
-                ToolBentoCard(
-                    item = ToolBentoItem(
-                        iconRes = ClypraIcons.LaunchPhoneTransfer,
-                        label = "To Desktop",
-                        subtitle = "Send project via LocalSend v2",
-                        accent = palette.accentPrimary
-                    ) {
-                        store.activeSheet = EditorSheet.SEND_TO_DESKTOP
-                    },
-                    trailingChevron = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
 

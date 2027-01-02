@@ -57,7 +57,7 @@ enum WhisperModelCatalog {
             let txt = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !txt.isEmpty else { return nil }
             let s = max(0.0, timelineOffsetSec + row.startSec)
-            let e = max(s + 0.25, timelineOffsetSec + row.endSec)
+            let e = max(s + 0.08, timelineOffsetSec + row.endSec)
             let relWords: [CaptionWordTiming]? = row.words?.compactMap { w in
                 let wt = w.word.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !wt.isEmpty else { return nil }

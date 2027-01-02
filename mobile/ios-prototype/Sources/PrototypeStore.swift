@@ -1478,16 +1478,22 @@ final class PrototypeStore: ObservableObject {
                 newTracks.append(track)
             }
             var firstId: String? = nil
-            for cue in cues.sorted(by: { $0.startSec < $1.startSec }) {
+            let sortedCues = cues.sorted(by: { $0.startSec < $1.startSec })
+            for (idx, cue) in sortedCues.enumerated() {
                 let txt = cue.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !txt.isEmpty else { continue }
-                let dur = max(0.4, cue.endSec - cue.startSec)
+                let cueStart = max(0, cue.startSec)
+                let nextStart = idx + 1 < sortedCues.count ? max(cueStart, sortedCues[idx + 1].startSec) : .infinity
+                let rawEnd = max(cueStart + 0.08, cue.endSec)
+                let clampedEnd = min(rawEnd, nextStart)
+                let dur = max(0.08, clampedEnd - cueStart)
+                guard clampedEnd > cueStart else { continue }
                 seq += 1
                 let cid = "c-\(seq)"
                 if firstId == nil { firstId = cid }
                 let clip = Clip(
                     id: cid, trackId: track.id, mediaAssetId: nil, kind: .caption,
-                    name: String(txt.prefix(24)), startTimeSec: max(0, cue.startSec),
+                    name: String(txt.prefix(24)), startTimeSec: cueStart,
                     durationSec: dur, mediaDurationSec: dur,
                     offsetY: 0.32,
                     colorSeedHex: 0x3A2E5C,
@@ -1500,6 +1506,20 @@ final class PrototypeStore: ObservableObject {
                     catalogRevisionId: revisionId, catalogContentHash: contentHash
                 )
                 nextClips.append(clip)
+            }
+            // Enforce strict non-overlap across the entire caption track (even across multiple imports).
+            let capIndices = nextClips.indices
+                .filter { nextClips[$0].kind == .caption && nextClips[$0].trackId == track.id }
+                .sorted { nextClips[$0].startTimeSec < nextClips[$1].startTimeSec }
+            for k in 0..<max(0, capIndices.count - 1) {
+                let i = capIndices[k]
+                let j = capIndices[k + 1]
+                let maxEnd = nextClips[j].startTimeSec
+                if nextClips[i].startTimeSec + nextClips[i].durationSec > maxEnd {
+                    let clampedDur = max(0.04, maxEnd - nextClips[i].startTimeSec)
+                    nextClips[i].durationSec = clampedDur
+                    nextClips[i].mediaDurationSec = clampedDur
+                }
             }
             if let fid = firstId { selectedClipId = fid }
             return (newTracks, nextClips)

@@ -1467,10 +1467,15 @@ class PrototypeStore {
                 }
             val nextClips = (if (replaceExisting) clips.filter { it.kind != ClipKind.CAPTION } else clips).toMutableList()
             var firstId: String? = null
-            cues.sortedBy { it.startSec }.forEach { cue ->
+            val sortedCues = cues.sortedBy { it.startSec }
+            sortedCues.forEachIndexed { idx, cue ->
                 val txt = cue.text.trim()
-                if (txt.isEmpty()) return@forEach
-                val dur = (cue.endSec - cue.startSec).coerceAtLeast(0.4)
+                if (txt.isEmpty()) return@forEachIndexed
+                val cueStart = cue.startSec.coerceAtLeast(0.0)
+                val nextStart = if (idx + 1 < sortedCues.size) sortedCues[idx + 1].startSec.coerceAtLeast(cueStart) else Double.POSITIVE_INFINITY
+                val clampedEnd = cue.endSec.coerceAtLeast(cueStart + 0.08).coerceAtMost(nextStart)
+                if (clampedEnd <= cueStart) return@forEachIndexed
+                val dur = (clampedEnd - cueStart).coerceAtLeast(0.08)
                 val cid = "c-${++seq}"
                 if (firstId == null) firstId = cid
                 nextClips.add(
@@ -1480,7 +1485,7 @@ class PrototypeStore {
                         mediaAssetId = null,
                         kind = ClipKind.CAPTION,
                         name = txt.take(24),
-                        startTimeSec = cue.startSec.coerceAtLeast(0.0),
+                        startTimeSec = cueStart,
                         durationSec = dur,
                         mediaDurationSec = dur,
                         offsetY = 0.32f,
@@ -1496,6 +1501,20 @@ class PrototypeStore {
                         catalogContentHash = contentHash
                     )
                 )
+            }
+            // Enforce strict non-overlap across the entire caption track (even across multiple imports).
+            val capIndices = nextClips.indices
+                .filter { nextClips[it].kind == ClipKind.CAPTION && nextClips[it].trackId == track.id }
+                .sortedBy { nextClips[it].startTimeSec }
+            for (k in 0 until (capIndices.size - 1)) {
+                val i = capIndices[k]
+                val j = capIndices[k + 1]
+                val maxEnd = nextClips[j].startTimeSec
+                val cur = nextClips[i]
+                if (cur.startTimeSec + cur.durationSec > maxEnd) {
+                    val clampedDur = (maxEnd - cur.startTimeSec).coerceAtLeast(0.04)
+                    nextClips[i] = cur.copy(durationSec = clampedDur, mediaDurationSec = clampedDur)
+                }
             }
             if (firstId != null) selectedClipId = firstId
             newTracks to nextClips

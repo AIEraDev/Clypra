@@ -189,7 +189,7 @@ struct EditStudioHomeView: View {
                         RecentStoryboardRail(store: store)
                     }
 
-                    // Studio Bento Tiles (2x4 + full-width To Desktop)
+                    // Studio Bento Tiles (symmetric 2x4 grid)
                     Spacer().frame(height: 22)
                     Text("Tools")
                         .font(ClypraFont.sans(14, weight: .semibold))
