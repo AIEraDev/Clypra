@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   createIntroPopV1Template,
   evaluatePlanAt,
@@ -201,9 +201,12 @@ describe("3b-i kineticBeatLayers (retained per-beat layers)", () => {
     );
   });
 
-  it("matches evaluatePlanAt golden output (ticks exact, floats <= 1e-9 rel)", async () => {
-    const goldenPath =
-      "/Users/AIEraDev/Documents/clypra-private-benchmarks/phase2-artifacts/evaluate-plan-golden.json";
+  const goldenPath =
+    process.env.CLYPRA_EVALUATE_PLAN_GOLDEN ??
+    "/Users/AIEraDev/Documents/clypra-private-benchmarks/phase2-artifacts/evaluate-plan-golden.json";
+  it.skipIf(!existsSync(goldenPath))(
+    "matches evaluatePlanAt golden output (ticks exact, floats <= 1e-9 rel)",
+    async () => {
     const golden = JSON.parse(readFileSync(goldenPath, "utf8")) as {
       samples: Array<{
         tTicks: number;

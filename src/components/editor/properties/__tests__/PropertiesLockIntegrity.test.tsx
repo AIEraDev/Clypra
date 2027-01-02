@@ -308,8 +308,8 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
 
     const textEditor = screen.getByRole("textbox", { name: "Plain text content" });
     expect(textEditor).toBeInTheDocument();
-    expect(screen.getByLabelText("properties.text.font")).toBeInTheDocument();
-    expect(screen.getByLabelText("properties.text.fontSize")).toBeInTheDocument();
+    expect(screen.getByLabelText("Font Family")).toBeInTheDocument();
+    expect(screen.getByText("Font Size")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Bubble$/i })).not.toBeInTheDocument();
     expect(screen.queryByText("properties.text.pattern")).not.toBeInTheDocument();
     expect(screen.queryByText("properties.text.case")).not.toBeInTheDocument();

@@ -899,7 +899,7 @@ describe("Request Round-Trip Fixture Contract", () => {
       expect(request).toBeNull();
     });
 
-    it("RT-NEG-03: zero-opacity text layer is still present in request (compositor handles opacity)", () => {
+    it("RT-NEG-03: zero-opacity text layer is omitted from native request by textRenderSourcePolicy", () => {
       const zeroOpacityClip = { ...TEXT_CLIP, opacity: 0 } as any;
       const scene = evaluateTimelineScene(
         1.0,
@@ -911,9 +911,8 @@ describe("Request Round-Trip Fixture Contract", () => {
 
       const request = buildNativeVideoProjectRequest(scene, []);
       expect(request).not.toBeNull();
-      // The layer should still be in the request — opacity is the compositor's job
-      expect(request!.textLayers).toHaveLength(1);
-      expect(request!.textLayers![0].opacity).toBe(0);
+      // resolveDrawableTextSources omits layers with opacity <= 0
+      expect(request!.textLayers).toBeUndefined();
     });
   });
 });
