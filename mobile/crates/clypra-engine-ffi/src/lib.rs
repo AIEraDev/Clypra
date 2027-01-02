@@ -625,6 +625,12 @@ pub unsafe extern "C" fn clypra_engine_transcribe_json(
     )
 }
 
+/// Requests immediate cancellation of any in-flight mobile Whisper transcription.
+#[no_mangle]
+pub extern "C" fn clypra_engine_cancel_transcribe() {
+    clypra_engine::transcribe::cancel_transcription();
+}
+
 /// Same as `clypra_engine_transcribe_json`, with optional `initial_prompt` glossary hints.
 /// Free `out_json` and `out_error` with `clypra_engine_free_string`.
 #[no_mangle]

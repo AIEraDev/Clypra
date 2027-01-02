@@ -1067,8 +1067,6 @@ pub async fn generate_auto_captions(
                 let end_cs = seg.end_timestamp();
                 let start_ms = start_cs as u64 * 10;
                 let end_ms = end_cs as u64 * 10;
-                let start_ticks = whisper_centiseconds_to_ticks(start_cs);
-                let end_ticks = whisper_centiseconds_to_ticks(end_cs);
 
                 let n_tokens = seg.n_tokens();
                 let mut raw_tokens = Vec::with_capacity(n_tokens as usize);

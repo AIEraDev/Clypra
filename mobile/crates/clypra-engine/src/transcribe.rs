@@ -8,6 +8,24 @@ use clypra_engine_api::{EngineError, EngineErrorCode};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static WHISPER_ABORT_FLAG: AtomicBool = AtomicBool::new(false);
+
+/// Requests cancellation of an in-flight mobile Whisper transcription.
+pub fn cancel_transcription() {
+    WHISPER_ABORT_FLAG.store(true, Ordering::SeqCst);
+}
+
+/// Clears any pending cancellation flag before starting a new transcription.
+pub fn clear_transcription_cancel() {
+    WHISPER_ABORT_FLAG.store(false, Ordering::SeqCst);
+}
+
+#[cfg(all(feature = "whisper", feature = "ffmpeg"))]
+unsafe extern "C" fn mobile_whisper_abort_callback(_user_data: *mut std::ffi::c_void) -> bool {
+    WHISPER_ABORT_FLAG.load(Ordering::Relaxed)
+}
 
 pub const MIN_WHISPER_MODEL_BYTES: u64 = 10 * 1024 * 1024;
 pub const WHISPER_SAMPLE_RATE: u32 = 16_000;
@@ -489,7 +507,13 @@ pub fn transcribe_media_file_with_prompt(
         )
     })?;
 
+    clear_transcription_cancel();
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    // SAFETY: callback only performs a lock-free atomic load on a 'static AtomicBool.
+    unsafe {
+        params.set_abort_callback(Some(mobile_whisper_abort_callback));
+        params.set_abort_callback_user_data(std::ptr::null_mut());
+    }
     let lang = language
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"));
@@ -507,11 +531,23 @@ pub fn transcribe_media_file_with_prompt(
     params.set_n_threads(4);
 
     state.full(params, &pcm).map_err(|e| {
+        if WHISPER_ABORT_FLAG.swap(false, Ordering::SeqCst) {
+            return EngineError::new(
+                EngineErrorCode::InvalidContract,
+                "Caption transcription cancelled",
+            );
+        }
         EngineError::new(
             EngineErrorCode::InternalPanic,
             format!("Whisper inference failed: {e}"),
         )
     })?;
+    if WHISPER_ABORT_FLAG.swap(false, Ordering::SeqCst) {
+        return Err(EngineError::new(
+            EngineErrorCode::InvalidContract,
+            "Caption transcription cancelled",
+        ));
+    }
 
     let mut segments = Vec::new();
     for seg in state.as_iter() {
