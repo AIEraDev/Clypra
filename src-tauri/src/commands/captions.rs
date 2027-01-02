@@ -728,72 +728,10 @@ pub fn merge_tokens_to_words(
     (result, dtw_fallbacks, warnings)
 }
 
-/// Computes 20 ms RMS envelope value at `[start_sample, end_sample)`.
-#[inline]
-fn pcm_rms(pcm: &[f32], start: usize, end: usize) -> f32 {
-    let s = start.min(pcm.len());
-    let e = end.min(pcm.len());
-    if e <= s {
-        return 0.0;
-    }
-    let sum_sq: f32 = pcm[s..e].iter().map(|v| v * v).sum();
-    (sum_sq / ((e - s) as f32)).sqrt()
-}
-
 /// Refines a reported onset time against the actual 16 kHz mono PCM energy envelope.
-/// Mirrors mobile `transcribe.rs::snap_onset_to_audio_energy` so desktop and mobile
+/// Delegates to the shared portable `clypra-captions-core` crate so desktop and mobile
 /// share identical quiet->loud acoustic onset accuracy.
-pub fn snap_onset_to_audio_energy(pcm: &[f32], reported_sec: f64, sample_rate: u32) -> f64 {
-    if pcm.is_empty() || sample_rate == 0 {
-        return reported_sec;
-    }
-    let sr = sample_rate as f64;
-    let win = ((sr * 0.02) as usize).max(1);
-    let step = ((sr * 0.01) as usize).max(1);
-    let lookback_start = ((reported_sec - 0.55).max(0.0) * sr) as usize;
-    let lookahead_end = ((reported_sec + 0.06).max(0.0) * sr) as usize;
-    let end = lookahead_end.min(pcm.len());
-    if end <= lookback_start + win * 2 {
-        return reported_sec;
-    }
-    let mut frames: Vec<(usize, f32)> = Vec::new();
-    let mut peak: f32 = 0.0;
-    let mut min_rms: f32 = f32::MAX;
-    let mut pos = lookback_start;
-    while pos + win <= end {
-        let r = pcm_rms(pcm, pos, pos + win);
-        if r > peak {
-            peak = r;
-        }
-        if r < min_rms {
-            min_rms = r;
-        }
-        frames.push((pos, r));
-        pos += step;
-    }
-    if frames.len() < 4 || peak < 0.015 {
-        return reported_sec;
-    }
-    let threshold = (min_rms * 3.0).max(peak * 0.12).min(peak * 0.45);
-    let mut saw_quiet = false;
-    for (idx, &(sample_pos, r)) in frames.iter().enumerate() {
-        if r <= threshold {
-            saw_quiet = true;
-            continue;
-        }
-        if saw_quiet && r > threshold {
-            let sustained = frames[idx..frames.len().min(idx + 4)]
-                .iter()
-                .filter(|&&(_, vr)| vr > threshold * 0.85)
-                .count()
-                >= 2;
-            if sustained {
-                return (sample_pos as f64) / sr;
-            }
-        }
-    }
-    reported_sec
-}
+pub use clypra_captions_core::snap_onset_to_audio_energy;
 
 /// Ensures consecutive Whisper subtitle segments (and their words) never overlap.
 pub fn clamp_non_overlapping_subtitle_segments(segments: &mut Vec<SubtitleSegment>) {

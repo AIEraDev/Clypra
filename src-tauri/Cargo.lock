@@ -1052,6 +1052,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytemuck",
+ "clypra-captions-core",
  "clypra-native-core",
  "cpal",
  "crabcamera",
@@ -1112,6 +1113,10 @@ dependencies = [
  "wsola",
  "zip",
 ]
+
+[[package]]
+name = "clypra-captions-core"
+version = "0.1.0"
 
 [[package]]
 name = "clypra-native-core"

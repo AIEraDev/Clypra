@@ -51,6 +51,7 @@ path = "examples/vt_frame_probe.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+clypra-captions-core = { path = "../crates/clypra-captions-core" }
 clypra-native-core = { path = "../crates/clypra-native-core" }
 tauri = { version = "2.12", features = ["protocol-asset", "macos-private-api", "unstable"] }
 tauri-plugin-opener = "2.5"

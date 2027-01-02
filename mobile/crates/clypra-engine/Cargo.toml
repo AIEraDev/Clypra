@@ -15,6 +15,7 @@ ffmpeg = ["dep:ffmpeg-next", "dep:ffmpeg-sys-next"]
 whisper = ["dep:whisper-rs"]
 
 [dependencies]
+clypra-captions-core = { path = "../../../crates/clypra-captions-core" }
 clypra-engine-api = { path = "../clypra-engine-api" }
 bytemuck = { workspace = true }
 ffmpeg-next = { workspace = true, optional = true }

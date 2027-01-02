@@ -60,9 +60,13 @@ pub struct WhisperSegment {
 /// font size without shrinking long statements smaller than neighboring clips.
 pub const MAX_MOBILE_WORDS_PER_CUE: usize = 6;
 pub const MAX_MOBILE_CHARS_PER_CUE: usize = 36;
-/// Break a cue whenever consecutive aligned words have a silence gap >= 0.70 s so a caption
-/// never freezes across a long pause (e.g. "in [1.9s silence] Delta States").
-pub const MAX_INTRA_CUE_GAP_SEC: f64 = 0.70;
+/// Chunk window length (5 min) for long mobile videos so audio stays well below 64 MiB PCM cap.
+pub const MOBILE_TRANSCRIBE_CHUNK_SECS: f64 = 300.0;
+
+pub use clypra_captions_core::{
+    is_non_speech_annotation, snap_onset_to_audio_energy, strip_special_tokens,
+    MAX_INTRA_CUE_GAP_SEC,
+};
 
 /// Returns expected SHA-256 checksum for a known GGML model size or filename.
 pub fn expected_sha256_for_model(size_or_name: &str) -> Option<&'static str> {
@@ -117,145 +121,6 @@ pub fn is_valid_whisper_model_file(path: &Path) -> bool {
         return false;
     }
     is_valid_ggml_magic(&header)
-}
-
-/// Strips Whisper special tokens (`[_TT_NNN]`, `[_BEG_]`, `[_EOT_]`, `<|...|>`) without regex deps.
-pub fn strip_special_tokens(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        // Match `[_...]` (e.g. `[_BEG_]`, `[_EOT_]`, `[_TT_120]`)
-        if i + 2 < bytes.len() && bytes[i] == b'[' && bytes[i + 1] == b'_' {
-            if let Some(rel_end) = text[i + 2..].find(']') {
-                let inner = &text[i + 2..i + 2 + rel_end];
-                if !inner.is_empty()
-                    && inner
-                        .bytes()
-                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-                {
-                    i = i + 2 + rel_end + 1;
-                    continue;
-                }
-            }
-        }
-        // Match `<|...|>`
-        if i + 2 < bytes.len() && bytes[i] == b'<' && bytes[i + 1] == b'|' {
-            if let Some(rel_end) = text[i + 2..].find("|>") {
-                i = i + 2 + rel_end + 2;
-                continue;
-            }
-        }
-        if let Some(ch) = text[i..].chars().next() {
-            out.push(ch);
-            i += ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Returns true if a segment is purely a non-speech annotation like `[BLANK_AUDIO]` or `(music)`.
-pub fn is_non_speech_annotation(text: &str) -> bool {
-    let t = text.trim();
-    if t.is_empty() {
-        return true;
-    }
-    let inner = if t.starts_with('[') && t.ends_with(']') && t.len() >= 2 {
-        &t[1..t.len() - 1]
-    } else if t.starts_with('(') && t.ends_with(')') && t.len() >= 2 {
-        &t[1..t.len() - 1]
-    } else {
-        return false;
-    };
-    let lower = inner.trim().to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "blank_audio"
-            | "music"
-            | "applause"
-            | "laughter"
-            | "laughing"
-            | "silence"
-            | "cheering"
-            | "sigh"
-            | "cough"
-            | "snort"
-            | "inaudible"
-            | "speaking foreign language"
-    ) || lower.starts_with("music")
-        || lower.ends_with("music")
-}
-
-/// Computes 20 ms RMS envelope value at `[start_sample, end_sample)`.
-#[inline]
-fn pcm_rms(pcm: &[f32], start: usize, end: usize) -> f32 {
-    let s = start.min(pcm.len());
-    let e = end.min(pcm.len());
-    if e <= s {
-        return 0.0;
-    }
-    let sum_sq: f32 = pcm[s..e].iter().map(|v| v * v).sum();
-    (sum_sq / ((e - s) as f32)).sqrt()
-}
-
-/// Refines a reported onset time against the actual 16 kHz mono PCM energy envelope.
-/// Only snaps backward into speech preceded by a quiet gap, so genuine mid-utterance
-/// word boundaries stay untouched while late Whisper DTW onsets (often +150..+450 ms)
-/// lock onto the true acoustic start.
-pub fn snap_onset_to_audio_energy(pcm: &[f32], reported_sec: f64, sample_rate: u32) -> f64 {
-    if pcm.is_empty() || sample_rate == 0 {
-        return reported_sec;
-    }
-    let sr = sample_rate as f64;
-    let win = ((sr * 0.02) as usize).max(1); // 20 ms window
-    let step = ((sr * 0.01) as usize).max(1); // 10 ms hop
-    let lookback_start = ((reported_sec - 0.55).max(0.0) * sr) as usize;
-    let lookahead_end = ((reported_sec + 0.06).max(0.0) * sr) as usize;
-    let end = lookahead_end.min(pcm.len());
-    if end <= lookback_start + win * 2 {
-        return reported_sec;
-    }
-
-    // Measure local peak RMS in the window and derive an adaptive speech threshold.
-    let mut frames: Vec<(usize, f32)> = Vec::new();
-    let mut peak: f32 = 0.0;
-    let mut min_rms: f32 = f32::MAX;
-    let mut pos = lookback_start;
-    while pos + win <= end {
-        let r = pcm_rms(pcm, pos, pos + win);
-        if r > peak { peak = r; }
-        if r < min_rms { min_rms = r; }
-        frames.push((pos, r));
-        pos += step;
-    }
-    if frames.len() < 4 || peak < 0.015 {
-        return reported_sec;
-    }
-    let threshold = (min_rms * 3.0).max(peak * 0.12).min(peak * 0.45);
-
-    // Find the earliest quiet->loud transition inside the lookback window whose speech
-    // stays active near the reported onset (avoiding isolated mouth clicks).
-    let mut saw_quiet = false;
-    for (idx, &(sample_pos, r)) in frames.iter().enumerate() {
-        if r <= threshold {
-            saw_quiet = true;
-            continue;
-        }
-        if saw_quiet && r > threshold {
-            // Confirm sustained energy in the next 3 hops (30 ms).
-            let sustained = frames[idx..frames.len().min(idx + 4)]
-                .iter()
-                .filter(|&&(_, vr)| vr > threshold * 0.85)
-                .count()
-                >= 2;
-            if sustained {
-                return (sample_pos as f64) / sr;
-            }
-        }
-    }
-    reported_sec
 }
 
 /// Normalizes Whisper word timestamps so they are strictly monotonic, non-overlapping,
@@ -444,6 +309,46 @@ pub fn transcribe_media_file_with_prompt(
             EngineErrorCode::InvalidContract,
             "Invalid or missing Whisper GGML model file",
         ));
+    }
+
+    // Chunk long videos (> 5 min) sequentially so mobile PCM decoding stays lean and
+    // never trips the 64 MiB buffer cap, while reusing the cached WhisperContext.
+    if duration_secs > MOBILE_TRANSCRIBE_CHUNK_SECS {
+        clear_transcription_cancel();
+        let mut combined: Vec<WhisperSegment> = Vec::new();
+        let mut offset = 0.0;
+        while offset < duration_secs {
+            if WHISPER_ABORT_FLAG.swap(false, Ordering::SeqCst) {
+                return Err(EngineError::new(
+                    EngineErrorCode::InvalidContract,
+                    "Caption transcription cancelled",
+                ));
+            }
+            let chunk_dur = (duration_secs - offset).min(MOBILE_TRANSCRIBE_CHUNK_SECS);
+            if chunk_dur < 0.15 {
+                break;
+            }
+            let mut chunk_segs = transcribe_media_file_with_prompt(
+                model_path,
+                media_path,
+                source_start_secs + offset,
+                chunk_dur,
+                language,
+                initial_prompt,
+            )?;
+            for seg in &mut chunk_segs {
+                seg.start_sec += offset;
+                seg.end_sec += offset;
+                for w in &mut seg.words {
+                    w.start_sec += offset;
+                    w.end_sec += offset;
+                }
+            }
+            combined.extend(chunk_segs);
+            offset += chunk_dur;
+        }
+        clamp_non_overlapping_segments(&mut combined);
+        return Ok(combined);
     }
 
     let pcm = crate::audio::decode_audio_pcm_f32(
