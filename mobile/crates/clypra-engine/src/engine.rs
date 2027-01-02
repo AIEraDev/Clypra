@@ -51,6 +51,8 @@ struct EngineInner {
     last_video_layer_cache: Mutex<Vec<(String, i64, u32, u32, u32, RenderPathKind, wgpu::TextureView)>>,
     #[cfg(feature = "ffmpeg")]
     lut_cache: Mutex<Vec<(String, Arc<crate::compositor::GpuLut3D>)>>,
+    #[cfg(feature = "ffmpeg")]
+    last_transition_log: Mutex<Option<String>>,
 }
 
 /// Primary instance-based engine handle (ADR-0005).
@@ -120,6 +122,8 @@ impl Engine {
                 last_video_layer_cache: Mutex::new(Vec::new()),
                 #[cfg(feature = "ffmpeg")]
                 lut_cache: Mutex::new(Vec::new()),
+                #[cfg(feature = "ffmpeg")]
+                last_transition_log: Mutex::new(None),
             }),
         })
     }
@@ -870,6 +874,27 @@ impl Engine {
         });
         #[cfg(feature = "ffmpeg")]
         if let Some((from_idx, to_idx, uniforms)) = transition_pair {
+            if let Some(tr) = active_transition {
+                let sig = format!("{}|{}|{}|{}", tr.outgoing_layer, tr.incoming_layer, tr.transition_type, uniforms.transition_type);
+                let mut last_tr = self.inner.last_transition_log.lock();
+                if last_tr.as_deref() != Some(sig.as_str()) {
+                    *last_tr = Some(sig);
+                    crate::devlog::log_json(
+                        "transition",
+                        "info",
+                        "transition_active",
+                        &format!(
+                            "{{\"raw_key\":\"{}\",\"type\":{},\"angle_rad\":{:.4},\"feather\":{:.3},\"from\":\"{}\",\"to\":\"{}\"}}",
+                            tr.transition_type.replace('"', ""),
+                            uniforms.transition_type,
+                            uniforms.angle_rad,
+                            uniforms.feather,
+                            tr.outgoing_layer.replace('"', ""),
+                            tr.incoming_layer.replace('"', "")
+                        ),
+                    );
+                }
+            }
             // Composite outgoing & incoming layers into cached canvas-sized intermediate
             // textures first so aspect ratio, letterboxing, rotation, flip, scale, and
             // filters match normal single-layer rendering (never stretch raw frames
@@ -929,6 +954,7 @@ impl Engine {
             );
             presenter.present_transition(&gpu, &composer, from_view, to_view, &uniforms, clear)?;
         } else {
+            *self.inner.last_transition_log.lock() = None;
             presenter.present_layers(&gpu, &composer, &composite_layers, clear)?;
         }
         #[cfg(not(feature = "ffmpeg"))]
@@ -1130,6 +1156,7 @@ impl Engine {
             // from the same source video NEVER thrash a single decoder with ping-pong
             // keyframe seeks during a transition.
             let decoder_key = format!("{}|{}", layer.layer_id, resolved_path);
+            let mut decoder_open_us: Option<u64> = None;
             let mut cache_guard = self.inner.decoder_cache.lock();
             if let Some(pos) = cache_guard.iter().position(|(k, _)| k == &decoder_key) {
                 let last = cache_guard.len() - 1;
@@ -1141,8 +1168,10 @@ impl Engine {
                 if cache_guard.len() >= 8 {
                     cache_guard.remove(0);
                 }
+                let open_started = std::time::Instant::now();
                 let opened = PortableVideoDecoder::open(&resolved_path, config, prefer_hw)
                     .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+                decoder_open_us = Some(open_started.elapsed().as_micros().min(u64::MAX as u128) as u64);
                 cache_guard.push((decoder_key.clone(), opened));
             }
             let target_micros = layer.source_time.media_time()?.as_micros();
@@ -1205,9 +1234,22 @@ impl Engine {
                 }
             }
 
+            let decode_started = std::time::Instant::now();
             let frame = decoder
                 .decode_at_micros(target_micros)
                 .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+            if let Some(open_us) = decoder_open_us {
+                let first_decode_us = decode_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                crate::devlog::log_json(
+                    "decode",
+                    "info",
+                    "decoder_open",
+                    &format!(
+                        "{{\"layer\":\"{}\",\"open_us\":{open_us},\"first_decode_us\":{first_decode_us},\"target_us\":{target_micros}}}",
+                        layer.layer_id.replace('"', "")
+                    ),
+                );
+            }
             let decoded_pts = decoder.last_pts_micros();
 
             match frame {
