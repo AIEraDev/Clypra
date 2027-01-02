@@ -232,46 +232,71 @@ fn blend_slide_push_vertical(uv: vec2<f32>, progress: f32, direction: f32) -> ve
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let t = clamp(u_trans.progress, 0.0, 1.0);
-    if (u_trans.transition_type == 1u) {
-        return blend_directional_wipe(in.uv, t, u_trans.angle_rad, u_trans.feather);
-    } else if (u_trans.transition_type == 2u) {
-        return blend_zoom_blur(in.uv, t, u_trans.blur_strength);
-    } else if (u_trans.transition_type == 3u) {
-        return blend_iris_wipe(in.uv, t, u_trans.feather, u_trans.aspect_ratio);
-    } else if (u_trans.transition_type == 4u) {
-        return blend_slide_push(in.uv, t, -1.0);
-    } else if (u_trans.transition_type == 5u) {
-        return blend_slide_push(in.uv, t, 1.0);
-    } else if (u_trans.transition_type == 6u) {
-        return blend_slide_push_vertical(in.uv, t, -1.0);
-    } else if (u_trans.transition_type == 7u) {
-        return blend_slide_push_vertical(in.uv, t, 1.0);
-    } else if (u_trans.transition_type == 8u) {
-        return blend_fade_through_color(in.uv, t, u_trans.fade_color);
-    } else if (u_trans.transition_type == 9u) {
-        return blend_blur_fade(in.uv, t, u_trans.blur_strength);
-    } else if (u_trans.transition_type == 10u) {
-        return blend_glitch(in.uv, t);
-    } else if (u_trans.transition_type == 11u) {
-        return blend_rgb_split(in.uv, t);
-    } else if (u_trans.transition_type == 12u) {
-        return blend_creative_overlay(in.uv, t, false);
-    } else if (u_trans.transition_type == 13u) {
-        return blend_creative_overlay(in.uv, t, true);
-    } else if (u_trans.transition_type == 14u) {
-        return blend_whip_pan(in.uv, t);
-    } else if (u_trans.transition_type == 15u) {
-        return blend_clock_wipe(in.uv, t, u_trans.feather);
-    } else if (u_trans.transition_type == 16u) {
-        return blend_shape_wipe(in.uv, t, 0u, u_trans.aspect_ratio, u_trans.feather);
-    } else if (u_trans.transition_type == 17u) {
-        return blend_shape_wipe(in.uv, t, 1u, u_trans.aspect_ratio, u_trans.feather);
-    } else if (u_trans.transition_type == 18u) {
-        return blend_shape_wipe(in.uv, t, 2u, u_trans.aspect_ratio, u_trans.feather);
-    } else if (u_trans.transition_type == 19u) {
-        return blend_zoom_transform(in.uv, t, 1.0);
-    } else if (u_trans.transition_type == 20u) {
-        return blend_zoom_transform(in.uv, t, -1.0);
+    // Use a flat switch rather than a 20-branch if/else-if chain so naga's
+    // recursive block validator cannot overflow 512 KB iOS dispatch stacks.
+    switch (u_trans.transition_type) {
+        case 1u: {
+            return blend_directional_wipe(in.uv, t, u_trans.angle_rad, u_trans.feather);
+        }
+        case 2u: {
+            return blend_zoom_blur(in.uv, t, u_trans.blur_strength);
+        }
+        case 3u: {
+            return blend_iris_wipe(in.uv, t, u_trans.feather, u_trans.aspect_ratio);
+        }
+        case 4u: {
+            return blend_slide_push(in.uv, t, -1.0);
+        }
+        case 5u: {
+            return blend_slide_push(in.uv, t, 1.0);
+        }
+        case 6u: {
+            return blend_slide_push_vertical(in.uv, t, -1.0);
+        }
+        case 7u: {
+            return blend_slide_push_vertical(in.uv, t, 1.0);
+        }
+        case 8u: {
+            return blend_fade_through_color(in.uv, t, u_trans.fade_color);
+        }
+        case 9u: {
+            return blend_blur_fade(in.uv, t, u_trans.blur_strength);
+        }
+        case 10u: {
+            return blend_glitch(in.uv, t);
+        }
+        case 11u: {
+            return blend_rgb_split(in.uv, t);
+        }
+        case 12u: {
+            return blend_creative_overlay(in.uv, t, false);
+        }
+        case 13u: {
+            return blend_creative_overlay(in.uv, t, true);
+        }
+        case 14u: {
+            return blend_whip_pan(in.uv, t);
+        }
+        case 15u: {
+            return blend_clock_wipe(in.uv, t, u_trans.feather);
+        }
+        case 16u: {
+            return blend_shape_wipe(in.uv, t, 0u, u_trans.aspect_ratio, u_trans.feather);
+        }
+        case 17u: {
+            return blend_shape_wipe(in.uv, t, 1u, u_trans.aspect_ratio, u_trans.feather);
+        }
+        case 18u: {
+            return blend_shape_wipe(in.uv, t, 2u, u_trans.aspect_ratio, u_trans.feather);
+        }
+        case 19u: {
+            return blend_zoom_transform(in.uv, t, 1.0);
+        }
+        case 20u: {
+            return blend_zoom_transform(in.uv, t, -1.0);
+        }
+        default: {
+            return blend_cross_dissolve(in.uv, t);
+        }
     }
-    return blend_cross_dissolve(in.uv, t);
 }

@@ -2094,3 +2094,41 @@ impl MultiTrackCompositor {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn compositor_wgsl_shaders_validate_within_ios_512kb_dispatch_stack() {
+        let shaders = [
+            (
+                "gpu_transitions.wgsl",
+                include_str!("../shaders/gpu_transitions.wgsl"),
+            ),
+            (
+                "multi_track_blend.wgsl",
+                include_str!("../shaders/multi_track_blend.wgsl"),
+            ),
+        ];
+
+        for (name, source) in shaders {
+            let handle = std::thread::Builder::new()
+                .name(format!("naga-512k-{name}"))
+                .stack_size(512 * 1024)
+                .spawn(move || {
+                    let module = wgpu::naga::front::wgsl::parse_str(source)
+                        .unwrap_or_else(|e| panic!("{name} failed WGSL parse: {e}"));
+                    let mut validator = wgpu::naga::valid::Validator::new(
+                        wgpu::naga::valid::ValidationFlags::all(),
+                        wgpu::naga::valid::Capabilities::all(),
+                    );
+                    validator
+                        .validate(&module)
+                        .unwrap_or_else(|e| panic!("{name} failed naga validation: {e}"));
+                })
+                .expect("failed to spawn 512 KB validation thread");
+            handle
+                .join()
+                .unwrap_or_else(|_| panic!("{name} panicked or overflowed 512 KB stack"));
+        }
+    }
+}
