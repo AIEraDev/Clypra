@@ -12,6 +12,19 @@ pub struct ResolvedTransition {
     pub default_fade_color: [f32; 4],
 }
 
+/// Resolves canonical `blur_strength` for `gpu_transitions.wgsl` so desktop
+/// and mobile render identical `zoom-blur` and `blur-fade` intensity.
+pub fn resolve_blur_strength(transition_type: u32, intensity: f32) -> f32 {
+    let clamped = intensity.clamp(0.0, 2.0);
+    if transition_type == 2 {
+        // zoom-blur uses `scale = 1 + i/8 * strength`; 0.25 keeps zoom natural (<= 1.25x at 1.0).
+        0.25 * clamped
+    } else {
+        // blur-fade divides strength by 80.0; keep full clamped intensity.
+        clamped
+    }
+}
+
 /// Resolves any desktop or mobile transition key/alias to the canonical
 /// `(transition_type, angle_rad, default_fade_color)` for `gpu_transitions.wgsl`.
 pub fn resolve_transition(raw_key: &str) -> ResolvedTransition {
@@ -103,5 +116,8 @@ mod tests {
         assert_eq!(resolve_transition("dip-to-white").default_fade_color, [1.0, 1.0, 1.0, 1.0]);
         assert_eq!(resolve_transition("dip-to-black").default_fade_color, [0.0, 0.0, 0.0, 1.0]);
         assert_eq!(resolve_transition("unknown-key").transition_type, 0);
+        assert!((resolve_blur_strength(2, 1.0) - 0.25).abs() < 1e-6);
+        assert!((resolve_blur_strength(9, 1.0) - 1.0).abs() < 1e-6);
+        assert!((resolve_blur_strength(9, 5.0) - 2.0).abs() < 1e-6);
     }
 }

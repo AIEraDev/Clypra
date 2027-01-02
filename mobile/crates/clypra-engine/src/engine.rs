@@ -1593,7 +1593,10 @@ fn transition_uniforms_from_snapshot(
         transition_type: resolved.transition_type,
         feather: t.feather.clamp(0.0, 1.0),
         angle_rad: resolved.angle_rad,
-        blur_strength: (0.25 * t.intensity.clamp(0.0, 2.0)).max(0.0),
+        blur_strength: clypra_transitions_core::resolve_blur_strength(
+            resolved.transition_type,
+            t.intensity,
+        ),
         _pad0: aspect_ratio.max(0.01),
         _pad1: 0.0,
         _pad2: 0.0,

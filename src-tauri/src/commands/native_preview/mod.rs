@@ -867,17 +867,20 @@ fn build_native_composite_layers_with_crop<'a>(
         .collect()
 }
 
-fn transition_uniforms(transition: &TransitionSnapshot) -> TransitionUniforms {
+fn transition_uniforms(transition: &TransitionSnapshot, aspect_ratio: f32) -> TransitionUniforms {
     let resolved = clypra_transitions_core::resolve_transition(&transition.transition_type);
     TransitionUniforms {
         progress: transition.progress.clamp(0.0, 1.0),
         transition_type: resolved.transition_type,
         feather: transition.feather.clamp(0.0, 1.0),
         angle_rad: resolved.angle_rad,
-        blur_strength: transition.intensity.max(0.0),
+        blur_strength: clypra_transitions_core::resolve_blur_strength(
+            resolved.transition_type,
+            transition.intensity,
+        ),
         // Reuse the padding slot as the shader aspect-ratio uniform while
         // preserving the existing Rust struct/test field contract.
-        _pad0: 16.0 / 9.0,
+        _pad0: aspect_ratio.max(0.01),
         fade_color: transition.fade_color.unwrap_or(resolved.default_fade_color),
         ..TransitionUniforms::default()
     }
@@ -2906,7 +2909,10 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                     request.canvas_height,
                     &from_view,
                     &to_view,
-                    &transition_uniforms(transition),
+                    &transition_uniforms(
+                transition,
+                request.canvas_width as f32 / request.canvas_height.max(1) as f32,
+            ),
                     overlays,
                     Some(clear_color),
                 )
@@ -4771,7 +4777,10 @@ pub(crate) fn composite_layers_to_view(
             target_view,
             &from_view,
             &to_view,
-            &transition_uniforms(transition),
+            &transition_uniforms(
+                transition,
+                request.canvas_width as f32 / request.canvas_height.max(1) as f32,
+            ),
             if draw_checkerboard {
                 None
             } else {
