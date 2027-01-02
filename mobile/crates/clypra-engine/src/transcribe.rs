@@ -38,9 +38,10 @@ pub struct WhisperSegment {
     pub words: Vec<WhisperWord>,
 }
 
-/// Hard mobile cue size limits so a single caption clip never renders 3+ lines/paragraphs.
-pub const MAX_MOBILE_WORDS_PER_CUE: usize = 10;
-pub const MAX_MOBILE_CHARS_PER_CUE: usize = 64;
+/// Hard mobile cue size limits so every caption fits <= 2 lines at the FULL constant
+/// font size without shrinking long statements smaller than neighboring clips.
+pub const MAX_MOBILE_WORDS_PER_CUE: usize = 6;
+pub const MAX_MOBILE_CHARS_PER_CUE: usize = 36;
 /// Break a cue whenever consecutive aligned words have a silence gap >= 0.70 s so a caption
 /// never freezes across a long pause (e.g. "in [1.9s silence] Delta States").
 pub const MAX_INTRA_CUE_GAP_SEC: f64 = 0.70;

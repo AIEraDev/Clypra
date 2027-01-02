@@ -88,9 +88,11 @@ export function solveWordHighlightPages(
       optionalCapabilities: base.optionalCapabilities });
     const template = pagePlan.beats[0];
     if (!template) continue;
-    const longestLine = Math.max(1, ...text.split("\n").map(lineWidthEm));
+    // Keep fontSize consistent across all caption clips instead of shrinking longer cues.
+    // Only shrink as a last resort when a single unbreakable word exceeds the box width.
+    const longestWord = Math.max(1, ...tokens.map(lineWidthEm));
     const pageStyle = { ...template.style, fontSizeFractionOfHeight: Math.min(template.style.fontSizeFractionOfHeight,
-      Math.max(0.025, template.placement.maxWidth * base.aspectWidth * 0.9 / (base.aspectHeight * longestLine))) };
+      Math.max(0.025, template.placement.maxWidth * base.aspectWidth * 0.9 / (base.aspectHeight * longestWord))) };
     const words = matches.map((match) => {
       const token = match[0];
       const start = segmentGraphemes(text.slice(0, match.index)).length;

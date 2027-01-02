@@ -50,15 +50,15 @@ export interface SegmentationOptions {
 
 const PRESET_CONFIGS: Record<CaptionPacingPreset, Required<Omit<SegmentationOptions, "preset">>> = {
   standard: {
-    maxCharsPerLine: 38,
+    maxCharsPerLine: 28,
     maxLines: 2,
-    maxWordsPerCue: 14,
-    maxDurationMs: 4500,
-    minDurationMs: 800,
+    maxWordsPerCue: 8,
+    maxDurationMs: 4000,
+    minDurationMs: 600,
     maxGapMs: 350,
   },
   kinetic: {
-    maxCharsPerLine: 20,
+    maxCharsPerLine: 18,
     maxLines: 1,
     maxWordsPerCue: 3,
     maxDurationMs: 1600,
@@ -66,11 +66,11 @@ const PRESET_CONFIGS: Record<CaptionPacingPreset, Required<Omit<SegmentationOpti
     maxGapMs: 250,
   },
   phrase: {
-    maxCharsPerLine: 30,
-    maxLines: 1,
-    maxWordsPerCue: 6,
+    maxCharsPerLine: 24,
+    maxLines: 2,
+    maxWordsPerCue: 5,
     maxDurationMs: 3000,
-    minDurationMs: 500,
+    minDurationMs: 450,
     maxGapMs: 300,
   },
   word: {

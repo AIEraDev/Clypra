@@ -165,12 +165,15 @@
           if (cur) out.push({ text: cur, width: m(cur) });
           return out;
         };
+        // Keep fontSize constant across all caption clips (segmenter splits long statements).
+        // Only shrink as a last resort if a single unbreakable word exceeds maxLineW.
         let effectiveFontSize = fontSize;
-        let lines = wrapLines(effectiveFontSize);
-        while (lines.length > MAX_LINES && effectiveFontSize > 16) {
-          effectiveFontSize = Math.max(16, effectiveFontSize - 2);
-          lines = wrapLines(effectiveFontSize);
+        ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${effectiveFontSize}px "${fontFamily}", sans-serif`;
+        const widestWordW = words.reduce((m, w) => Math.max(m, ctx.measureText(w).width), 0);
+        if (widestWordW > maxLineW && widestWordW > 0) {
+          effectiveFontSize = Math.max(18, Math.floor(effectiveFontSize * (maxLineW / widestWordW)));
         }
+        let lines = wrapLines(effectiveFontSize);
         if (lines.length > MAX_LINES) {
           const head = lines[0];
           const mergedText = lines.slice(1).map((l) => l.text).join(" ");
@@ -302,12 +305,14 @@
         if (curLine.length) out.push({ items: curLine, width: lw });
         return { lines: out, lineHeight: lh, gap: g };
       };
+      // Keep fontSize constant across all caption clips (only shrink for a single giant word).
       let hlFontSize = fontSize;
-      let layout = layoutHighlight(hlFontSize);
-      while (layout.lines.length > MAX_HL_LINES && hlFontSize > 16) {
-        hlFontSize = Math.max(16, hlFontSize - 2);
-        layout = layoutHighlight(hlFontSize);
+      ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${hlFontSize}px "${fontFamily}", sans-serif`;
+      const maxHlWordW = words.reduce((m, w) => Math.max(m, ctx.measureText(transform(w)).width), 0);
+      if (maxHlWordW > width * 0.88 && maxHlWordW > 0) {
+        hlFontSize = Math.max(18, Math.floor(hlFontSize * ((width * 0.88) / maxHlWordW)));
       }
+      let layout = layoutHighlight(hlFontSize);
       if (layout.lines.length > MAX_HL_LINES) {
         const merged = layout.lines.slice(1).flatMap((l) => l.items);
         const mergedW = merged.reduce((sum, it, i) => sum + it.width + (i > 0 ? layout.gap : 0), 0);

@@ -22,8 +22,9 @@ describe("Smart NLE Caption Segmentation Engine", () => {
   it("splits at sentence-ending punctuation", () => {
     const cues = segmentWordTimestamps(sampleWords, { preset: "standard" });
     expect(cues.length).toBeGreaterThanOrEqual(2);
-    expect(cues[0].text).toBe("Welcome to Clypra video editor.");
-    expect(cues[1].text).toContain("Today we are building the future.");
+    expect(cues[0].text.replace(/\n/g, " ")).toBe("Welcome to Clypra video editor.");
+    expect(cues[0].text.split("\n").length).toBeLessThanOrEqual(2);
+    expect(cues[1].text.replace(/\n/g, " ")).toContain("Today we are building the future.");
   });
 
   it("splits at large pauses / speech gaps", () => {
