@@ -78,6 +78,19 @@ object SceneJsonBuilder {
             )
         } else ""
 
+        val prewarmJson = if (activeTransition == null) {
+            val upcoming = findUpcomingTransitionClip(project, timeSec, catalogRepo)
+            if (upcoming != null && upcoming.kind == ClipKind.VIDEO) {
+                val rawPath = upcoming.mediaAssetId ?: ""
+                val path = ProxyManager.resolvePlaybackPath(rawPath, useProxy)
+                if (path.startsWith("/")) {
+                    val safe = path.replace("\\", "\\\\").replace("\"", "\\\"")
+                    val targetUs = (upcoming.trimStartSec.coerceAtLeast(0.0) * 1_000_000.0).toLong()
+                    ""","prewarmLayer":{"layerId":"${upcoming.id}","videoPath":"$safe","targetUs":$targetUs}"""
+                } else ""
+            } else ""
+        } else ""
+
         return """{
             "contractVersion":2,
             "requestId":"kt-$generation",
@@ -102,7 +115,7 @@ object SceneJsonBuilder {
                 "displayProfile":"srgb-reference"
             },
             "renderGraphVersion":1,
-            "generation":$generation
+            "generation":$generation$prewarmJson
         }""".trimIndent()
     }
 
@@ -338,6 +351,34 @@ object SceneJsonBuilder {
                 transitionKey = item?.renderer ?: item?.id ?: trRaw,
                 progress = easedT
             )
+        }
+        return null
+    }
+
+    private fun findUpcomingTransitionClip(
+        project: Project,
+        timeSec: Double,
+        catalogRepo: CatalogRepository?
+    ): Clip? {
+        val videoClips = project.clips
+            .filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) }
+            .sortedBy { it.startTimeSec }
+        for (i in 0 until videoClips.size - 1) {
+            val a = videoClips[i]
+            val trRaw = a.transitionAfter?.trim().orEmpty()
+            if (trRaw.isEmpty() || trRaw == "None") continue
+            val b = videoClips.subList(i + 1, videoClips.size)
+                .firstOrNull { it.trackId == a.trackId } ?: continue
+            val joinTime = a.startTimeSec + a.durationSec
+            if (abs(b.startTimeSec - joinTime) > 0.25) continue
+            val item = catalogRepo?.fetch(CatalogKind.TRANSITION, false, includeBuiltIn = false)
+                ?.items?.firstOrNull { it.title == trRaw || it.id == trRaw }
+            val dur = (a.transitionDurationSec ?: item?.durationSec ?: 0.6).coerceIn(0.15, min(a.durationSec, b.durationSec))
+            val half = dur * 0.5
+            val trStart = joinTime - half
+            if (timeSec >= trStart - 1.2 && timeSec < trStart) {
+                return b
+            }
         }
         return null
     }

@@ -53,7 +53,23 @@ struct EngineInner {
     lut_cache: Mutex<Vec<(String, Arc<crate::compositor::GpuLut3D>)>>,
     #[cfg(feature = "ffmpeg")]
     last_transition_log: Mutex<Option<String>>,
+    #[cfg(feature = "ffmpeg")]
+    prewarm_in_flight: Arc<Mutex<Vec<String>>>,
+    #[cfg(feature = "ffmpeg")]
+    prewarm_ready: Arc<Mutex<Vec<PrewarmDecoderEntry>>>,
 }
+
+#[cfg(feature = "ffmpeg")]
+struct PrewarmDecoderEntry {
+    key: String,
+    decoder: crate::decode::PortableVideoDecoder,
+}
+
+// SAFETY: PortableVideoDecoder (including its internal SwsContext) is exclusively owned
+// by one thread at a time inside the prewarm channel/Mutex before being moved into
+// decoder_cache on the render thread.
+#[cfg(feature = "ffmpeg")]
+unsafe impl Send for PrewarmDecoderEntry {}
 
 /// Primary instance-based engine handle (ADR-0005).
 /// Owns all playback state, scheduler state, caches, and telemetry without any globals.
@@ -124,6 +140,10 @@ impl Engine {
                 lut_cache: Mutex::new(Vec::new()),
                 #[cfg(feature = "ffmpeg")]
                 last_transition_log: Mutex::new(None),
+                #[cfg(feature = "ffmpeg")]
+                prewarm_in_flight: Arc::new(Mutex::new(Vec::new())),
+                #[cfg(feature = "ffmpeg")]
+                prewarm_ready: Arc::new(Mutex::new(Vec::new())),
             }),
         })
     }
@@ -1007,6 +1027,96 @@ impl Engine {
         let canvas_w = (scene.project.canvas_width as f32).max(1.0);
         let canvas_h = (scene.project.canvas_height as f32).max(1.0);
         let canvas_aspect = canvas_w / canvas_h;
+
+        // Drain any decoders finished by background pre-warm threads into decoder_cache.
+        {
+            let ready: Vec<PrewarmDecoderEntry> = self.inner.prewarm_ready.lock().drain(..).collect();
+            if !ready.is_empty() {
+                let mut cache_guard = self.inner.decoder_cache.lock();
+                for entry in ready {
+                    if !cache_guard.iter().any(|(k, _)| k == &entry.key) {
+                        if cache_guard.len() >= 8 {
+                            cache_guard.remove(0);
+                        }
+                        cache_guard.push((entry.key, entry.decoder));
+                    }
+                }
+            }
+        }
+
+        // Background pre-warm for an upcoming transition's incoming clip so the
+        // ~109ms FFmpeg open + ~111-164ms first-keyframe decode never stalls the
+        // render thread on frame 1 of the transition.
+        if let Some(target) = scene.prewarm_layer.as_ref() {
+            let trimmed = target.video_path.trim();
+            let lower = trimmed.to_ascii_lowercase();
+            let is_img = lower.ends_with(".rgba")
+                || lower.ends_with(".png")
+                || lower.ends_with(".jpg")
+                || lower.ends_with(".jpeg")
+                || lower.ends_with(".webp")
+                || lower.ends_with(".bmp");
+            if !trimmed.is_empty() && !is_img {
+                let resolved_prewarm = if let Some(media_src) = &self.inner.services.media_source {
+                    if let Ok(opened) = media_src.open(trimmed) {
+                        let p = match &opened.handle {
+                            MediaHandle::FilePath(p) => p.clone(),
+                            _ => trimmed.to_string(),
+                        };
+                        media_src.close(opened.id);
+                        p
+                    } else {
+                        trimmed.to_string()
+                    }
+                } else {
+                    trimmed.to_string()
+                };
+                let prewarm_key = format!("{}|{}", target.layer_id, resolved_prewarm);
+                let already_cached = self
+                    .inner
+                    .decoder_cache
+                    .lock()
+                    .iter()
+                    .any(|(k, _)| k == &prewarm_key);
+                if !already_cached {
+                    let mut in_flight = self.inner.prewarm_in_flight.lock();
+                    if !in_flight.iter().any(|k| k == &prewarm_key) {
+                        in_flight.push(prewarm_key.clone());
+                        drop(in_flight);
+                        let ready_q = Arc::clone(&self.inner.prewarm_ready);
+                        let in_flight_q = Arc::clone(&self.inner.prewarm_in_flight);
+                        let cfg = config.clone();
+                        let target_us = target.target_us.max(0);
+                        let layer_id = target.layer_id.clone();
+                        std::thread::spawn(move || {
+                            let open_started = std::time::Instant::now();
+                            let opened = PortableVideoDecoder::open(&resolved_prewarm, &cfg, prefer_hw);
+                            let open_us = open_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                            if let Ok(mut decoder) = opened {
+                                let dec_started = std::time::Instant::now();
+                                let _ = decoder.decode_at_micros(target_us);
+                                let first_decode_us =
+                                    dec_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                                crate::devlog::log_json(
+                                    "decode",
+                                    "info",
+                                    "decoder_prewarmed",
+                                    &format!(
+                                        "{{\"layer\":\"{}\",\"open_us\":{open_us},\"first_decode_us\":{first_decode_us},\"target_us\":{target_us}}}",
+                                        layer_id.replace('"', "")
+                                    ),
+                                );
+                                ready_q.lock().push(PrewarmDecoderEntry {
+                                    key: prewarm_key.clone(),
+                                    decoder,
+                                });
+                            }
+                            in_flight_q.lock().retain(|k| k != &prewarm_key);
+                        });
+                    }
+                }
+            }
+        }
 
         for layer in &scene.project.video_layers {
             self.inner.telemetry.record_decode_attempt();

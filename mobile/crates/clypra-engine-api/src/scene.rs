@@ -406,6 +406,14 @@ pub struct ProjectSnapshot {
 }
 
 /// Wire-compatible scene submission request (matches `clypra-native-core::FrameRequest`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrewarmTarget {
+    pub layer_id: String,
+    pub video_path: String,
+    pub target_us: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameRequest {
@@ -438,6 +446,8 @@ pub struct FrameRequest {
     pub lookahead_clamp_reason: Option<String>,
     #[serde(default)]
     pub render_target: Option<RenderTargetId>,
+    #[serde(default)]
+    pub prewarm_layer: Option<PrewarmTarget>,
 }
 
 impl FrameRequest {

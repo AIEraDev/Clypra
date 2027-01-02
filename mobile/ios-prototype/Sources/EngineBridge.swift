@@ -131,7 +131,7 @@ enum SceneJsonBuilder {
             ]
         }
 
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "contractVersion": 2,
             "requestId": "ios-\(generation)",
             "frameTime": ["frameIndex": frameIndex, "ticks": ticks, "timescale": 1_000_000],
@@ -149,6 +149,20 @@ enum SceneJsonBuilder {
             "renderGraphVersion": 1,
             "generation": generation
         ]
+        if activeTransition == nil,
+           let upcoming = Self.findUpcomingTransitionClip(project: project, timeSec: timeSec, catalogRepo: catalogRepo),
+           upcoming.kind == .video,
+           !hiddenTracks.contains(upcoming.trackId) {
+            let rawPath = upcoming.mediaAssetId ?? ""
+            let path = ProxyManager.resolvePlaybackPath(rawPath, proxyEnabled: useProxy)
+            if path.hasPrefix("/") {
+                payload["prewarmLayer"] = [
+                    "layerId": upcoming.id,
+                    "videoPath": path,
+                    "targetUs": Int64(max(0.0, upcoming.trimStartSec) * 1_000_000.0)
+                ]
+            }
+        }
         if let data = try? JSONSerialization.data(withJSONObject: payload),
            let json = String(data: data, encoding: .utf8) {
             return json
@@ -327,6 +341,30 @@ enum SceneJsonBuilder {
                 transitionKey: item?.renderer ?? item?.id ?? trRaw,
                 progress: easedT
             )
+        }
+        return nil
+    }
+
+    private static func findUpcomingTransitionClip(project: Project, timeSec: Double, catalogRepo: CatalogRepository?) -> Clip? {
+        let visuals = project.clips
+            .filter { $0.kind == .video || $0.kind == .image }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+        guard visuals.count >= 2 else { return nil }
+        for i in 0..<(visuals.count - 1) {
+            let a = visuals[i]
+            let trRaw = (a.transitionAfter ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if trRaw.isEmpty || trRaw == "None" { continue }
+            guard let b = visuals[(i + 1)...].first(where: { $0.trackId == a.trackId }) else { continue }
+            let joinTime = a.startTimeSec + a.durationSec
+            if abs(b.startTimeSec - joinTime) > 0.25 { continue }
+            let item = catalogRepo?.fetch(.transition, isOnline: false, includeBuiltIn: false)
+                .items.first(where: { $0.title == trRaw || $0.id == trRaw })
+            let dur = max(0.15, min(min(a.durationSec, b.durationSec), a.transitionDurationSec ?? item?.durationSec ?? 0.6))
+            let half = dur * 0.5
+            let trStart = joinTime - half
+            if timeSec >= trStart - 1.2 && timeSec < trStart {
+                return b
+            }
         }
         return nil
     }
