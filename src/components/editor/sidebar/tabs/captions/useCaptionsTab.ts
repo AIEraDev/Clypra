@@ -1216,9 +1216,29 @@ export function useCaptionsTab() {
       }
 
       if (generatedCues.length > 0) {
+        // Enforce strict cross-clip non-overlap across all generated cues and timeline clips.
+        const sortedCues = [...generatedCues].sort((a, b) => a.startTicks - b.startTicks);
+        for (let i = 0; i < sortedCues.length - 1; i++) {
+          if (sortedCues[i].endTicks > sortedCues[i + 1].startTicks) {
+            sortedCues[i] = {
+              ...sortedCues[i],
+              endTicks: Math.max(sortedCues[i].startTicks + 40_000, sortedCues[i + 1].startTicks),
+            };
+          }
+        }
+        generatedTimelineClips.sort((a, b) => a.startTime - b.startTime);
+        for (let i = 0; i < generatedTimelineClips.length - 1; i++) {
+          const nextStart = generatedTimelineClips[i + 1].startTime;
+          if (generatedTimelineClips[i].startTime + generatedTimelineClips[i].duration > nextStart) {
+            generatedTimelineClips[i].duration = Math.max(
+              0.04,
+              nextStart - generatedTimelineClips[i].startTime,
+            );
+          }
+        }
         const generatedTrack = {
           ...captionTrack,
-          cues: [...generatedCues].sort((a, b) => a.startTicks - b.startTicks),
+          cues: sortedCues,
         };
         const kineticResult = kineticStyle
           ? applyGeneratedKineticCaptions(

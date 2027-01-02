@@ -494,18 +494,32 @@ pub fn transcribe_media_file_with_prompt(
         ctx_params.flash_attn = false;
     }
 
-    let ctx = WhisperContext::new_with_params(model_path, ctx_params).map_err(|e| {
-        EngineError::new(
-            EngineErrorCode::InternalPanic,
-            format!("Failed to load Whisper model: {e}"),
-        )
-    })?;
+    // Reuse the loaded WhisperContext when the same GGML model is transcribed again
+    // sequentially (saves reloading 75-142 MB from disk per clip).
+    static CACHED_CTX: std::sync::OnceLock<std::sync::Mutex<Option<(String, WhisperContext)>>> =
+        std::sync::OnceLock::new();
+    let cache = CACHED_CTX.get_or_init(|| std::sync::Mutex::new(None));
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    let cache_hit = guard
+        .as_ref()
+        .is_some_and(|(cached_path, _)| cached_path == model_path);
+    if !cache_hit {
+        let loaded = WhisperContext::new_with_params(model_path, ctx_params).map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::InternalPanic,
+                format!("Failed to load Whisper model: {e}"),
+            )
+        })?;
+        *guard = Some((model_path.to_string(), loaded));
+    }
+    let ctx = &guard.as_ref().unwrap().1;
     let mut state = ctx.create_state().map_err(|e| {
         EngineError::new(
             EngineErrorCode::InternalPanic,
             format!("Failed to create Whisper state: {e}"),
         )
     })?;
+    drop(guard);
 
     clear_transcription_cancel();
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
