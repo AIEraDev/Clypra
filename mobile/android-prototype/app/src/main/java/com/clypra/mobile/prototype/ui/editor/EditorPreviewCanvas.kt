@@ -114,14 +114,21 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         val windowEnd = windowStart + 3.0
         project.clips
             .filter { it.kind == ClipKind.CAPTION && it.startTimeSec <= windowEnd && (it.startTimeSec + it.durationSec) >= windowStart }
-            .take(4)
+            .take(3)
             .forEach { cap ->
                 val sJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
-                if (StudioTextEffectRenderer.getCachedCaptionFrame(prewarmCtx, cap.textContent, sJson, 0) == null) {
-                    StudioTextEffectRenderer.renderCaptionFrame(
-                        prewarmCtx, cap.textContent, sJson, 0, (cap.durationSec * 1000.0).coerceAtLeast(400.0),
-                        persistToDisk = false
-                    ) {}
+                val isHighlight = sJson.contains("\"highlightTreatment\"")
+                val wordCount = if (isHighlight) {
+                    cap.textContent.trim().split(Regex("\\s+")).count { it.isNotEmpty() }.coerceIn(1, 10)
+                } else 1
+                val durMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0)
+                for (wIdx in 0 until wordCount) {
+                    if (StudioTextEffectRenderer.getCachedCaptionFrame(prewarmCtx, cap.textContent, sJson, wIdx) == null) {
+                        StudioTextEffectRenderer.renderCaptionFrame(
+                            prewarmCtx, cap.textContent, sJson, wIdx, durMs,
+                            persistToDisk = false
+                        ) {}
+                    }
                 }
             }
     }

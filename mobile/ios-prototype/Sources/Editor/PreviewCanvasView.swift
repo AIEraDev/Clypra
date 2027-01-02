@@ -1143,18 +1143,35 @@ private struct StudioCaptionFrameView: View {
             if let hit = StudioTextEffectRenderer.shared.cachedCaptionFrame(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx) {
                 self.lastIdentity = identity
                 self.lastImg = hit
-                return
+            } else {
+                StudioTextEffectRenderer.shared.renderCaptionFrame(
+                    text: text,
+                    styleJson: styleJson,
+                    activeWordIdx: activeWordIdx,
+                    durationMs: durationMs,
+                    persistToDisk: activeWordIdx == 0
+                ) { rendered in
+                    guard let rendered else { return }
+                    self.lastIdentity = identity
+                    self.lastImg = rendered
+                }
             }
-            StudioTextEffectRenderer.shared.renderCaptionFrame(
-                text: text,
-                styleJson: styleJson,
-                activeWordIdx: activeWordIdx,
-                durationMs: durationMs,
-                persistToDisk: activeWordIdx == 0
-            ) { rendered in
-                guard let rendered else { return }
-                self.lastIdentity = identity
-                self.lastImg = rendered
+            // Pre-warm remaining word-highlight states for this cue so subsequent words hit
+            // memory cache synchronously (0 ms) instead of lagging behind speech on WKWebView.
+            let wordCount = text.split(whereSeparator: { $0.isWhitespace }).count
+            if wordCount > 1 {
+                let cap = min(wordCount, 12)
+                for idx in 0..<cap where idx != activeWordIdx {
+                    if StudioTextEffectRenderer.shared.cachedCaptionFrame(text: text, styleJson: styleJson, activeWordIdx: idx) == nil {
+                        StudioTextEffectRenderer.shared.renderCaptionFrame(
+                            text: text,
+                            styleJson: styleJson,
+                            activeWordIdx: idx,
+                            durationMs: durationMs,
+                            persistToDisk: false
+                        ) { _ in }
+                    }
+                }
             }
         }
     }

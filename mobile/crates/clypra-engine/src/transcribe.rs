@@ -41,6 +41,9 @@ pub struct WhisperSegment {
 /// Hard mobile cue size limits so a single caption clip never renders 3+ lines/paragraphs.
 pub const MAX_MOBILE_WORDS_PER_CUE: usize = 10;
 pub const MAX_MOBILE_CHARS_PER_CUE: usize = 64;
+/// Break a cue whenever consecutive aligned words have a silence gap >= 0.70 s so a caption
+/// never freezes across a long pause (e.g. "in [1.9s silence] Delta States").
+pub const MAX_INTRA_CUE_GAP_SEC: f64 = 0.70;
 
 /// Returns expected SHA-256 checksum for a known GGML model size or filename.
 pub fn expected_sha256_for_model(size_or_name: &str) -> Option<&'static str> {
@@ -305,7 +308,10 @@ pub fn split_long_segments_max_two_lines(segments: Vec<WhisperSegment>) -> Vec<W
             continue;
         }
         let char_len: usize = tokens.iter().map(|t| t.len()).sum::<usize>() + tokens.len().saturating_sub(1);
-        if tokens.len() <= MAX_MOBILE_WORDS_PER_CUE && char_len <= MAX_MOBILE_CHARS_PER_CUE {
+        let has_aligned_words = !seg.words.is_empty() && seg.words.len() == tokens.len();
+        let has_large_gap = has_aligned_words
+            && seg.words.windows(2).any(|pair| pair[1].start_sec - pair[0].end_sec >= MAX_INTRA_CUE_GAP_SEC);
+        if !has_large_gap && tokens.len() <= MAX_MOBILE_WORDS_PER_CUE && char_len <= MAX_MOBILE_CHARS_PER_CUE {
             out.push(WhisperSegment {
                 start_sec: seg.start_sec,
                 end_sec: seg.end_sec,
@@ -315,13 +321,18 @@ pub fn split_long_segments_max_two_lines(segments: Vec<WhisperSegment>) -> Vec<W
             continue;
         }
 
-        let has_aligned_words = !seg.words.is_empty() && seg.words.len() == tokens.len();
         let dur = (seg.end_sec - seg.start_sec).max(0.2);
         let mut chunk_start = 0usize;
         while chunk_start < tokens.len() {
             let mut chunk_end = chunk_start;
             let mut chunk_chars = 0usize;
             while chunk_end < tokens.len() && (chunk_end - chunk_start) < MAX_MOBILE_WORDS_PER_CUE {
+                if has_aligned_words && chunk_end > chunk_start {
+                    let gap = seg.words[chunk_end].start_sec - seg.words[chunk_end - 1].end_sec;
+                    if gap >= MAX_INTRA_CUE_GAP_SEC {
+                        break;
+                    }
+                }
                 let add = tokens[chunk_end].len() + usize::from(chunk_end > chunk_start);
                 if chunk_end > chunk_start && chunk_chars + add > MAX_MOBILE_CHARS_PER_CUE {
                     break;
@@ -719,6 +730,26 @@ mod tests {
             assert!(seg.text.split_whitespace().count() <= MAX_MOBILE_WORDS_PER_CUE);
             assert!(seg.text.len() <= MAX_MOBILE_CHARS_PER_CUE);
         }
+    }
+
+    #[test]
+    fn split_long_segments_breaks_on_long_intra_cue_silence() {
+        let segs = vec![WhisperSegment {
+            start_sec: 5.65,
+            end_sec: 10.03,
+            text: "in Delta States in Potakos".to_string(),
+            words: vec![
+                WhisperWord { word: "in".to_string(), start_sec: 5.65, end_sec: 6.01 },
+                WhisperWord { word: "Delta".to_string(), start_sec: 7.94, end_sec: 8.49 },
+                WhisperWord { word: "States".to_string(), start_sec: 8.58, end_sec: 8.91 },
+                WhisperWord { word: "in".to_string(), start_sec: 8.98, end_sec: 9.10 },
+                WhisperWord { word: "Potakos".to_string(), start_sec: 9.20, end_sec: 10.03 },
+            ],
+        }];
+        let split = split_long_segments_max_two_lines(segs);
+        assert_eq!(split.len(), 2);
+        assert_eq!(split[0].text, "in");
+        assert_eq!(split[1].text, "Delta States in Potakos");
     }
 
     #[test]
