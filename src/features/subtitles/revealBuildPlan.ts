@@ -234,7 +234,7 @@ export function solveRevealBuildPages(
       riseFraction: RISE_FRACTION,
       blurInFraction: 0,
       maxBlurPaddingFraction: 0,
-    } as ResolvedBeat["motion"];
+    } as unknown as ResolvedBeat["motion"];
     const makeBeat = (beatId: string, spans: ResolvedBeat["spans"],
       startTicks: number, endTicks: number, inDurationTicks: number, outDurationTicks: number,
       motion: ResolvedBeat["motion"], wordRange: [number, number]): ResolvedBeat => {
