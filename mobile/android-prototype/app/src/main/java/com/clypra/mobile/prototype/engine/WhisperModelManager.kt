@@ -60,9 +60,24 @@ object WhisperModelCatalog {
                     val o = arr.getJSONObject(i)
                     val txt = o.optString("text", "").trim()
                     if (txt.isEmpty()) continue
-                    val s = max(0.0, timelineOffsetSec + o.optDouble("startSec", 0.0))
-                    val e = max(s + 0.25, timelineOffsetSec + o.optDouble("endSec", s + 0.5))
-                    add(SubtitleCue("wh-$i", s, e, txt))
+                    val rawStart = o.optDouble("startSec", 0.0)
+                    val rawEnd = o.optDouble("endSec", rawStart + 0.5)
+                    val s = max(0.0, timelineOffsetSec + rawStart)
+                    val e = max(s + 0.25, timelineOffsetSec + rawEnd)
+                    val wordsArr = o.optJSONArray("words")
+                    val relWords = if (wordsArr != null && wordsArr.length() > 0) {
+                        buildList {
+                            for (wi in 0 until wordsArr.length()) {
+                                val wo = wordsArr.optJSONObject(wi) ?: continue
+                                val wt = wo.optString("word", "").trim()
+                                if (wt.isEmpty()) continue
+                                val ws = max(0.0, wo.optDouble("startSec", rawStart) - rawStart)
+                                val we = max(ws + 0.04, wo.optDouble("endSec", rawStart + 0.08) - rawStart)
+                                add(com.clypra.mobile.prototype.model.CaptionWordTiming(wt, ws, we))
+                            }
+                        }.takeIf { it.isNotEmpty() }
+                    } else null
+                    add(SubtitleCue("wh-$i", s, e, txt, relWords))
                 }
             }
         }.getOrElse { emptyList() }

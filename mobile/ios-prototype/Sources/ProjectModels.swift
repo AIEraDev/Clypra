@@ -148,6 +148,7 @@ struct Clip: Identifiable, Equatable, Codable {
     var textTemplateControlsJson: String? = nil
     var textEffectSpecJson: String? = nil
     var captionStyleJson: String? = nil
+    var captionWordsJson: String? = nil
     var textValign: String? = nil
     var textLetterSpacing: Float? = nil
     var textStrokeWidth: Float? = nil
@@ -196,7 +197,7 @@ struct Clip: Identifiable, Equatable, Codable {
         case speed, volume, opacity, scale, offsetX, offsetY, rotationDeg, flipX, flipY, blendMode, fitMode
         case colorSeedHex, aspectLabel, textContent, textStyle, textColorHex, textBgEnabled, textFontSize
         case textAlign, textEffectStyle, textSubtitle, textTemplateId, textTemplateSpecJson, textTemplateControlsJson
-        case textEffectSpecJson, captionStyleJson, textValign, textLetterSpacing, textStrokeWidth, textStrokeColorHex
+        case textEffectSpecJson, captionStyleJson, captionWordsJson, textValign, textLetterSpacing, textStrokeWidth, textStrokeColorHex
         case textBgOpacity, textBgRadius, animInId, animInDuration, animOutId, animOutDuration, animLoopId
         case animLoopSpeed, fadeInSec, fadeOutSec, pan, filterPreset, filterIntensity, exposure, contrast
         case saturation, temperature, tint, brightness, vignette, grainIntensity, effectKind, bodyEffectKind
@@ -212,7 +213,7 @@ struct Clip: Identifiable, Equatable, Codable {
         textContent: String = "", textStyle: String = "Plain", textColorHex: UInt32? = nil, textBgEnabled: Bool? = nil,
         textFontSize: Float? = nil, textAlign: String? = nil, textEffectStyle: String? = nil, textSubtitle: String? = nil,
         textTemplateId: String? = nil, textTemplateSpecJson: String? = nil, textTemplateControlsJson: String? = nil,
-        textEffectSpecJson: String? = nil, captionStyleJson: String? = nil, textValign: String? = nil,
+        textEffectSpecJson: String? = nil, captionStyleJson: String? = nil, captionWordsJson: String? = nil, textValign: String? = nil,
         textLetterSpacing: Float? = nil, textStrokeWidth: Float? = nil, textStrokeColorHex: UInt32? = nil,
         textBgOpacity: Float? = nil, textBgRadius: Float? = nil, animInId: String? = nil, animInDuration: Float? = nil,
         animOutId: String? = nil, animOutDuration: Float? = nil, animLoopId: String? = nil, animLoopSpeed: Float? = nil,
@@ -231,7 +232,7 @@ struct Clip: Identifiable, Equatable, Codable {
         self.textContent = textContent; self.textStyle = textStyle; self.textColorHex = textColorHex; self.textBgEnabled = textBgEnabled
         self.textFontSize = textFontSize; self.textAlign = textAlign; self.textEffectStyle = textEffectStyle; self.textSubtitle = textSubtitle
         self.textTemplateId = textTemplateId; self.textTemplateSpecJson = textTemplateSpecJson; self.textTemplateControlsJson = textTemplateControlsJson
-        self.textEffectSpecJson = textEffectSpecJson; self.captionStyleJson = captionStyleJson; self.textValign = textValign
+        self.textEffectSpecJson = textEffectSpecJson; self.captionStyleJson = captionStyleJson; self.captionWordsJson = captionWordsJson; self.textValign = textValign
         self.textLetterSpacing = textLetterSpacing; self.textStrokeWidth = textStrokeWidth; self.textStrokeColorHex = textStrokeColorHex
         self.textBgOpacity = textBgOpacity; self.textBgRadius = textBgRadius; self.animInId = animInId; self.animInDuration = animInDuration
         self.animOutId = animOutId; self.animOutDuration = animOutDuration; self.animLoopId = animLoopId; self.animLoopSpeed = animLoopSpeed
@@ -280,6 +281,7 @@ struct Clip: Identifiable, Equatable, Codable {
         textTemplateControlsJson = try c.decodeIfPresent(String.self, forKey: .textTemplateControlsJson)
         textEffectSpecJson = try c.decodeIfPresent(String.self, forKey: .textEffectSpecJson)
         captionStyleJson = try c.decodeIfPresent(String.self, forKey: .captionStyleJson)
+        captionWordsJson = try c.decodeIfPresent(String.self, forKey: .captionWordsJson)
         textValign = try c.decodeIfPresent(String.self, forKey: .textValign)
         textLetterSpacing = try c.decodeIfPresent(Float.self, forKey: .textLetterSpacing)
         textStrokeWidth = try c.decodeIfPresent(Float.self, forKey: .textStrokeWidth)
@@ -347,7 +349,7 @@ struct Clip: Identifiable, Equatable, Codable {
         try c.encodeIfPresent(textEffectStyle, forKey: .textEffectStyle); try c.encodeIfPresent(textSubtitle, forKey: .textSubtitle)
         try c.encodeIfPresent(textTemplateId, forKey: .textTemplateId); try c.encodeIfPresent(textTemplateSpecJson, forKey: .textTemplateSpecJson)
         try c.encodeIfPresent(textTemplateControlsJson, forKey: .textTemplateControlsJson); try c.encodeIfPresent(textEffectSpecJson, forKey: .textEffectSpecJson)
-        try c.encodeIfPresent(captionStyleJson, forKey: .captionStyleJson); try c.encodeIfPresent(textValign, forKey: .textValign)
+        try c.encodeIfPresent(captionStyleJson, forKey: .captionStyleJson); try c.encodeIfPresent(captionWordsJson, forKey: .captionWordsJson); try c.encodeIfPresent(textValign, forKey: .textValign)
         try c.encodeIfPresent(textLetterSpacing, forKey: .textLetterSpacing); try c.encodeIfPresent(textStrokeWidth, forKey: .textStrokeWidth)
         try c.encodeIfPresent(textStrokeColorHex, forKey: .textStrokeColorHex); try c.encodeIfPresent(textBgOpacity, forKey: .textBgOpacity)
         try c.encodeIfPresent(textBgRadius, forKey: .textBgRadius); try c.encodeIfPresent(animInId, forKey: .animInId)
@@ -426,6 +428,7 @@ struct Clip: Identifiable, Equatable, Codable {
             textTemplateControlsJson: self.textTemplateControlsJson,
             textEffectSpecJson: self.textEffectSpecJson,
             captionStyleJson: self.captionStyleJson,
+            captionWordsJson: self.captionWordsJson,
             textValign: self.textValign,
             textLetterSpacing: self.textLetterSpacing,
             textStrokeWidth: self.textStrokeWidth,

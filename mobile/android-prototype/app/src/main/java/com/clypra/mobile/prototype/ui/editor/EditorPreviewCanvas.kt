@@ -642,7 +642,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             val sc = (lt?.scale ?: kf.scale) * anim.scaleMul.toFloat()
             val rot = (lt?.rotationDeg ?: kf.rotationDeg) + anim.rotationDeltaDeg.toFloat()
             val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
-            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
+            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4), SubtitleTools.decodeWordTimings(cap.captionWordsJson))
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -775,7 +775,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             val isCapSel = store.selectedClipId == cap.id
             val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
             val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
-            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
+            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4), SubtitleTools.decodeWordTimings(cap.captionWordsJson))
             CanvasTransformGizmo(
                 clip = cap,
                 isSelected = isCapSel,

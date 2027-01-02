@@ -613,6 +613,31 @@ pub unsafe extern "C" fn clypra_engine_transcribe_json(
     out_json: *mut *mut c_char,
     out_error: *mut *mut c_char,
 ) -> i32 {
+    clypra_engine_transcribe_json_with_prompt(
+        model_path,
+        media_path,
+        source_start_secs,
+        duration_secs,
+        language,
+        std::ptr::null(),
+        out_json,
+        out_error,
+    )
+}
+
+/// Same as `clypra_engine_transcribe_json`, with optional `initial_prompt` glossary hints.
+/// Free `out_json` and `out_error` with `clypra_engine_free_string`.
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_transcribe_json_with_prompt(
+    model_path: *const c_char,
+    media_path: *const c_char,
+    source_start_secs: f64,
+    duration_secs: f64,
+    language: *const c_char,
+    initial_prompt: *const c_char,
+    out_json: *mut *mut c_char,
+    out_error: *mut *mut c_char,
+) -> i32 {
     clear_out_ptr(out_json);
     clear_out_ptr(out_error);
     if model_path.is_null() || media_path.is_null() || out_json.is_null() {
@@ -629,12 +654,19 @@ pub unsafe extern "C" fn clypra_engine_transcribe_json(
             let s = read_cstr(language, "language")?;
             if s.trim().is_empty() { None } else { Some(s) }
         };
-        let segs = clypra_engine::transcribe::transcribe_media_file(
+        let prompt = if initial_prompt.is_null() {
+            None
+        } else {
+            let s = read_cstr(initial_prompt, "initial_prompt")?;
+            if s.trim().is_empty() { None } else { Some(s) }
+        };
+        let segs = clypra_engine::transcribe::transcribe_media_file_with_prompt(
             &model,
             &media,
             source_start_secs,
             duration_secs,
             lang.as_deref(),
+            prompt.as_deref(),
         )?;
         let json = serde_json::to_string(&segs).map_err(|e| {
             EngineError::new(
@@ -652,7 +684,7 @@ pub unsafe extern "C" fn clypra_engine_transcribe_json(
             err.code as i32
         }
         Err(_) => {
-            write_error(out_error, "Panic in clypra_engine_transcribe_json");
+            write_error(out_error, "Panic in clypra_engine_transcribe_json_with_prompt");
             EngineErrorCode::InternalPanic as i32
         }
     }

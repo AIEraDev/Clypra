@@ -22,11 +22,25 @@ pub const WHISPER_SHA256_SMALL: &str =
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct WhisperWord {
+    pub word: String,
+    pub start_sec: f64,
+    pub end_sec: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WhisperSegment {
     pub start_sec: f64,
     pub end_sec: f64,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<WhisperWord>,
 }
+
+/// Hard mobile cue size limits so a single caption clip never renders 3+ lines/paragraphs.
+pub const MAX_MOBILE_WORDS_PER_CUE: usize = 10;
+pub const MAX_MOBILE_CHARS_PER_CUE: usize = 64;
 
 /// Returns expected SHA-256 checksum for a known GGML model size or filename.
 pub fn expected_sha256_for_model(size_or_name: &str) -> Option<&'static str> {
@@ -152,6 +166,195 @@ pub fn is_non_speech_annotation(text: &str) -> bool {
         || lower.ends_with("music")
 }
 
+/// Computes 20 ms RMS envelope value at `[start_sample, end_sample)`.
+#[inline]
+fn pcm_rms(pcm: &[f32], start: usize, end: usize) -> f32 {
+    let s = start.min(pcm.len());
+    let e = end.min(pcm.len());
+    if e <= s {
+        return 0.0;
+    }
+    let sum_sq: f32 = pcm[s..e].iter().map(|v| v * v).sum();
+    (sum_sq / ((e - s) as f32)).sqrt()
+}
+
+/// Refines a reported onset time against the actual 16 kHz mono PCM energy envelope.
+/// Only snaps backward into speech preceded by a quiet gap, so genuine mid-utterance
+/// word boundaries stay untouched while late Whisper DTW onsets (often +150..+450 ms)
+/// lock onto the true acoustic start.
+pub fn snap_onset_to_audio_energy(pcm: &[f32], reported_sec: f64, sample_rate: u32) -> f64 {
+    if pcm.is_empty() || sample_rate == 0 {
+        return reported_sec;
+    }
+    let sr = sample_rate as f64;
+    let win = ((sr * 0.02) as usize).max(1); // 20 ms window
+    let step = ((sr * 0.01) as usize).max(1); // 10 ms hop
+    let lookback_start = ((reported_sec - 0.55).max(0.0) * sr) as usize;
+    let lookahead_end = ((reported_sec + 0.06).max(0.0) * sr) as usize;
+    let end = lookahead_end.min(pcm.len());
+    if end <= lookback_start + win * 2 {
+        return reported_sec;
+    }
+
+    // Measure local peak RMS in the window and derive an adaptive speech threshold.
+    let mut frames: Vec<(usize, f32)> = Vec::new();
+    let mut peak: f32 = 0.0;
+    let mut min_rms: f32 = f32::MAX;
+    let mut pos = lookback_start;
+    while pos + win <= end {
+        let r = pcm_rms(pcm, pos, pos + win);
+        if r > peak { peak = r; }
+        if r < min_rms { min_rms = r; }
+        frames.push((pos, r));
+        pos += step;
+    }
+    if frames.len() < 4 || peak < 0.015 {
+        return reported_sec;
+    }
+    let threshold = (min_rms * 3.0).max(peak * 0.12).min(peak * 0.45);
+
+    // Find the earliest quiet->loud transition inside the lookback window whose speech
+    // stays active near the reported onset (avoiding isolated mouth clicks).
+    let mut saw_quiet = false;
+    for (idx, &(sample_pos, r)) in frames.iter().enumerate() {
+        if r <= threshold {
+            saw_quiet = true;
+            continue;
+        }
+        if saw_quiet && r > threshold {
+            // Confirm sustained energy in the next 3 hops (30 ms).
+            let sustained = frames[idx..frames.len().min(idx + 4)]
+                .iter()
+                .filter(|&&(_, vr)| vr > threshold * 0.85)
+                .count()
+                >= 2;
+            if sustained {
+                return (sample_pos as f64) / sr;
+            }
+        }
+    }
+    reported_sec
+}
+
+/// Normalizes Whisper word timestamps so they are strictly monotonic, non-overlapping,
+/// and free of collapsed 10-40 ms durations caused by `t_dtw > t1`.
+pub fn normalize_word_timings(words: &mut [WhisperWord], seg_start: f64, seg_end: f64) {
+    if words.is_empty() {
+        return;
+    }
+    let n = words.len();
+    // 1. Clamp into [seg_start - 0.5, seg_end + 0.2] and enforce non-decreasing starts.
+    let min_allowed = (seg_start - 0.5).max(0.0);
+    let max_allowed = seg_end.max(min_allowed + 0.1) + 0.2;
+    for w in words.iter_mut() {
+        w.start_sec = w.start_sec.clamp(min_allowed, max_allowed);
+        w.end_sec = w.end_sec.clamp(w.start_sec + 0.02, max_allowed + 0.2);
+    }
+
+    // 2. Break tied / colliding starts evenly up to the next distinct timestamp.
+    let mut i = 0;
+    while i < n {
+        let mut j = i + 1;
+        while j < n && (words[j].start_sec - words[i].start_sec).abs() < 0.015 {
+            j += 1;
+        }
+        if j > i + 1 {
+            let group_start = words[i].start_sec;
+            let group_end = if j < n {
+                words[j].start_sec.max(group_start + 0.06 * (j - i) as f64)
+            } else {
+                words[j - 1].end_sec.max(group_start + 0.08 * (j - i) as f64)
+            };
+            let span = (group_end - group_start) / (j - i) as f64;
+            for k in i..j {
+                let ws = group_start + span * (k - i) as f64;
+                words[k].start_sec = ws;
+                words[k].end_sec = (ws + span).max(ws + 0.03);
+            }
+        }
+        i = j;
+    }
+
+    // 3. Enforce strictly monotonic non-overlapping end boundaries & expand collapsed words.
+    for i in 0..n {
+        if i + 1 < n {
+            let next_start = words[i + 1].start_sec;
+            if words[i].start_sec >= next_start {
+                words[i].start_sec = (next_start - 0.03).max(0.0);
+            }
+            if words[i].end_sec > next_start {
+                words[i].end_sec = next_start;
+            } else if (words[i].end_sec - words[i].start_sec) < 0.08 {
+                let max_fill = words[i].start_sec + 0.55;
+                words[i].end_sec = next_start.min(max_fill).max(words[i].start_sec + 0.04);
+            }
+        } else if (words[i].end_sec - words[i].start_sec) < 0.08 {
+            words[i].end_sec = seg_end.max(words[i].start_sec + 0.12).min(words[i].start_sec + 0.65);
+        }
+    }
+}
+
+/// Splits oversized Whisper segments into readable <= 2-line cues while preserving
+/// exact per-word timestamps whenever available.
+pub fn split_long_segments_max_two_lines(segments: Vec<WhisperSegment>) -> Vec<WhisperSegment> {
+    let mut out = Vec::with_capacity(segments.len());
+    for seg in segments {
+        let cleaned = seg.text.replace(['\r', '\n'], " ");
+        let tokens: Vec<&str> = cleaned.split_whitespace().collect();
+        if tokens.is_empty() {
+            continue;
+        }
+        let char_len: usize = tokens.iter().map(|t| t.len()).sum::<usize>() + tokens.len().saturating_sub(1);
+        if tokens.len() <= MAX_MOBILE_WORDS_PER_CUE && char_len <= MAX_MOBILE_CHARS_PER_CUE {
+            out.push(WhisperSegment {
+                start_sec: seg.start_sec,
+                end_sec: seg.end_sec,
+                text: tokens.join(" "),
+                words: seg.words,
+            });
+            continue;
+        }
+
+        let has_aligned_words = !seg.words.is_empty() && seg.words.len() == tokens.len();
+        let dur = (seg.end_sec - seg.start_sec).max(0.2);
+        let mut chunk_start = 0usize;
+        while chunk_start < tokens.len() {
+            let mut chunk_end = chunk_start;
+            let mut chunk_chars = 0usize;
+            while chunk_end < tokens.len() && (chunk_end - chunk_start) < MAX_MOBILE_WORDS_PER_CUE {
+                let add = tokens[chunk_end].len() + usize::from(chunk_end > chunk_start);
+                if chunk_end > chunk_start && chunk_chars + add > MAX_MOBILE_CHARS_PER_CUE {
+                    break;
+                }
+                chunk_chars += add;
+                chunk_end += 1;
+                if tokens[chunk_end - 1].ends_with(['.', '!', '?']) && (chunk_end - chunk_start) >= 2 {
+                    break;
+                }
+            }
+            let chunk_tokens = &tokens[chunk_start..chunk_end];
+            let (s, e, words) = if has_aligned_words {
+                let ws: Vec<WhisperWord> = seg.words[chunk_start..chunk_end].to_vec();
+                let cs = ws.first().map(|w| w.start_sec).unwrap_or(seg.start_sec);
+                let ce = ws.last().map(|w| w.end_sec).unwrap_or(cs + 0.25).max(cs + 0.08);
+                (cs, ce, ws)
+            } else {
+                let cs = seg.start_sec + dur * (chunk_start as f64 / tokens.len() as f64);
+                let ce = seg.start_sec + dur * (chunk_end as f64 / tokens.len() as f64);
+                (cs, ce.max(cs + 0.08), Vec::new())
+            };
+            out.push(WhisperSegment {
+                start_sec: s,
+                end_sec: e,
+                text: chunk_tokens.join(" "),
+                words,
+            });
+            chunk_start = chunk_end;
+        }
+    }
+    out
+}
+
 /// Ensures consecutive Whisper segments never overlap on the timeline.
 pub fn clamp_non_overlapping_segments(segments: &mut Vec<WhisperSegment>) {
     segments.sort_by(|a, b| {
@@ -179,7 +382,31 @@ pub fn transcribe_media_file(
     duration_secs: f64,
     language: Option<&str>,
 ) -> Result<Vec<WhisperSegment>, EngineError> {
-    use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+    transcribe_media_file_with_prompt(
+        model_path,
+        media_path,
+        source_start_secs,
+        duration_secs,
+        language,
+        None,
+    )
+}
+
+/// Transcribes a media file window with optional Whisper `initial_prompt` glossary hints,
+/// token-level timestamps, DTW word onset alignment, and strict <= 2-line cue splitting.
+#[cfg(all(feature = "whisper", feature = "ffmpeg"))]
+pub fn transcribe_media_file_with_prompt(
+    model_path: &str,
+    media_path: &str,
+    source_start_secs: f64,
+    duration_secs: f64,
+    language: Option<&str>,
+    initial_prompt: Option<&str>,
+) -> Result<Vec<WhisperSegment>, EngineError> {
+    use whisper_rs::{
+        DtwMode, DtwModelPreset, FullParams, SamplingStrategy, WhisperContext,
+        WhisperContextParameters,
+    };
 
     let model = Path::new(model_path);
     if !is_valid_whisper_model_file(model) {
@@ -215,13 +442,34 @@ pub fn transcribe_media_file(
         ),
     );
 
-    let ctx = WhisperContext::new_with_params(model_path, WhisperContextParameters::default())
-        .map_err(|e| {
-            EngineError::new(
-                EngineErrorCode::InternalPanic,
-                format!("Failed to load Whisper model: {e}"),
-            )
-        })?;
+    let mut ctx_params = WhisperContextParameters::default();
+    let lower_name = model
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let dtw_preset = if lower_name.contains("tiny") {
+        Some(DtwModelPreset::Tiny)
+    } else if lower_name.contains("base") {
+        Some(DtwModelPreset::Base)
+    } else if lower_name.contains("small") {
+        Some(DtwModelPreset::Small)
+    } else {
+        None
+    };
+    if let Some(preset) = dtw_preset {
+        ctx_params.dtw_parameters.mode = DtwMode::ModelPreset {
+            model_preset: preset,
+        };
+        ctx_params.flash_attn = false;
+    }
+
+    let ctx = WhisperContext::new_with_params(model_path, ctx_params).map_err(|e| {
+        EngineError::new(
+            EngineErrorCode::InternalPanic,
+            format!("Failed to load Whisper model: {e}"),
+        )
+    })?;
     let mut state = ctx.create_state().map_err(|e| {
         EngineError::new(
             EngineErrorCode::InternalPanic,
@@ -234,6 +482,10 @@ pub fn transcribe_media_file(
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"));
     params.set_language(lang);
+    if let Some(prompt) = initial_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        params.set_initial_prompt(prompt);
+    }
+    params.set_token_timestamps(true);
     params.set_translate(false);
     params.set_print_special(false);
     params.set_print_progress(false);
@@ -260,13 +512,90 @@ pub fn transcribe_media_file(
         }
         let s = (start_cs.max(0) as f64) / 100.0;
         let e = (end_cs.max(start_cs + 10) as f64) / 100.0;
-        segments.push(WhisperSegment {
-            start_sec: s,
-            end_sec: e,
-            text: cleaned,
-        });
+
+        // Merge Whisper subword tokens into aligned whole words using DTW onset when present.
+        let mut words: Vec<WhisperWord> = Vec::new();
+        let mut cur_bytes: Vec<u8> = Vec::new();
+        let mut cur_start_cs: i64 = start_cs;
+        let mut cur_end_cs: i64 = start_cs;
+        for t in 0..seg.n_tokens() {
+            let Some(tok) = seg.get_token(t) else { continue };
+            let data = tok.token_data();
+            let bytes = tok
+                .to_bytes()
+                .map(|b| b.to_vec())
+                .unwrap_or_else(|_| tok.to_str_lossy().unwrap_or_default().as_bytes().to_vec());
+            if bytes.is_empty() || bytes.starts_with(b"[_") || bytes.starts_with(b"<|") {
+                continue;
+            }
+            let tok_start = if data.t_dtw >= 0 { data.t_dtw } else { data.t0 };
+            let tok_end = data.t1.max(tok_start + 1);
+            let first = bytes[0];
+            let is_cont = (first & 0xC0) == 0x80;
+            let is_new = !cur_bytes.is_empty() && !is_cont && first.is_ascii_whitespace();
+            if is_new {
+                let w_txt = strip_special_tokens(&String::from_utf8_lossy(&cur_bytes));
+                if !w_txt.is_empty() && !is_non_speech_annotation(&w_txt) {
+                    words.push(WhisperWord {
+                        word: w_txt,
+                        start_sec: (cur_start_cs.max(0) as f64) / 100.0,
+                        end_sec: (cur_end_cs.max(cur_start_cs + 1) as f64) / 100.0,
+                    });
+                }
+                cur_bytes = bytes;
+                cur_start_cs = tok_start;
+                cur_end_cs = tok_end;
+            } else {
+                if cur_bytes.is_empty() {
+                    cur_start_cs = tok_start;
+                }
+                cur_bytes.extend_from_slice(&bytes);
+                cur_end_cs = cur_end_cs.max(tok_end);
+            }
+        }
+        if !cur_bytes.is_empty() {
+            let w_txt = strip_special_tokens(&String::from_utf8_lossy(&cur_bytes));
+            if !w_txt.is_empty() && !is_non_speech_annotation(&w_txt) {
+                words.push(WhisperWord {
+                    word: w_txt,
+                    start_sec: (cur_start_cs.max(0) as f64) / 100.0,
+                    end_sec: (cur_end_cs.max(cur_start_cs + 1) as f64) / 100.0,
+                });
+            }
+        }
+
+        if !words.is_empty() {
+            normalize_word_timings(&mut words, s, e);
+            // Snap the cue's first word onset back to actual acoustic speech start when
+            // Whisper DTW lags behind a quiet->loud transition.
+            let snapped_first = snap_onset_to_audio_energy(&pcm, words[0].start_sec, WHISPER_SAMPLE_RATE);
+            if snapped_first + 0.03 < words[0].start_sec {
+                words[0].start_sec = snapped_first;
+                if words[0].end_sec < snapped_first + 0.06 {
+                    words[0].end_sec = snapped_first + 0.08;
+                }
+            }
+            // Snap cue start/end to the words so there is no dead lead-in before speech.
+            let cue_s = words.first().map(|w| w.start_sec).unwrap_or(s);
+            let cue_e = words.last().map(|w| w.end_sec).unwrap_or(e).max(cue_s + 0.12);
+            segments.push(WhisperSegment {
+                start_sec: cue_s,
+                end_sec: cue_e,
+                text: cleaned,
+                words,
+            });
+        } else {
+            let snapped_s = snap_onset_to_audio_energy(&pcm, s, WHISPER_SAMPLE_RATE);
+            segments.push(WhisperSegment {
+                start_sec: snapped_s,
+                end_sec: e.max(snapped_s + 0.12),
+                text: cleaned,
+                words,
+            });
+        }
     }
 
+    let mut segments = split_long_segments_max_two_lines(segments);
     clamp_non_overlapping_segments(&mut segments);
 
     crate::devlog::log_json(
@@ -289,6 +618,25 @@ pub fn transcribe_media_file(
     _source_start_secs: f64,
     _duration_secs: f64,
     _language: Option<&str>,
+) -> Result<Vec<WhisperSegment>, EngineError> {
+    transcribe_media_file_with_prompt(
+        _model_path,
+        _media_path,
+        _source_start_secs,
+        _duration_secs,
+        _language,
+        None,
+    )
+}
+
+#[cfg(not(all(feature = "whisper", feature = "ffmpeg")))]
+pub fn transcribe_media_file_with_prompt(
+    _model_path: &str,
+    _media_path: &str,
+    _source_start_secs: f64,
+    _duration_secs: f64,
+    _language: Option<&str>,
+    _initial_prompt: Option<&str>,
 ) -> Result<Vec<WhisperSegment>, EngineError> {
     Err(EngineError::new(
         EngineErrorCode::InvalidContract,
@@ -344,20 +692,70 @@ mod tests {
             start_sec: 0.5,
             end_sec: 2.25,
             text: "Hi there".to_string(),
+            words: vec![
+                WhisperWord { word: "Hi".to_string(), start_sec: 0.5, end_sec: 1.0 },
+                WhisperWord { word: "there".to_string(), start_sec: 1.1, end_sec: 2.25 },
+            ],
         }];
         let json = serde_json::to_string(&segs).unwrap();
         assert!(json.contains("\"startSec\":0.5"));
         assert!(json.contains("\"endSec\":2.25"));
+        assert!(json.contains("\"words\":["));
         let decoded: Vec<WhisperSegment> = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded, segs);
     }
 
     #[test]
+    fn split_long_segments_caps_mobile_cues_below_three_lines() {
+        let segs = vec![WhisperSegment {
+            start_sec: 0.0,
+            end_sec: 9.0,
+            text: "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen".to_string(),
+            words: Vec::new(),
+        }];
+        let split = split_long_segments_max_two_lines(segs);
+        assert!(split.len() >= 2);
+        for seg in &split {
+            assert!(seg.text.split_whitespace().count() <= MAX_MOBILE_WORDS_PER_CUE);
+            assert!(seg.text.len() <= MAX_MOBILE_CHARS_PER_CUE);
+        }
+    }
+
+    #[test]
+    fn normalize_word_timings_separates_ties_and_removes_overlaps() {
+        let mut words = vec![
+            WhisperWord { word: "President".to_string(), start_sec: 0.00, end_sec: 0.54 },
+            WhisperWord { word: "Bola".to_string(), start_sec: 0.14, end_sec: 0.78 },
+            WhisperWord { word: "a".to_string(), start_sec: 0.80, end_sec: 0.81 },
+            WhisperWord { word: "few".to_string(), start_sec: 0.80, end_sec: 0.81 },
+            WhisperWord { word: "hours".to_string(), start_sec: 1.26, end_sec: 1.50 },
+        ];
+        normalize_word_timings(&mut words, 0.0, 1.60);
+        for i in 0..words.len() - 1 {
+            assert!(words[i].start_sec < words[i + 1].start_sec, "starts must strictly increase: {:?}", words);
+            assert!(words[i].end_sec <= words[i + 1].start_sec + 1e-6, "ends must not overlap: {:?}", words);
+            assert!(words[i].end_sec - words[i].start_sec >= 0.04, "no collapsed <40ms words: {:?}", words);
+        }
+    }
+
+    #[test]
+    fn snap_onset_to_audio_energy_catches_late_whisper_dtw() {
+        // 16 kHz mono: 0.00..0.40s silence, 0.40..1.10s loud speech-level wave.
+        let sr = 16_000usize;
+        let mut pcm = vec![0.0f32; sr * 12 / 10];
+        for i in (sr * 4 / 10)..(sr * 11 / 10) {
+            pcm[i] = 0.25 * ((i as f32 * 0.12).sin());
+        }
+        let snapped = snap_onset_to_audio_energy(&pcm, 0.90, sr as u32);
+        assert!((snapped - 0.40).abs() < 0.03, "expected ~0.40s, got {snapped:.3}s");
+    }
+
+    #[test]
     fn clamp_non_overlapping_segments_trims_overlaps_and_drops_empty() {
         let mut segs = vec![
-            WhisperSegment { start_sec: 1.0, end_sec: 2.5, text: "first".to_string() },
-            WhisperSegment { start_sec: 2.0, end_sec: 3.0, text: "second".to_string() },
-            WhisperSegment { start_sec: 2.0, end_sec: 2.01, text: "tiny".to_string() },
+            WhisperSegment { start_sec: 1.0, end_sec: 2.5, text: "first".to_string(), words: Vec::new() },
+            WhisperSegment { start_sec: 2.0, end_sec: 3.0, text: "second".to_string(), words: Vec::new() },
+            WhisperSegment { start_sec: 2.0, end_sec: 2.01, text: "tiny".to_string(), words: Vec::new() },
         ];
         clamp_non_overlapping_segments(&mut segs);
         assert_eq!(segs.len(), 2);

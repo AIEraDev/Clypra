@@ -683,6 +683,48 @@ pub fn merge_tokens_to_words(
         });
     }
 
+    // 4. Enforce monotonic non-overlapping word boundaries so t_dtw > t1 never collapses
+    // words or leaves overlapping ends that stall active-word highlighting.
+    let mut i = 0;
+    while i < result.len() {
+        let mut j = i + 1;
+        while j < result.len() && result[j].start_ms <= result[i].start_ms + 15 {
+            j += 1;
+        }
+        if j > i + 1 {
+            let group_start = result[i].start_ms;
+            let group_end = if j < result.len() {
+                result[j].start_ms.max(group_start + 60 * (j - i) as u64)
+            } else {
+                result[j - 1].end_ms.max(group_start + 80 * (j - i) as u64)
+            };
+            let span = (group_end - group_start) / (j - i) as u64;
+            for k in i..j {
+                let ws = group_start + span * (k - i) as u64;
+                let we = (ws + span).max(ws + 30);
+                result[k].start_ms = ws;
+                result[k].end_ms = we;
+                result[k].start_ticks = (ws as i64).saturating_mul(1_000);
+                result[k].end_ticks = (we as i64).saturating_mul(1_000);
+            }
+        }
+        i = j;
+    }
+    for i in 0..result.len() {
+        if i + 1 < result.len() {
+            let next_start = result[i + 1].start_ms;
+            if result[i].end_ms > next_start {
+                result[i].end_ms = next_start.max(result[i].start_ms);
+                result[i].end_ticks = (result[i].end_ms as i64).saturating_mul(1_000);
+            } else if result[i].end_ms.saturating_sub(result[i].start_ms) < 80 {
+                let fill = next_start.min(result[i].start_ms + 550);
+                result[i].end_ms = fill.max(result[i].start_ms + 40);
+                result[i].end_ticks = (result[i].end_ms as i64).saturating_mul(1_000);
+            }
+            result[i].gap_to_next_ms = next_start.saturating_sub(result[i].end_ms);
+        }
+    }
+
     (result, dtw_fallbacks, warnings)
 }
 
@@ -723,10 +765,14 @@ pub async fn generate_auto_captions(
     job_id: Option<String>,
     source_start_ticks: Option<i64>,
     duration_ticks: Option<i64>,
+    initial_prompt: Option<String>,
 ) -> Result<Vec<SubtitleSegment>, CaptionError> {
     let effective_job_id = job_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let effective_source_start_ticks = source_start_ticks.unwrap_or(0).max(0);
     let effective_duration_ticks = duration_ticks.filter(|&d| d > 0).unwrap_or(-1);
+    let effective_initial_prompt = initial_prompt
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     log::debug!(
         "🦀 [generate_auto_captions] Starting captioning (job: {}) for: {} model: {:?} language: {:?} start_ticks: {} dur_ticks: {}",
         effective_job_id,
@@ -887,6 +933,10 @@ pub async fn generate_auto_captions(
                 }
             } else {
                 params.set_language(None);
+            }
+
+            if let Some(ref prompt) = effective_initial_prompt {
+                params.set_initial_prompt(prompt.as_str());
             }
 
             // Set the native abort and progress callbacks. Do not use

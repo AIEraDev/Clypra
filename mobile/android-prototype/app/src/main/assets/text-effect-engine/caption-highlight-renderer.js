@@ -141,28 +141,48 @@
           : (textTransform === "lowercase" ? rawText.toLocaleLowerCase() : rawText);
 
         const letterSpacing = Number(raw.letterSpacing) || 0;
-        const lineHeightPx = fontSize * (Number(raw.lineHeight) || 1.24);
-        ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
+        const rawTextClean = rawText.replace(/[\r\n]+/gu, " ");
+        const displayTextClean = (textTransform === "uppercase"
+          ? rawTextClean.toLocaleUpperCase()
+          : (textTransform === "lowercase" ? rawTextClean.toLocaleLowerCase() : rawTextClean));
+        const words = displayTextClean.split(/\s+/u).filter(Boolean);
+        const maxLineW = Math.max(240, width * 0.88);
+        const MAX_LINES = 2;
+        const wrapLines = (fs) => {
+          ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${fs}px "${fontFamily}", sans-serif`;
+          const m = (str) => ctx.measureText(str).width + Math.max(0, str.length - 1) * letterSpacing;
+          const out = [];
+          let cur = "";
+          for (let i = 0; i < words.length; i += 1) {
+            const candidate = cur ? `${cur} ${words[i]}` : words[i];
+            if (cur && m(candidate) > maxLineW) {
+              out.push({ text: cur, width: m(cur) });
+              cur = words[i];
+            } else {
+              cur = candidate;
+            }
+          }
+          if (cur) out.push({ text: cur, width: m(cur) });
+          return out;
+        };
+        let effectiveFontSize = fontSize;
+        let lines = wrapLines(effectiveFontSize);
+        while (lines.length > MAX_LINES && effectiveFontSize > 16) {
+          effectiveFontSize = Math.max(16, effectiveFontSize - 2);
+          lines = wrapLines(effectiveFontSize);
+        }
+        if (lines.length > MAX_LINES) {
+          const head = lines[0];
+          const mergedText = lines.slice(1).map((l) => l.text).join(" ");
+          const m = (str) => ctx.measureText(str).width + Math.max(0, str.length - 1) * letterSpacing;
+          lines = [head, { text: mergedText, width: m(mergedText) }];
+        }
+        const lineHeightPx = effectiveFontSize * (Number(raw.lineHeight) || 1.24);
+        ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${effectiveFontSize}px "${fontFamily}", sans-serif`;
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
         ctx.lineJoin = "round";
         ctx.miterLimit = 2;
-
-        const measureLine = (str) => ctx.measureText(str).width + Math.max(0, str.length - 1) * letterSpacing;
-        const words = displayText.split(/\s+/u).filter(Boolean);
-        const maxLineW = Math.max(240, width * 0.88);
-        const lines = [];
-        let cur = "";
-        for (let i = 0; i < words.length; i += 1) {
-          const candidate = cur ? `${cur} ${words[i]}` : words[i];
-          if (cur && measureLine(candidate) > maxLineW) {
-            lines.push({ text: cur, width: measureLine(cur) });
-            cur = words[i];
-          } else {
-            cur = candidate;
-          }
-        }
-        if (cur) lines.push({ text: cur, width: measureLine(cur) });
 
         const totalH = lines.length * lineHeightPx;
         const startY = (height - totalH) / 2;
@@ -260,23 +280,41 @@
       const words = String(cueText || "").trim().split(/\s+/u).filter(Boolean);
       if (words.length === 0) { emit(reqId, "", 0, 0, "Caption text is empty"); return; }
       const active = Math.max(-1, Math.min(words.length - 1, Number(activeWordIndex) || 0));
-      const lineHeight = fontSize * (Number(raw.lineHeight) || 1.28);
       const letterSpacing = Number(raw.letterSpacing) || 0;
-      const gap = Math.max(fontSize * 0.42, fontSize * 0.16);
       ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
       ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.lineJoin = "round"; ctx.miterLimit = 2;
       const transform = (word) => raw.textTransform === "uppercase" ? word.toLocaleUpperCase() : raw.textTransform === "lowercase" ? word.toLocaleLowerCase() : word;
-      const measured = words.map((word) => {
-        const text = transform(word);
-        return { text, width: ctx.measureText(text).width + Math.max(0, text.length - 1) * letterSpacing, fontSize };
-      });
-      const lines = []; let line = []; let lineWidth = 0;
-      for (let index = 0; index < measured.length; index += 1) {
-        const item = measured[index]; const next = line.length ? lineWidth + gap + item.width : item.width;
-        if (line.length && (next > width * 0.88 || line.length >= 6)) { lines.push({ items: line, width: lineWidth }); line = []; lineWidth = 0; }
-        item.index = index; item.x = 0; lineWidth = line.length ? lineWidth + gap + item.width : item.width; line.push(item);
+      const MAX_HL_LINES = 2;
+      const layoutHighlight = (fs) => {
+        const lh = fs * (Number(raw.lineHeight) || 1.28);
+        const g = Math.max(fs * 0.42, fs * 0.16);
+        ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${fs}px "${fontFamily}", sans-serif`;
+        const meas = words.map((word) => {
+          const text = transform(word);
+          return { text, width: ctx.measureText(text).width + Math.max(0, text.length - 1) * letterSpacing, fontSize: fs };
+        });
+        const out = []; let curLine = []; let lw = 0;
+        for (let index = 0; index < meas.length; index += 1) {
+          const item = meas[index]; const next = curLine.length ? lw + g + item.width : item.width;
+          if (curLine.length && (next > width * 0.88 || curLine.length >= 6)) { out.push({ items: curLine, width: lw }); curLine = []; lw = 0; }
+          item.index = index; item.x = 0; lw = curLine.length ? lw + g + item.width : item.width; curLine.push(item);
+        }
+        if (curLine.length) out.push({ items: curLine, width: lw });
+        return { lines: out, lineHeight: lh, gap: g };
+      };
+      let hlFontSize = fontSize;
+      let layout = layoutHighlight(hlFontSize);
+      while (layout.lines.length > MAX_HL_LINES && hlFontSize > 16) {
+        hlFontSize = Math.max(16, hlFontSize - 2);
+        layout = layoutHighlight(hlFontSize);
       }
-      if (line.length) lines.push({ items: line, width: lineWidth });
+      if (layout.lines.length > MAX_HL_LINES) {
+        const merged = layout.lines.slice(1).flatMap((l) => l.items);
+        const mergedW = merged.reduce((sum, it, i) => sum + it.width + (i > 0 ? layout.gap : 0), 0);
+        layout.lines = [layout.lines[0], { items: merged, width: mergedW }];
+      }
+      const { lines, lineHeight, gap } = layout;
+      ctx.font = `${raw.fontStyle === "italic" ? "italic " : ""}${fontWeight} ${hlFontSize}px "${fontFamily}", sans-serif`;
       const startY = (height - lines.length * lineHeight) / 2;
       const strokeWidth = raw.strokeEnabled ? Math.max(1, Number(raw.strokeWidth) || 3) : 0;
       lines.forEach((entry, lineIndex) => {

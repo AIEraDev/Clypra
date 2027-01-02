@@ -38,10 +38,16 @@ enum WhisperModelCatalog {
     }
 
     static func parseSegmentsJson(_ json: String, timelineOffsetSec: Double) -> [SubtitleCue] {
+        struct RawWord: Decodable {
+            let word: String
+            let startSec: Double
+            let endSec: Double
+        }
         struct RawSeg: Decodable {
             let startSec: Double
             let endSec: Double
             let text: String
+            let words: [RawWord]?
         }
         guard let data = json.data(using: .utf8),
               let rows = try? JSONDecoder().decode([RawSeg].self, from: data) else {
@@ -52,7 +58,20 @@ enum WhisperModelCatalog {
             guard !txt.isEmpty else { return nil }
             let s = max(0.0, timelineOffsetSec + row.startSec)
             let e = max(s + 0.25, timelineOffsetSec + row.endSec)
-            return SubtitleCue(id: "wh-\(idx)", startSec: s, endSec: e, text: txt)
+            let relWords: [CaptionWordTiming]? = row.words?.compactMap { w in
+                let wt = w.word.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !wt.isEmpty else { return nil }
+                let ws = max(0.0, w.startSec - row.startSec)
+                let we = max(ws + 0.04, w.endSec - row.startSec)
+                return CaptionWordTiming(word: wt, startSec: ws, endSec: we)
+            }
+            return SubtitleCue(
+                id: "wh-\(idx)",
+                startSec: s,
+                endSec: e,
+                text: txt,
+                words: (relWords?.isEmpty == false) ? relWords : nil
+            )
         }
     }
 }
@@ -61,7 +80,13 @@ enum WhisperModelCatalog {
 final class WhisperModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = WhisperModelManager()
 
-    @Published var selectedModelId: String = "tiny"
+    private static let selectedModelDefaultsKey = "clypra.whisper.selectedModelId"
+
+    @Published var selectedModelId: String = UserDefaults.standard.string(forKey: "clypra.whisper.selectedModelId") ?? "tiny" {
+        didSet {
+            UserDefaults.standard.set(selectedModelId, forKey: Self.selectedModelDefaultsKey)
+        }
+    }
     @Published var isDownloading: Bool = false
     @Published var downloadProgress: Double = 0
     @Published var downloadStatus: String = ""
@@ -107,6 +132,9 @@ final class WhisperModelManager: NSObject, ObservableObject, URLSessionDownloadD
             }
         }
         installedIds = found
+        if !found.isEmpty && !found.contains(selectedModelId) {
+            selectedModelId = found.contains("base") ? "base" : (found.first ?? selectedModelId)
+        }
     }
 
     func isInstalled(_ id: String) -> Bool {

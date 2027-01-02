@@ -1,11 +1,18 @@
 import Foundation
 
 /// Single timed caption cue produced by SRT/VTT import, script splitting, or manual authoring.
+struct CaptionWordTiming: Equatable, Codable {
+    var word: String
+    var startSec: Double
+    var endSec: Double
+}
+
 struct SubtitleCue: Identifiable, Equatable {
     let id: String
     var startSec: Double
     var endSec: Double
     var text: String
+    var words: [CaptionWordTiming]? = nil
 
     var durationSec: Double { max(0.4, endSec - startSec) }
 }
@@ -433,7 +440,38 @@ enum SubtitleTools {
     }
 
     /// Exact proportional word-timing highlight index matching `entry.js` `buildAutoWords()`.
-    static func resolveActiveWordIndex(text: String, localSec: Double, durationSec: Double) -> Int {
+    static func encodeWordTimings(_ words: [CaptionWordTiming]?) -> String? {
+        guard let words, !words.isEmpty,
+              let data = try? JSONEncoder().encode(words),
+              let str = String(data: data, encoding: .utf8) else { return nil }
+        return str
+    }
+
+    static func decodeWordTimings(_ json: String?) -> [CaptionWordTiming]? {
+        guard let json, !json.isEmpty, let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([CaptionWordTiming].self, from: data),
+              !decoded.isEmpty else { return nil }
+        return decoded
+    }
+
+    static func resolveActiveWordIndex(
+        text: String,
+        localSec: Double,
+        durationSec: Double,
+        wordTimings: [CaptionWordTiming]? = nil
+    ) -> Int {
+        if let timings = wordTimings, !timings.isEmpty {
+            let t = max(0.0, localSec)
+            var active = 0
+            for (idx, w) in timings.enumerated() {
+                if t + 0.02 >= w.startSec {
+                    active = idx
+                } else {
+                    break
+                }
+            }
+            return min(active, timings.count - 1)
+        }
         let tokens = text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
         guard !tokens.isEmpty else { return -1 }
         let totalWeight = tokens.reduce(0.0) { $0 + Double(max(2, $1.count)) }

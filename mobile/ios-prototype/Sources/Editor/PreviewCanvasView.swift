@@ -312,7 +312,7 @@ struct PreviewCanvasView: View {
                 let rot = Double(lt?.rotationDeg ?? kf.rotationDeg) + anim.rotationDeltaDeg
                 let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
                 let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
-                let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
+                let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec), wordTimings: SubtitleTools.decodeWordTimings(cap.captionWordsJson))
                 Group {
                     if let kineticJson = cap.textTemplateSpecJson,
                        KineticChoreographyRuntime.isKineticTemplate(rawJson: kineticJson) {
@@ -453,7 +453,7 @@ struct PreviewCanvasView: View {
                 let isSel = store.selectedClipId == cap.id
                 let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
                 let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
-                let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
+                let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec), wordTimings: SubtitleTools.decodeWordTimings(cap.captionWordsJson))
                 CanvasTransformGizmo(
                     clip: cap,
                     isSelected: isSel,

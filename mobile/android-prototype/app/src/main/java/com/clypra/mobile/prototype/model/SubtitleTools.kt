@@ -8,11 +8,18 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Single timed caption cue produced by SRT/VTT import, script splitting, or manual authoring. */
+data class CaptionWordTiming(
+    val word: String,
+    val startSec: Double,
+    val endSec: Double
+)
+
 data class SubtitleCue(
     val id: String,
     val startSec: Double,
     val endSec: Double,
-    val text: String
+    val text: String,
+    val words: List<CaptionWordTiming>? = null
 ) {
     val durationSec: Double get() = max(0.4, endSec - startSec)
 }
@@ -426,7 +433,54 @@ object SubtitleTools {
     }
 
     /** Exact proportional word-timing highlight index matching `entry.js` `buildAutoWords()`. */
-    fun resolveActiveWordIndex(text: String, localSec: Double, durationSec: Double): Int {
+    fun encodeWordTimings(words: List<CaptionWordTiming>?): String? {
+        if (words.isNullOrEmpty()) return null
+        val arr = org.json.JSONArray()
+        words.forEach { w ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("word", w.word)
+                    .put("startSec", w.startSec)
+                    .put("endSec", w.endSec)
+            )
+        }
+        return arr.toString()
+    }
+
+    fun decodeWordTimings(json: String?): List<CaptionWordTiming>? {
+        if (json.isNullOrBlank()) return null
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val word = obj.optString("word").trim()
+                    if (word.isNotEmpty()) {
+                        add(CaptionWordTiming(word, obj.optDouble("startSec", 0.0), obj.optDouble("endSec", 0.0)))
+                    }
+                }
+            }.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    fun resolveActiveWordIndex(
+        text: String,
+        localSec: Double,
+        durationSec: Double,
+        wordTimings: List<CaptionWordTiming>? = null
+    ): Int {
+        if (!wordTimings.isNullOrEmpty()) {
+            val t = localSec.coerceAtLeast(0.0)
+            var active = 0
+            for ((idx, w) in wordTimings.withIndex()) {
+                if (t + 0.02 >= w.startSec) {
+                    active = idx
+                } else {
+                    break
+                }
+            }
+            return active.coerceAtMost(wordTimings.lastIndex)
+        }
         val tokens = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return -1
         val totalWeight = tokens.sumOf { max(2, it.length) }.toDouble().coerceAtLeast(1.0)

@@ -370,15 +370,32 @@ struct CaptionsStudioSheetView: View {
             )
             if editingCaption == nil {
                 HStack(spacing: 8) {
-                    Image(systemName: "film").foregroundColor(p.accentPrimary)
-                    Text(selectedSourceClip?.name ?? "No audible clip selected")
-                        .foregroundColor(selectedSourceClip == nil ? p.textMuted : p.textPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
+                    HStack(spacing: 8) {
+                        Image(systemName: "film").foregroundColor(p.accentPrimary)
+                        Text(selectedSourceClip?.name ?? "No audible clip selected")
+                            .foregroundColor(selectedSourceClip == nil ? p.textMuted : p.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                    .font(ClypraFont.sans(12, weight: .medium))
+                    .padding(.horizontal, 11).frame(height: 38)
+                    .background(p.surfaceRaised).clipShape(RoundedRectangle(cornerRadius: 10))
+
+                    Button {
+                        showModelManagement = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .semibold))
+                            Text(whisper.isInstalled(whisper.selectedModelId) ? whisper.selectedModelId.capitalized : "Models")
+                                .font(ClypraFont.sans(11.5, weight: .semibold)).lineLimit(1)
+                        }
+                        .foregroundColor(p.textPrimary)
+                        .padding(.horizontal, 11).frame(height: 38)
+                        .background(p.surfaceRaised).clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.borderDefault.opacity(0.65), lineWidth: 0.75))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .font(ClypraFont.sans(12, weight: .medium))
-                .padding(.horizontal, 11).frame(height: 38)
-                .background(p.surfaceRaised).clipShape(RoundedRectangle(cornerRadius: 10))
             }
 
             Button {
@@ -410,13 +427,15 @@ struct CaptionsStudioSheetView: View {
                         .font(ClypraFont.sans(10, weight: .semibold)).foregroundColor(p.danger).buttonStyle(.plain)
                 }
             }
-            if let banner = statusBanner {
+            if let banner = statusBanner, !banner.isEmpty {
+                let isErr = banner.hasPrefix("Could not") || banner.hasPrefix("No speech") || banner.hasPrefix("[") || banner == whisper.lastError
                 Text(banner).font(ClypraFont.sans(10.5, weight: .medium))
-                    .foregroundColor(banner.hasPrefix("Could not") || banner.hasPrefix("No speech") ? p.danger : p.textMuted)
+                    .foregroundColor(isErr ? p.danger : p.textMuted)
                     .lineLimit(2)
-            }
-            if let error = whisper.lastError, !error.isEmpty {
-                Text(error).font(ClypraFont.sans(10)).foregroundColor(p.danger).lineLimit(2)
+            } else if let error = whisper.lastError, !error.isEmpty {
+                Text(error).font(ClypraFont.sans(10.5, weight: .medium))
+                    .foregroundColor(p.danger)
+                    .lineLimit(2)
             }
         }
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)

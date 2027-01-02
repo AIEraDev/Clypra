@@ -857,6 +857,32 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = palette.surfaceCard,
+                                border = androidx.compose.foundation.BorderStroke(0.8.dp, palette.borderDefault.copy(alpha = 0.7f)),
+                                modifier = Modifier.clickable { showModelSheet = true }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = "Change model",
+                                        tint = palette.textPrimary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (whisperInstalled) whisperModelId.replaceFirstChar { it.uppercase() } else "Models",
+                                        color = palette.textPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
 

@@ -86,6 +86,7 @@ data class Clip(
     val textTemplateControlsJson: String? = null,
     val textEffectSpecJson: String? = null,
     val captionStyleJson: String? = null,
+    val captionWordsJson: String? = null,
     val textValign: String = "center",
     val textLetterSpacing: Float = 0f,
     val textStrokeWidth: Float = 0f,

@@ -1496,6 +1496,7 @@ final class PrototypeStore: ObservableObject {
                     textTemplateSpecJson: kineticTemplateJson,
                     textTemplateControlsJson: kineticTemplateJson == nil ? nil : "{}",
                     captionStyleJson: styleJson,
+                    captionWordsJson: SubtitleTools.encodeWordTimings(cue.words),
                     catalogRevisionId: revisionId, catalogContentHash: contentHash
                 )
                 nextClips.append(clip)

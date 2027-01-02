@@ -84,5 +84,26 @@ describe("Smart NLE Caption Segmentation Engine", () => {
       maxLines: 2,
     });
     expect(cues.some((cue) => cue.text.includes("\n"))).toBe(true);
+    for (const cue of cues) {
+      expect(cue.text.split("\n").length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("never emits 3 or more lines/paragraphs even when maxLines > 2 or tokens contain newlines", () => {
+    const multilineWords: InputWordTimestamp[] = [
+      { word: "Line\none", startMs: 0, endMs: 400 },
+      { word: "line\ntwo", startMs: 420, endMs: 800 },
+      { word: "line\nthree", startMs: 820, endMs: 1200 },
+      { word: "line\nfour", startMs: 1220, endMs: 1600 },
+    ];
+    const cues = segmentWordTimestamps(multilineWords, {
+      preset: "standard",
+      maxCharsPerLine: 10,
+      maxLines: 5,
+    });
+    expect(cues.length).toBeGreaterThanOrEqual(1);
+    for (const cue of cues) {
+      expect(cue.text.split("\n").length).toBeLessThanOrEqual(2);
+    }
   });
 });

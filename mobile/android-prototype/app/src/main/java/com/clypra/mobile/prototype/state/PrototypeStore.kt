@@ -1488,6 +1488,7 @@ class PrototypeStore {
                         textContent = txt,
                         textStyle = styleLabel,
                         captionStyleJson = styleJson,
+                        captionWordsJson = com.clypra.mobile.prototype.model.SubtitleTools.encodeWordTimings(cue.words),
                         textTemplateId = if (kineticTemplateJson == null) null else "kinetic-intro-pop-v1",
                         textTemplateSpecJson = kineticTemplateJson,
                         textTemplateControlsJson = if (kineticTemplateJson == null) null else "{}",

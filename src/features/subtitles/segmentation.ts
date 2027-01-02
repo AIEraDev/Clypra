@@ -99,12 +99,22 @@ export function segmentWordTimestamps(
   const defaults = PRESET_CONFIGS[preset];
   const config = {
     maxCharsPerLine: options.maxCharsPerLine ?? defaults.maxCharsPerLine,
-    maxLines: options.maxLines ?? defaults.maxLines,
+    // Hard invariant: a single caption clip must never carry 3+ lines/paragraphs.
+    maxLines: Math.min(2, Math.max(1, options.maxLines ?? defaults.maxLines)),
     maxWordsPerCue: options.maxWordsPerCue ?? defaults.maxWordsPerCue,
     maxDurationMs: options.maxDurationMs ?? defaults.maxDurationMs,
     minDurationMs: options.minDurationMs ?? defaults.minDurationMs,
     maxGapMs: options.maxGapMs ?? defaults.maxGapMs,
   };
+
+  // Strip embedded newlines/paragraphs from individual word tokens.
+  const normalizedWords: InputWordTimestamp[] = words
+    .map((w) => ({
+      ...w,
+      word: w.word.replace(/[\r\n]+/g, " ").trim(),
+    }))
+    .filter((w) => w.word.length > 0);
+  if (normalizedWords.length === 0) return [];
 
   const cues: SegmentedSubtitleCue[] = [];
   let currentWords: InputWordTimestamp[] = [];
@@ -149,8 +159,8 @@ export function segmentWordTimestamps(
     currentWords = [];
   };
 
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
+  for (let i = 0; i < normalizedWords.length; i++) {
+    const word = normalizedWords[i];
     const prevWord = currentWords.length > 0 ? currentWords[currentWords.length - 1] : null;
 
     if (prevWord) {
@@ -214,39 +224,33 @@ export function segmentWordTimestamps(
  */
 function formatCueText(words: InputWordTimestamp[], maxCharsPerLine: number, maxLines: number): string {
   if (words.length === 0) return "";
-  if (maxLines <= 1) {
-    return words.map((w) => w.word).join(" ");
+  const cappedLines = Math.min(2, Math.max(1, maxLines));
+  const rawTokens = words
+    .map((w) => w.word.replace(/[\r\n]+/g, " ").trim())
+    .filter(Boolean);
+  if (rawTokens.length === 0) return "";
+  if (cappedLines <= 1) {
+    return rawTokens.join(" ");
   }
 
-  const rawTokens = words.map((w) => w.word);
   const totalLength = rawTokens.reduce((acc, t) => acc + t.length + 1, 0) - 1;
-
   if (totalLength <= maxCharsPerLine) {
     return rawTokens.join(" ");
   }
 
-  // 2-line balancing: find optimal split point near middle
-  const lines: string[] = [];
-  let currentLine: string[] = [];
-  let currentCount = 0;
-
-  for (let i = 0; i < rawTokens.length; i++) {
-    const token = rawTokens[i];
-    const wouldExceed = currentCount + token.length + (currentLine.length > 0 ? 1 : 0) > maxCharsPerLine;
-
-    if (wouldExceed && currentLine.length > 0 && lines.length < maxLines - 1) {
-      lines.push(currentLine.join(" "));
-      currentLine = [token];
-      currentCount = token.length;
-    } else {
-      currentLine.push(token);
-      currentCount += token.length + (currentLine.length > 1 ? 1 : 0);
+  // Balanced 2-line split: pick the word boundary closest to half the text length.
+  let bestSplit = 1;
+  let bestDiff = Number.POSITIVE_INFINITY;
+  let leftLen = 0;
+  for (let i = 0; i < rawTokens.length - 1; i++) {
+    leftLen += rawTokens[i].length + (i > 0 ? 1 : 0);
+    const rightLen = totalLength - leftLen - 1;
+    const diff = Math.abs(leftLen - rightLen);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestSplit = i + 1;
     }
   }
 
-  if (currentLine.length > 0) {
-    lines.push(currentLine.join(" "));
-  }
-
-  return lines.join("\n");
+  return `${rawTokens.slice(0, bestSplit).join(" ")}\n${rawTokens.slice(bestSplit).join(" ")}`;
 }
