@@ -43,6 +43,7 @@ class ClypraEngine {
         durationSecs: Double,
         language: String?
     ): String?
+    private external fun nativeCancelTranscribe()
     private external fun nativeLoadLutRgba8(lutKey: String): ByteArray?
 
     private var handle: Long = 0L
@@ -125,6 +126,10 @@ class ClypraEngine {
     ): String? {
         if (!isLoaded) return null
         return nativeTranscribeJson(modelPath, mediaPath, startSecs, durationSecs, language)
+    }
+
+    fun cancelTranscribe() {
+        if (isLoaded) nativeCancelTranscribe()
     }
 
     /**

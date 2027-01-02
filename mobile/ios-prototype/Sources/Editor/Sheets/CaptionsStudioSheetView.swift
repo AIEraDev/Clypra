@@ -398,24 +398,40 @@ struct CaptionsStudioSheetView: View {
                 }
             }
 
-            Button {
-                if editingCaption != nil { handlePrimaryApply() }
-                else if whisper.isInstalled(whisper.selectedModelId) { generateCaptions() }
-                else { showModelManagement = true }
-            } label: {
-                HStack(spacing: 7) {
-                    if whisper.isTranscribing { ProgressView().tint(p.accentOnPrimary) }
-                    else { Image(systemName: editingCaption != nil ? "checkmark" : (whisper.isInstalled(whisper.selectedModelId) ? "waveform.badge.mic" : "slider.horizontal.3" )).font(.system(size: 13, weight: .bold)) }
-                    Text(editingCaption != nil ? "Save Caption" : (whisper.isTranscribing ? "Generating captions…" : (whisper.isInstalled(whisper.selectedModelId) ? "Generate captions" : "Manage model")))
-                        .font(ClypraFont.sans(13, weight: .bold))
+            HStack(spacing: 8) {
+                Button {
+                    if editingCaption != nil { handlePrimaryApply() }
+                    else if whisper.isInstalled(whisper.selectedModelId) { generateCaptions() }
+                    else { showModelManagement = true }
+                } label: {
+                    HStack(spacing: 7) {
+                        if whisper.isTranscribing { ProgressView().tint(p.accentOnPrimary) }
+                        else { Image(systemName: editingCaption != nil ? "checkmark" : (whisper.isInstalled(whisper.selectedModelId) ? "waveform.badge.mic" : "slider.horizontal.3" )).font(.system(size: 13, weight: .bold)) }
+                        Text(editingCaption != nil ? "Save Caption" : (whisper.isTranscribing ? "Generating captions…" : (whisper.isInstalled(whisper.selectedModelId) ? "Generate captions" : "Manage model")))
+                            .font(ClypraFont.sans(13, weight: .bold))
+                    }
+                    .foregroundColor(p.accentOnPrimary)
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(editingCaption != nil || (selectedSourceClip != nil && whisper.isInstalled(whisper.selectedModelId) && !whisper.isTranscribing) ? p.accentPrimary : p.textMuted.opacity(0.38))
+                    .clipShape(RoundedRectangle(cornerRadius: 11))
                 }
-                .foregroundColor(p.accentOnPrimary)
-                .frame(maxWidth: .infinity).frame(height: 44)
-                .background(editingCaption != nil || (selectedSourceClip != nil && whisper.isInstalled(whisper.selectedModelId) && !whisper.isTranscribing) ? p.accentPrimary : p.textMuted.opacity(0.38))
-                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .buttonStyle(.plain)
+                .disabled(editingCaption == nil && whisper.isInstalled(whisper.selectedModelId) && (selectedSourceClip == nil || whisper.isTranscribing))
+
+                if whisper.isTranscribing {
+                    Button {
+                        whisper.cancelTranscription()
+                    } label: {
+                        Text("Cancel")
+                            .font(ClypraFont.sans(12.5, weight: .bold))
+                            .foregroundColor(p.danger)
+                            .padding(.horizontal, 14).frame(height: 44)
+                            .background(p.surfaceRaised).clipShape(RoundedRectangle(cornerRadius: 11))
+                            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(p.danger.opacity(0.45), lineWidth: 0.9))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(editingCaption == nil && whisper.isInstalled(whisper.selectedModelId) && (selectedSourceClip == nil || whisper.isTranscribing))
 
             if whisper.isDownloading {
                 HStack(spacing: 7) {

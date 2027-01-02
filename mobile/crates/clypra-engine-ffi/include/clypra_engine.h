@@ -172,6 +172,9 @@ int32_t clypra_engine_transcribe_json(
     char **out_error
 );
 
+/** Requests immediate cancellation of any in-flight Whisper transcription. */
+void clypra_engine_cancel_transcribe(void);
+
 /**
  * Resolves a `"builtin:<id>"` preset or custom `.cube` file path (<= 8 MB) into packed
  * RGBA8 3D LUT bytes (`size * size * size * 4`, R-fastest, G-mid, B-slowest).

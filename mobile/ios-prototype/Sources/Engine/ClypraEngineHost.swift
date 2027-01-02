@@ -208,6 +208,11 @@ public final class ClypraEngineHost: @unchecked Sendable {
         return samples
     }
 
+    /// Requests immediate cancellation of any in-flight Whisper transcription.
+    static func cancelTranscribe() {
+        clypra_engine_cancel_transcribe()
+    }
+
     /// Calls shared Rust on-device Whisper transcription (`clypra_engine_transcribe_json`).
     static func transcribeJson(
         modelPath: String,

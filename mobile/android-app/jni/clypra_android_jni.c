@@ -330,6 +330,13 @@ Java_com_clypra_mobile_app_ClypraEngine_nativeTranscribeJson(
     return out;
 }
 
+JNIEXPORT void JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeCancelTranscribe(JNIEnv *env, jobject thiz) {
+    (void)env;
+    (void)thiz;
+    clypra_engine_cancel_transcribe();
+}
+
 JNIEXPORT jbyteArray JNICALL
 Java_com_clypra_mobile_app_ClypraEngine_nativeLoadLutRgba8(
     JNIEnv *env, jobject thiz, jstring lut_key

@@ -183,6 +183,11 @@ object WhisperModelManager {
         }
     }
 
+    fun cancelTranscription() {
+        cancelFlag.set(true)
+        ClypraEngine().cancelTranscribe()
+    }
+
     suspend fun transcribe(
         context: Context,
         modelId: String,

@@ -176,6 +176,10 @@ final class WhisperModelManager: NSObject, ObservableObject, URLSessionDownloadD
         refreshInstalled()
     }
 
+    func cancelTranscription() {
+        ClypraEngineHost.cancelTranscribe()
+    }
+
     func transcribe(clip: Clip, language: String? = nil) async -> Result<[SubtitleCue], ClypraBridgeError> {
         guard let spec = WhisperModelCatalog.spec(for: selectedModelId),
               isInstalled(spec.id) else {

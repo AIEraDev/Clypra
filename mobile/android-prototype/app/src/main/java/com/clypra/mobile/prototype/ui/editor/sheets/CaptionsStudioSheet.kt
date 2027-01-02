@@ -944,6 +944,15 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                         }
                     }
 
+                    if (whisperTranscribing) {
+                        androidx.compose.material3.TextButton(
+                            onClick = { WhisperModelManager.cancelTranscription() },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text("Cancel generation", color = palette.danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
                     statusBanner?.let { banner ->
                         Text(banner, color = palette.textMuted, fontSize = 10.5.sp, maxLines = 2)
                     }
