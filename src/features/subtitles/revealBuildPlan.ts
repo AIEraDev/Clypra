@@ -12,6 +12,10 @@ import { captionPlanHash } from "@/core/captions/captionOwnership";
 const TRANSPARENT = "rgba(0,0,0,0)";
 const STORYBOARD_SPRING = { stiffness: 50, damping: 9, mass: 1 } as const;
 const RISE_FRACTION = 0.028;
+// Compatibility bridge: local @clypra-studio/engine 2.5.0 defines rise-settle
+// and text.motion.riseSettle, while the published npm tarball lags behind.
+const RISE_SETTLE_CAPABILITY =
+  "text.motion.riseSettle" as ResolvedChoreographyPlan["optionalCapabilities"][number];
 
 export interface RevealBuildPage {
   id: string;
@@ -222,9 +226,15 @@ export function solveRevealBuildPages(
     });
     const fadeMotion = { ...template.motion, inStyle: "fade" as const, outStyle: "fade" as const,
       blurInFraction: 0, maxBlurPaddingFraction: 0 };
-    const riseMotion = { ...template.motion, inStyle: "rise-settle" as const, outStyle: "fade" as const,
-      spring: { ...STORYBOARD_SPRING }, riseFraction: RISE_FRACTION,
-      blurInFraction: 0, maxBlurPaddingFraction: 0 };
+    const riseMotion = {
+      ...template.motion,
+      inStyle: "rise-settle",
+      outStyle: "fade",
+      spring: { ...STORYBOARD_SPRING },
+      riseFraction: RISE_FRACTION,
+      blurInFraction: 0,
+      maxBlurPaddingFraction: 0,
+    } as ResolvedBeat["motion"];
     const makeBeat = (beatId: string, spans: ResolvedBeat["spans"],
       startTicks: number, endTicks: number, inDurationTicks: number, outDurationTicks: number,
       motion: ResolvedBeat["motion"], wordRange: [number, number]): ResolvedBeat => {
@@ -276,8 +286,8 @@ export function solveRevealBuildPages(
     }
     wordOffset += tokens.length;
   }
-  const optionalCapabilities = base.optionalCapabilities.includes("text.motion.riseSettle")
+  const optionalCapabilities = base.optionalCapabilities.includes(RISE_SETTLE_CAPABILITY)
     ? base.optionalCapabilities
-    : [...base.optionalCapabilities, "text.motion.riseSettle" as const];
+    : [...base.optionalCapabilities, RISE_SETTLE_CAPABILITY];
   return { ...base, beats, optionalCapabilities };
 }
