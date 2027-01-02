@@ -283,6 +283,8 @@ enum RemoteCatalogClient {
         return dir
     }
 
+    private static var downloadedTransitionsCache: [CatalogItem]? = nil
+
     private static var downloadedTransitionsFile: URL? {
         cacheDir?.appendingPathComponent("transitions_downloaded.json")
     }
@@ -307,13 +309,20 @@ enum RemoteCatalogClient {
         }
         if let data = try? JSONSerialization.data(withJSONObject: ["transitions": arr]) {
             try? data.write(to: file, options: .atomic)
+            downloadedTransitionsCache = current
         }
     }
 
     static func loadDownloadedTransitions() -> [CatalogItem] {
+        if let cached = downloadedTransitionsCache { return cached }
         guard let file = downloadedTransitionsFile,
-              let data = try? Data(contentsOf: file) else { return [] }
-        return parse(kind: .transition, data: data)
+              let data = try? Data(contentsOf: file) else {
+            downloadedTransitionsCache = []
+            return []
+        }
+        let parsed = parse(kind: .transition, data: data)
+        downloadedTransitionsCache = parsed
+        return parsed
     }
 
     static func endpoint(for kind: CatalogKind) -> String? {

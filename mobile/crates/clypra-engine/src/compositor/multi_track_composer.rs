@@ -282,6 +282,7 @@ pub struct LayerUniforms {
 }
 
 /// A single renderable layer on the timeline.
+#[derive(Clone)]
 pub struct CompositeLayer<'a> {
     pub texture_view: &'a wgpu::TextureView,
     pub lut: Option<&'a GpuLut3D>,

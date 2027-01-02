@@ -859,14 +859,54 @@ impl Engine {
         let active_transition = scene.as_ref().and_then(|s| s.project.transition.as_ref());
         #[cfg(feature = "ffmpeg")]
         let transition_pair = active_transition.and_then(|tr| {
-            let from = decoded_layers.iter().find(|l| l.layer_id == tr.outgoing_layer)?;
-            let to = decoded_layers.iter().find(|l| l.layer_id == tr.incoming_layer)?;
+            let from_idx = decoded_layers.iter().position(|l| l.layer_id == tr.outgoing_layer)?;
+            let to_idx = decoded_layers.iter().position(|l| l.layer_id == tr.incoming_layer)?;
             let aspect = (w as f32).max(1.0) / (h as f32).max(1.0);
-            Some((from, to, transition_uniforms_from_snapshot(tr, aspect)))
+            Some((from_idx, to_idx, transition_uniforms_from_snapshot(tr, aspect)))
         });
         #[cfg(feature = "ffmpeg")]
-        if let Some((from, to, uniforms)) = transition_pair {
-            presenter.present_transition(&gpu, &composer, &from.view, &to.view, &uniforms, clear)?;
+        if let Some((from_idx, to_idx, uniforms)) = transition_pair {
+            // Composite outgoing & incoming layers into canvas-sized intermediate textures
+            // first so aspect ratio, letterboxing, rotation, flip, scale, and filters match
+            // normal single-layer rendering (never stretch raw decoded frames edge-to-edge).
+            let fmt = presenter.format();
+            let tex_desc = |label| wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: w.max(1),
+                    height: h.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: fmt,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            };
+            let from_tex = gpu.device.create_texture(&tex_desc("Mobile Transition From"));
+            let to_tex = gpu.device.create_texture(&tex_desc("Mobile Transition To"));
+            let from_view = from_tex.create_view(&wgpu::TextureViewDescriptor::default());
+            let to_view = to_tex.create_view(&wgpu::TextureViewDescriptor::default());
+            let mut from_layer = composite_layers[from_idx].clone();
+            from_layer.opacity = 1.0;
+            let mut to_layer = composite_layers[to_idx].clone();
+            to_layer.opacity = 1.0;
+            let _ = composer.composite_layers(
+                &gpu.device,
+                &gpu.queue,
+                &from_view,
+                std::slice::from_ref(&from_layer),
+                Some(clear),
+            );
+            let _ = composer.composite_layers(
+                &gpu.device,
+                &gpu.queue,
+                &to_view,
+                std::slice::from_ref(&to_layer),
+                Some(clear),
+            );
+            presenter.present_transition(&gpu, &composer, &from_view, &to_view, &uniforms, clear)?;
         } else {
             presenter.present_layers(&gpu, &composer, &composite_layers, clear)?;
         }

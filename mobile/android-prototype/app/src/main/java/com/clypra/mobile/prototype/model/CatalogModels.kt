@@ -255,6 +255,8 @@ object RemoteCatalogClient {
         cacheDir = dir
     }
 
+    @Volatile private var downloadedTransitionsCache: List<CatalogItem>? = null
+
     private fun downloadedTransitionsFile(): File? = cacheDir?.let { File(it, "transitions_downloaded.json") }
 
     @Synchronized
@@ -280,18 +282,22 @@ object RemoteCatalogClient {
             val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeText(JSONObject().put("transitions", arr).toString())
             if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true).also { tmp.delete() }
+            downloadedTransitionsCache = current
             android.util.Log.i("ClypraTransitions", "transitions_download_saved id=${item.id} total=${current.size}")
         }
     }
 
     @Synchronized
     fun loadDownloadedTransitions(): List<CatalogItem> {
+        downloadedTransitionsCache?.let { return it }
         val file = downloadedTransitionsFile() ?: return emptyList()
-        if (!file.exists()) return emptyList()
-        return runCatching {
-            val raw = file.readText()
-            parse(CatalogKind.TRANSITION, raw)
-        }.getOrDefault(emptyList())
+        val parsed = if (!file.exists()) {
+            emptyList()
+        } else {
+            runCatching { parse(CatalogKind.TRANSITION, file.readText()) }.getOrDefault(emptyList())
+        }
+        downloadedTransitionsCache = parsed
+        return parsed
     }
 
     fun isTransitionDownloaded(id: String): Boolean =
