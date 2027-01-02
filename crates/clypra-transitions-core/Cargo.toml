@@ -1,0 +1,7 @@
+[package]
+name = "clypra-transitions-core"
+version = "0.1.0"
+edition = "2021"
+description = "Canonical GPU transition key-to-uniform mapping shared by desktop and mobile."
+
+[dependencies]

@@ -1054,6 +1054,7 @@ dependencies = [
  "bytemuck",
  "clypra-captions-core",
  "clypra-native-core",
+ "clypra-transitions-core",
  "cpal",
  "crabcamera",
  "crossbeam",
@@ -1129,6 +1130,10 @@ dependencies = [
  "sha2 0.10.9",
  "woff2-patched",
 ]
+
+[[package]]
+name = "clypra-transitions-core"
+version = "0.1.0"
 
 [[package]]
 name = "cmake"

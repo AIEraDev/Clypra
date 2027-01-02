@@ -868,43 +868,17 @@ fn build_native_composite_layers_with_crop<'a>(
 }
 
 fn transition_uniforms(transition: &TransitionSnapshot) -> TransitionUniforms {
-    let (transition_type, angle_rad) = match transition.transition_type.as_str() {
-        "wipe-left" => (1, std::f32::consts::PI),
-        "wipe-right" => (1, 0.0),
-        "wipe-up" => (1, -std::f32::consts::FRAC_PI_2),
-        "wipe-down" => (1, std::f32::consts::FRAC_PI_2),
-        "wipe-diagonal" => (1, std::f32::consts::FRAC_PI_4),
-        "slide-left" => (4, 0.0),
-        "slide-right" => (5, 0.0),
-        "slide-up" => (6, 0.0),
-        "slide-down" => (7, 0.0),
-        "zoom-blur" => (2, 0.0),
-        "iris-wipe" => (3, 0.0),
-        "fade-through-color" => (8, 0.0),
-        "blur-fade" => (9, 0.0),
-        "glitch" => (10, 0.0),
-        "rgb-split" | "chromatic" => (11, 0.0),
-        "film-burn" => (12, 0.0),
-        "light-leak" => (13, 0.0),
-        "whip-pan" => (14, 0.0),
-        "wipe-clockwise" => (15, 0.0),
-        "circle-wipe" => (16, 0.0),
-        "diamond-wipe" => (17, 0.0),
-        "rectangle-wipe" => (18, 0.0),
-        "zoom-in" => (19, 0.0),
-        "zoom-out" => (20, 0.0),
-        _ => (0, 0.0),
-    };
+    let resolved = clypra_transitions_core::resolve_transition(&transition.transition_type);
     TransitionUniforms {
         progress: transition.progress.clamp(0.0, 1.0),
-        transition_type,
+        transition_type: resolved.transition_type,
         feather: transition.feather.clamp(0.0, 1.0),
-        angle_rad,
+        angle_rad: resolved.angle_rad,
         blur_strength: transition.intensity.max(0.0),
         // Reuse the padding slot as the shader aspect-ratio uniform while
         // preserving the existing Rust struct/test field contract.
         _pad0: 16.0 / 9.0,
-        fade_color: transition.fade_color.unwrap_or([0.0, 0.0, 0.0, 1.0]),
+        fade_color: transition.fade_color.unwrap_or(resolved.default_fade_color),
         ..TransitionUniforms::default()
     }
 }

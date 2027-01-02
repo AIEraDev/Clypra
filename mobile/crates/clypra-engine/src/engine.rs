@@ -1586,39 +1586,13 @@ fn transition_uniforms_from_snapshot(
     t: &clypra_engine_api::TransitionSnapshot,
     aspect_ratio: f32,
 ) -> crate::compositor::TransitionUniforms {
-    let key = t.transition_type.trim().to_ascii_lowercase();
-    let transition_type = match key.as_str() {
-        "cross-dissolve" | "cross_dissolve" | "crossdissolve" | "dissolve"
-        | "tr-cross-dissolve" | "cross-dissolve-smooth" => 0,
-        "wipe" | "directional-wipe" | "directional_wipe" => 1,
-        "zoom-blur" | "zoom_blur" => 2,
-        "iris" | "iris-wipe" => 3,
-        "slide-left" | "slide_left" => 4,
-        "slide-right" | "slide_right" => 5,
-        "slide-up" | "slide_up" => 6,
-        "slide-down" | "slide_down" => 7,
-        "fade-through-color" | "dip-to-black" | "dip-to-white" => 8,
-        "blur-fade" | "blur_fade" => 9,
-        "glitch" | "glitch-cut" => 10,
-        "rgb-split" | "rgb_split" => 11,
-        "film-burn" | "film_burn" => 12,
-        "light-leak" | "light_leak" => 13,
-        "whip-pan" | "whip_pan" | "whip-pan-fast" => 14,
-        "clock-wipe" | "clock_wipe" => 15,
-        "zoom-in" | "zoom_in" => 19,
-        "zoom-out" | "zoom_out" => 20,
-        _ => 0,
-    };
-    let fade_color = t.fade_color.unwrap_or(if key == "dip-to-white" {
-        [1.0, 1.0, 1.0, 1.0]
-    } else {
-        [0.0, 0.0, 0.0, 1.0]
-    });
+    let resolved = clypra_transitions_core::resolve_transition(&t.transition_type);
+    let fade_color = t.fade_color.unwrap_or(resolved.default_fade_color);
     crate::compositor::TransitionUniforms {
         progress: t.progress.clamp(0.0, 1.0),
-        transition_type,
+        transition_type: resolved.transition_type,
         feather: t.feather.clamp(0.0, 1.0),
-        angle_rad: 0.0,
+        angle_rad: resolved.angle_rad,
         blur_strength: (0.25 * t.intensity.clamp(0.0, 2.0)).max(0.0),
         _pad0: aspect_ratio.max(0.01),
         _pad1: 0.0,
