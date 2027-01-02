@@ -6,6 +6,7 @@ struct CatalogBrowserSheetView: View {
     @State private var selectedCategory: String = "All"
     @State private var detent: PresentationDetent = .medium
     @State private var keepOpenForPreview: Bool = true
+    @State private var transitionDurationDraft: Double = 0.6
 
     private let quickKinds: [(CatalogKind, String)] = [
         (.filter, "Filters"),
@@ -266,6 +267,55 @@ struct CatalogBrowserSheetView: View {
                     .padding(.bottom, 12)
                 }
             }
+
+            if kind == .transition, let appliedTransition = activeClip?.transitionAfter, !appliedTransition.isEmpty {
+                let presets: [Double] = [0.3, 0.6, 1.0, 1.5]
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("Duration · \(appliedTransition)")
+                            .font(ClypraFont.sans(12.5, weight: .semibold))
+                            .foregroundColor(p.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(String(format: "%.1fs", transitionDurationDraft))
+                            .font(ClypraFont.sans(12.5, weight: .bold))
+                            .foregroundColor(p.accentPrimary)
+                    }
+                    Slider(
+                        value: $transitionDurationDraft,
+                        in: 0.2...2.0,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                store.updateTransitionDuration(transitionDurationDraft)
+                            }
+                        }
+                    )
+                    .tint(p.accentPrimary)
+                    HStack(spacing: 8) {
+                        ForEach(presets, id: \.self) { preset in
+                            let selected = abs(transitionDurationDraft - preset) < 0.04
+                            Button {
+                                transitionDurationDraft = preset
+                                store.updateTransitionDuration(preset)
+                            } label: {
+                                Text(String(format: "%.1fs", preset))
+                                    .font(ClypraFont.sans(11.5, weight: .semibold))
+                                    .foregroundColor(selected ? Color.black : p.textPrimary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(selected ? p.accentPrimary : p.surfaceCard)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(p.surfaceRaised.opacity(0.92))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .padding(.top, 4)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
@@ -275,6 +325,13 @@ struct CatalogBrowserSheetView: View {
         .presentationDragIndicator(.hidden)
         .onAppear {
             detent = supportsLiveAudition ? .medium : .large
+            transitionDurationDraft = min(max(activeClip?.transitionDurationSec ?? 0.6, 0.2), 2.0)
+        }
+        .onChange(of: activeClip?.id) { _, _ in
+            transitionDurationDraft = min(max(activeClip?.transitionDurationSec ?? 0.6, 0.2), 2.0)
+        }
+        .onChange(of: activeClip?.transitionDurationSec) { _, newValue in
+            transitionDurationDraft = min(max(newValue ?? 0.6, 0.2), 2.0)
         }
         .task(id: "\(store.activeCatalogKind.rawValue)-\(store.effectiveIsOnline)") {
             selectedCategory = "All"

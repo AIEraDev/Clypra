@@ -44,16 +44,21 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -424,6 +429,88 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                                 store.applyCatalogItem(item)
                                 if (!supportsLiveAudition || !keepOpenForPreview) {
                                     store.activeSheet = EditorSheet.NONE
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val appliedTransition = activeClip?.transitionAfter
+            if (kind == CatalogKind.TRANSITION && !appliedTransition.isNullOrBlank()) {
+                val savedDuration = (activeClip.transitionDurationSec ?: 0.6).coerceIn(0.2, 2.0).toFloat()
+                var draftDuration by remember(activeClip.id, savedDuration) { mutableFloatStateOf(savedDuration) }
+                val presets = listOf(0.3f, 0.6f, 1.0f, 1.5f)
+                Surface(
+                    color = palette.surfaceRaised.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Duration · $appliedTransition",
+                                color = palette.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "${(draftDuration * 10f).roundToInt() / 10.0}s",
+                                color = palette.accentPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Slider(
+                            value = draftDuration,
+                            onValueChange = { draftDuration = it },
+                            onValueChangeFinished = {
+                                val snapped = ((draftDuration * 20f).roundToInt() / 20.0).coerceIn(0.2, 2.0)
+                                draftDuration = snapped.toFloat()
+                                store.updateTransitionDuration(snapped)
+                            },
+                            valueRange = 0.2f..2.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = palette.accentPrimary,
+                                activeTrackColor = palette.accentPrimary,
+                                inactiveTrackColor = palette.surfaceCard
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            presets.forEach { preset ->
+                                val selected = abs(draftDuration - preset) < 0.04f
+                                Surface(
+                                    color = if (selected) palette.accentPrimary else palette.surfaceCard,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            draftDuration = preset
+                                            store.updateTransitionDuration(preset.toDouble())
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "${preset}s",
+                                            color = if (selected) Color.Black else palette.textPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }

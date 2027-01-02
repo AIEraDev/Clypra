@@ -1495,21 +1495,37 @@ class CatalogRepository {
         return match?.params?.takeIf { it.isNotEmpty() }
     }
 
+    private var lastOfflineTransitionLogCount: Int = -1
+
     fun fetch(kind: CatalogKind, isOnline: Boolean, includeBuiltIn: Boolean = true): CatalogFetchResult {
         if (kind == CatalogKind.TRANSITION) {
-            val localValidationItem = CatalogItem(
-                id = "slide-left",
-                kind = CatalogKind.TRANSITION,
-                category = "Slide",
-                title = "Slide Left",
-                revisionId = "local-v1",
-                contentHash = "local:slide-left",
-                colorSeedHex = 0xFF2563EB,
-                isBuiltIn = true,
-                isFromApi = false,
-                durationSec = 0.6,
-                renderer = "slide-left",
-                easing = "ease-in-out"
+            val localPack = listOf(
+                // Slide all sides
+                CatalogItem("slide-left", CatalogKind.TRANSITION, "Slide", "Slide Left", "local-v1", "local:slide-left", 0xFF2563EB, isBuiltIn = true, durationSec = 0.6, renderer = "slide-left", easing = "ease-in-out"),
+                CatalogItem("slide-right", CatalogKind.TRANSITION, "Slide", "Slide Right", "local-v1", "local:slide-right", 0xFF2563EB, isBuiltIn = true, durationSec = 0.6, renderer = "slide-right", easing = "ease-in-out"),
+                CatalogItem("slide-up", CatalogKind.TRANSITION, "Slide", "Slide Up", "local-v1", "local:slide-up", 0xFF2563EB, isBuiltIn = true, durationSec = 0.6, renderer = "slide-up", easing = "ease-in-out"),
+                CatalogItem("slide-down", CatalogKind.TRANSITION, "Slide", "Slide Down", "local-v1", "local:slide-down", 0xFF2563EB, isBuiltIn = true, durationSec = 0.6, renderer = "slide-down", easing = "ease-in-out"),
+                // Fade & Wipe all sides
+                CatalogItem("wipe-left", CatalogKind.TRANSITION, "Wipe", "Wipe Left", "local-v1", "local:wipe-left", 0xFF0E7490, isBuiltIn = true, durationSec = 0.6, renderer = "wipe-left", easing = "ease-in-out"),
+                CatalogItem("wipe-right", CatalogKind.TRANSITION, "Wipe", "Wipe Right", "local-v1", "local:wipe-right", 0xFF0E7490, isBuiltIn = true, durationSec = 0.6, renderer = "wipe-right", easing = "ease-in-out"),
+                CatalogItem("wipe-up", CatalogKind.TRANSITION, "Wipe", "Wipe Up", "local-v1", "local:wipe-up", 0xFF0E7490, isBuiltIn = true, durationSec = 0.6, renderer = "wipe-up", easing = "ease-in-out"),
+                CatalogItem("wipe-down", CatalogKind.TRANSITION, "Wipe", "Wipe Down", "local-v1", "local:wipe-down", 0xFF0E7490, isBuiltIn = true, durationSec = 0.6, renderer = "wipe-down", easing = "ease-in-out"),
+                CatalogItem("wipe-diagonal", CatalogKind.TRANSITION, "Wipe", "Wipe Diagonal", "local-v1", "local:wipe-diagonal", 0xFF0E7490, isBuiltIn = true, durationSec = 0.6, renderer = "wipe-diagonal", easing = "ease-in-out"),
+                CatalogItem("dip-to-black", CatalogKind.TRANSITION, "Fade", "Fade Black", "local-v1", "local:dip-to-black", 0xFF334155, isBuiltIn = true, durationSec = 0.7, renderer = "dip-to-black", easing = "ease-in-out"),
+                CatalogItem("dip-to-white", CatalogKind.TRANSITION, "Fade", "Fade White", "local-v1", "local:dip-to-white", 0xFF475569, isBuiltIn = true, durationSec = 0.7, renderer = "dip-to-white", easing = "ease-in-out"),
+                CatalogItem("blur-fade", CatalogKind.TRANSITION, "Fade", "Blur Fade", "local-v1", "local:blur-fade", 0xFF3B5B9A, isBuiltIn = true, durationSec = 0.6, renderer = "blur-fade", easing = "ease-in-out"),
+                // Broken / stylized
+                CatalogItem("glitch", CatalogKind.TRANSITION, "Broken", "Glitch", "local-v1", "local:glitch", 0xFF7C3AED, isBuiltIn = true, durationSec = 0.45, renderer = "glitch", easing = "linear"),
+                CatalogItem("rgb-split", CatalogKind.TRANSITION, "Broken", "RGB Split", "local-v1", "local:rgb-split", 0xFF9333EA, isBuiltIn = true, durationSec = 0.5, renderer = "rgb-split", easing = "ease-in-out"),
+                CatalogItem("film-burn", CatalogKind.TRANSITION, "Broken", "Film Burn", "local-v1", "local:film-burn", 0xFFB45309, isBuiltIn = true, durationSec = 0.6, renderer = "film-burn", easing = "ease-in-out"),
+                CatalogItem("light-leak", CatalogKind.TRANSITION, "Broken", "Light Leak", "local-v1", "local:light-leak", 0xFFD97706, isBuiltIn = true, durationSec = 0.6, renderer = "light-leak", easing = "ease-in-out"),
+                CatalogItem("whip-pan", CatalogKind.TRANSITION, "Broken", "Whip Pan", "local-v1", "local:whip-pan", 0xFF0F766E, isBuiltIn = true, durationSec = 0.35, renderer = "whip-pan", easing = "ease-out"),
+                CatalogItem("zoom-blur", CatalogKind.TRANSITION, "Broken", "Zoom Blur", "local-v1", "local:zoom-blur", 0xFF4F46E5, isBuiltIn = true, durationSec = 0.5, renderer = "zoom-blur", easing = "ease-in-out"),
+                CatalogItem("circle-wipe", CatalogKind.TRANSITION, "Shape", "Circle Wipe", "local-v1", "local:circle-wipe", 0xFF0284C7, isBuiltIn = true, durationSec = 0.6, renderer = "circle-wipe", easing = "ease-in-out"),
+                CatalogItem("diamond-wipe", CatalogKind.TRANSITION, "Shape", "Diamond Wipe", "local-v1", "local:diamond-wipe", 0xFF0284C7, isBuiltIn = true, durationSec = 0.6, renderer = "diamond-wipe", easing = "ease-in-out"),
+                CatalogItem("wipe-clockwise", CatalogKind.TRANSITION, "Shape", "Clock Wipe", "local-v1", "local:wipe-clockwise", 0xFF0284C7, isBuiltIn = true, durationSec = 0.6, renderer = "wipe-clockwise", easing = "ease-in-out"),
+                CatalogItem("zoom-in", CatalogKind.TRANSITION, "Zoom", "Zoom In", "local-v1", "local:zoom-in", 0xFF4338CA, isBuiltIn = true, durationSec = 0.5, renderer = "zoom-in", easing = "ease-in-out"),
+                CatalogItem("zoom-out", CatalogKind.TRANSITION, "Zoom", "Zoom Out", "local-v1", "local:zoom-out", 0xFF4338CA, isBuiltIn = true, durationSec = 0.5, renderer = "zoom-out", easing = "ease-in-out")
             )
             val downloaded = RemoteCatalogClient.loadDownloadedTransitions()
             downloaded.forEach { cachedIds.add(it.id) }
@@ -1519,24 +1535,30 @@ class CatalogRepository {
                     remoteItemsByKind[kind] = it
                 }
                 val isLive = inMemory != null && remote.isNotEmpty()
-                val merged = if (remote.any { it.id == localValidationItem.id }) remote else listOf(localValidationItem) + remote
-                android.util.Log.i("ClypraTransitions", "transitions_fetch_online count=${merged.size} downloaded=${downloaded.size} live=$isLive")
+                val remoteIds = remote.map { it.id }.toSet()
+                val merged = localPack + remote.filter { it.id !in localPack.map { l -> l.id }.toSet() }
+                if (remoteIds.isNotEmpty()) {
+                    android.util.Log.i("ClypraTransitions", "transitions_fetch_online count=${merged.size} downloaded=${downloaded.size} live=$isLive")
+                }
                 return CatalogFetchResult(
                     items = merged,
                     isFromOfflineCache = false,
                     isLiveApi = isLive,
-                    hasCachedRemote = merged.isNotEmpty(),
-                    message = if (remote.isEmpty()) "Loading transitions from API…" else null
+                    hasCachedRemote = merged.isNotEmpty()
                 )
             } else {
-                val offline = if (downloaded.any { it.id == localValidationItem.id }) downloaded else listOf(localValidationItem) + downloaded
-                android.util.Log.i("ClypraTransitions", "transitions_fetch_offline count=${offline.size}")
+                val localIds = localPack.map { it.id }.toSet()
+                val offline = localPack + downloaded.filter { it.id !in localIds }
+                if (offline.size != lastOfflineTransitionLogCount) {
+                    lastOfflineTransitionLogCount = offline.size
+                    android.util.Log.i("ClypraTransitions", "transitions_fetch_offline count=${offline.size}")
+                }
                 return CatalogFetchResult(
                     items = offline,
                     isFromOfflineCache = true,
                     isLiveApi = false,
                     hasCachedRemote = offline.isNotEmpty(),
-                    message = "Offline — showing ${offline.size} available transition${if (offline.size == 1) "" else "s"}."
+                    message = "Offline — showing ${offline.size} available transitions."
                 )
             }
         }

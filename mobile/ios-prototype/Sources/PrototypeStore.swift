@@ -1696,6 +1696,18 @@ final class PrototypeStore: ObservableObject {
         }
     }
 
+    func updateTransitionDuration(_ durationSec: Double) {
+        guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) else { return }
+        let clamped = min(max(durationSec, 0.2), 2.0)
+        executeCommand("Transition Duration") { tracks, clips in
+            (tracks, clips.map { c in
+                var copy = c
+                if copy.id == target.id { copy.transitionDurationSec = clamped }
+                return copy
+            })
+        }
+    }
+
     func applyCatalogItem(_ item: CatalogItem) {
         catalogRepo.markCached(item)
         switch item.kind {

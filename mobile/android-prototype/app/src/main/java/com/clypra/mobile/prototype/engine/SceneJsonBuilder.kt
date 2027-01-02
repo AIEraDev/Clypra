@@ -322,7 +322,7 @@ object SceneJsonBuilder {
             if (abs(b.startTimeSec - joinTime) > 0.25) continue
             val item = catalogRepo?.fetch(CatalogKind.TRANSITION, false, includeBuiltIn = false)
                 ?.items?.firstOrNull { it.title == trRaw || it.id == trRaw }
-            val dur = (item?.durationSec ?: 0.6).coerceIn(0.1, min(a.durationSec, b.durationSec))
+            val dur = (a.transitionDurationSec ?: item?.durationSec ?: 0.6).coerceIn(0.15, min(a.durationSec, b.durationSec))
             val half = dur * 0.5
             if (timeSec < joinTime - half || timeSec > joinTime + half) continue
             val linearT = ((timeSec - (joinTime - half)) / dur).toFloat().coerceIn(0f, 1f)

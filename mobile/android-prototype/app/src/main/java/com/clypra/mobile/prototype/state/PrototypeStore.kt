@@ -1691,6 +1691,14 @@ class PrototypeStore {
         }
     }
 
+    fun updateTransitionDuration(durationSec: Double) {
+        val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO } ?: return
+        val clamped = durationSec.coerceIn(0.2, 2.0)
+        executeCommand("Transition Duration") { tracks, clips ->
+            tracks to clips.map { if (it.id == target.id) it.copy(transitionDurationSec = clamped) else it }
+        }
+    }
+
     fun applyCatalogItem(item: CatalogItem) {
         catalogRepo.markCached(item)
         when (item.kind) {

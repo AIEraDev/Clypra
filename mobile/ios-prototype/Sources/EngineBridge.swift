@@ -315,7 +315,7 @@ enum SceneJsonBuilder {
             if abs(b.startTimeSec - joinTime) > 0.25 { continue }
             let item = catalogRepo?.fetch(.transition, isOnline: false, includeBuiltIn: false)
                 .items.first(where: { $0.title == trRaw || $0.id == trRaw })
-            let dur = max(0.1, min(min(a.durationSec, b.durationSec), item?.durationSec ?? 0.6))
+            let dur = max(0.15, min(min(a.durationSec, b.durationSec), a.transitionDurationSec ?? item?.durationSec ?? 0.6))
             let half = dur * 0.5
             if timeSec < joinTime - half || timeSec > joinTime + half { continue }
             let linearT = Float(max(0, min(1, (timeSec - (joinTime - half)) / dur)))

@@ -1217,42 +1217,56 @@ final class CatalogRepository {
 
     func fetch(_ kind: CatalogKind, isOnline: Bool, includeBuiltIn: Bool = true) -> CatalogFetchResult {
         if kind == .transition {
-            let localSlideLeft = CatalogItem(
-                id: "slide-left",
-                kind: .transition,
-                category: "Slide",
-                title: "Slide Left",
-                revisionId: "local-v1",
-                contentHash: "local:slide-left",
-                colorSeedHex: 0x2563EB,
-                isBuiltIn: true,
-                isFromApi: false,
-                durationSec: 0.6,
-                renderer: "slide-left",
-                easing: "ease-in-out"
-            )
+            let localPack: [CatalogItem] = [
+                // Slide all sides
+                CatalogItem(id: "slide-left", kind: .transition, category: "Slide", title: "Slide Left", revisionId: "local-v1", contentHash: "local:slide-left", colorSeedHex: 0x2563EB, isBuiltIn: true, durationSec: 0.6, renderer: "slide-left", easing: "ease-in-out"),
+                CatalogItem(id: "slide-right", kind: .transition, category: "Slide", title: "Slide Right", revisionId: "local-v1", contentHash: "local:slide-right", colorSeedHex: 0x2563EB, isBuiltIn: true, durationSec: 0.6, renderer: "slide-right", easing: "ease-in-out"),
+                CatalogItem(id: "slide-up", kind: .transition, category: "Slide", title: "Slide Up", revisionId: "local-v1", contentHash: "local:slide-up", colorSeedHex: 0x2563EB, isBuiltIn: true, durationSec: 0.6, renderer: "slide-up", easing: "ease-in-out"),
+                CatalogItem(id: "slide-down", kind: .transition, category: "Slide", title: "Slide Down", revisionId: "local-v1", contentHash: "local:slide-down", colorSeedHex: 0x2563EB, isBuiltIn: true, durationSec: 0.6, renderer: "slide-down", easing: "ease-in-out"),
+                // Fade & Wipe all sides
+                CatalogItem(id: "wipe-left", kind: .transition, category: "Wipe", title: "Wipe Left", revisionId: "local-v1", contentHash: "local:wipe-left", colorSeedHex: 0x0E7490, isBuiltIn: true, durationSec: 0.6, renderer: "wipe-left", easing: "ease-in-out"),
+                CatalogItem(id: "wipe-right", kind: .transition, category: "Wipe", title: "Wipe Right", revisionId: "local-v1", contentHash: "local:wipe-right", colorSeedHex: 0x0E7490, isBuiltIn: true, durationSec: 0.6, renderer: "wipe-right", easing: "ease-in-out"),
+                CatalogItem(id: "wipe-up", kind: .transition, category: "Wipe", title: "Wipe Up", revisionId: "local-v1", contentHash: "local:wipe-up", colorSeedHex: 0x0E7490, isBuiltIn: true, durationSec: 0.6, renderer: "wipe-up", easing: "ease-in-out"),
+                CatalogItem(id: "wipe-down", kind: .transition, category: "Wipe", title: "Wipe Down", revisionId: "local-v1", contentHash: "local:wipe-down", colorSeedHex: 0x0E7490, isBuiltIn: true, durationSec: 0.6, renderer: "wipe-down", easing: "ease-in-out"),
+                CatalogItem(id: "wipe-diagonal", kind: .transition, category: "Wipe", title: "Wipe Diagonal", revisionId: "local-v1", contentHash: "local:wipe-diagonal", colorSeedHex: 0x0E7490, isBuiltIn: true, durationSec: 0.6, renderer: "wipe-diagonal", easing: "ease-in-out"),
+                CatalogItem(id: "dip-to-black", kind: .transition, category: "Fade", title: "Fade Black", revisionId: "local-v1", contentHash: "local:dip-to-black", colorSeedHex: 0x334155, isBuiltIn: true, durationSec: 0.7, renderer: "dip-to-black", easing: "ease-in-out"),
+                CatalogItem(id: "dip-to-white", kind: .transition, category: "Fade", title: "Fade White", revisionId: "local-v1", contentHash: "local:dip-to-white", colorSeedHex: 0x475569, isBuiltIn: true, durationSec: 0.7, renderer: "dip-to-white", easing: "ease-in-out"),
+                CatalogItem(id: "blur-fade", kind: .transition, category: "Fade", title: "Blur Fade", revisionId: "local-v1", contentHash: "local:blur-fade", colorSeedHex: 0x3B5B9A, isBuiltIn: true, durationSec: 0.6, renderer: "blur-fade", easing: "ease-in-out"),
+                // Broken / stylized
+                CatalogItem(id: "glitch", kind: .transition, category: "Broken", title: "Glitch", revisionId: "local-v1", contentHash: "local:glitch", colorSeedHex: 0x7C3AED, isBuiltIn: true, durationSec: 0.45, renderer: "glitch", easing: "linear"),
+                CatalogItem(id: "rgb-split", kind: .transition, category: "Broken", title: "RGB Split", revisionId: "local-v1", contentHash: "local:rgb-split", colorSeedHex: 0x9333EA, isBuiltIn: true, durationSec: 0.5, renderer: "rgb-split", easing: "ease-in-out"),
+                CatalogItem(id: "film-burn", kind: .transition, category: "Broken", title: "Film Burn", revisionId: "local-v1", contentHash: "local:film-burn", colorSeedHex: 0xB45309, isBuiltIn: true, durationSec: 0.6, renderer: "film-burn", easing: "ease-in-out"),
+                CatalogItem(id: "light-leak", kind: .transition, category: "Broken", title: "Light Leak", revisionId: "local-v1", contentHash: "local:light-leak", colorSeedHex: 0xD97706, isBuiltIn: true, durationSec: 0.6, renderer: "light-leak", easing: "ease-in-out"),
+                CatalogItem(id: "whip-pan", kind: .transition, category: "Broken", title: "Whip Pan", revisionId: "local-v1", contentHash: "local:whip-pan", colorSeedHex: 0x0F766E, isBuiltIn: true, durationSec: 0.35, renderer: "whip-pan", easing: "ease-out"),
+                CatalogItem(id: "zoom-blur", kind: .transition, category: "Broken", title: "Zoom Blur", revisionId: "local-v1", contentHash: "local:zoom-blur", colorSeedHex: 0x4F46E5, isBuiltIn: true, durationSec: 0.5, renderer: "zoom-blur", easing: "ease-in-out"),
+                CatalogItem(id: "circle-wipe", kind: .transition, category: "Shape", title: "Circle Wipe", revisionId: "local-v1", contentHash: "local:circle-wipe", colorSeedHex: 0x0284C7, isBuiltIn: true, durationSec: 0.6, renderer: "circle-wipe", easing: "ease-in-out"),
+                CatalogItem(id: "diamond-wipe", kind: .transition, category: "Shape", title: "Diamond Wipe", revisionId: "local-v1", contentHash: "local:diamond-wipe", colorSeedHex: 0x0284C7, isBuiltIn: true, durationSec: 0.6, renderer: "diamond-wipe", easing: "ease-in-out"),
+                CatalogItem(id: "wipe-clockwise", kind: .transition, category: "Shape", title: "Clock Wipe", revisionId: "local-v1", contentHash: "local:wipe-clockwise", colorSeedHex: 0x0284C7, isBuiltIn: true, durationSec: 0.6, renderer: "wipe-clockwise", easing: "ease-in-out"),
+                CatalogItem(id: "zoom-in", kind: .transition, category: "Zoom", title: "Zoom In", revisionId: "local-v1", contentHash: "local:zoom-in", colorSeedHex: 0x4338CA, isBuiltIn: true, durationSec: 0.5, renderer: "zoom-in", easing: "ease-in-out"),
+                CatalogItem(id: "zoom-out", kind: .transition, category: "Zoom", title: "Zoom Out", revisionId: "local-v1", contentHash: "local:zoom-out", colorSeedHex: 0x4338CA, isBuiltIn: true, durationSec: 0.5, renderer: "zoom-out", easing: "ease-in-out")
+            ]
+            let localIds = Set(localPack.map { $0.id })
             let downloaded = RemoteCatalogClient.loadDownloadedTransitions()
             downloaded.forEach { cachedIds.insert($0.id) }
             if isOnline {
                 let inMemory = remoteItemsByKind[kind]
                 let remote = inMemory ?? RemoteCatalogClient.loadCache(kind: kind)
                 let isLive = inMemory != nil && !remote.isEmpty
-                let merged = remote.contains(where: { $0.id == localSlideLeft.id }) ? remote : ([localSlideLeft] + remote)
+                let merged = localPack + remote.filter { !localIds.contains($0.id) }
                 return CatalogFetchResult(
                     items: merged,
                     isFromOfflineCache: false,
                     isLiveApi: isLive,
-                    hasCachedRemote: !merged.isEmpty,
-                    message: remote.isEmpty ? "Loading transitions from API…" : nil
+                    hasCachedRemote: !merged.isEmpty
                 )
             } else {
-                let offline = downloaded.contains(where: { $0.id == localSlideLeft.id }) ? downloaded : ([localSlideLeft] + downloaded)
+                let offline = localPack + downloaded.filter { !localIds.contains($0.id) }
                 return CatalogFetchResult(
                     items: offline,
                     isFromOfflineCache: true,
                     isLiveApi: false,
                     hasCachedRemote: !offline.isEmpty,
-                    message: "Offline — showing \(offline.count) available transition\(offline.count == 1 ? "" : "s")."
+                    message: "Offline — showing \(offline.count) available transitions."
                 )
             }
         }

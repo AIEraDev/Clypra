@@ -115,6 +115,7 @@ data class Clip(
     val effectKind: String = "None",
     val bodyEffectKind: String? = null,
     val transitionAfter: String? = null,
+    val transitionDurationSec: Double? = null,
     val catalogRevisionId: String? = null,
     val catalogContentHash: String? = null,
     val keyframes: List<Keyframe> = emptyList(),

@@ -177,6 +177,7 @@ struct Clip: Identifiable, Equatable, Codable {
     var effectKind: String = "None"
     var bodyEffectKind: String? = nil
     var transitionAfter: String? = nil
+    var transitionDurationSec: Double? = nil
     var catalogRevisionId: String? = nil
     var catalogContentHash: String? = nil
     var keyframes: [Keyframe] = []
@@ -201,7 +202,7 @@ struct Clip: Identifiable, Equatable, Codable {
         case textBgOpacity, textBgRadius, animInId, animInDuration, animOutId, animOutDuration, animLoopId
         case animLoopSpeed, fadeInSec, fadeOutSec, pan, filterPreset, filterIntensity, exposure, contrast
         case saturation, temperature, tint, brightness, vignette, grainIntensity, effectKind, bodyEffectKind
-        case transitionAfter, catalogRevisionId, catalogContentHash, keyframes, isMissing
+        case transitionAfter, transitionDurationSec, catalogRevisionId, catalogContentHash, keyframes, isMissing
     }
 
     init(
@@ -221,7 +222,7 @@ struct Clip: Identifiable, Equatable, Codable {
         filterIntensity: Float? = nil, exposure: Float = 0.0, contrast: Float = 1.0, saturation: Float = 1.0,
         temperature: Float? = nil, tint: Float? = nil, brightness: Float? = nil, vignette: Float? = nil,
         grainIntensity: Float? = nil, effectKind: String = "None", bodyEffectKind: String? = nil,
-        transitionAfter: String? = nil, catalogRevisionId: String? = nil, catalogContentHash: String? = nil,
+        transitionAfter: String? = nil, transitionDurationSec: Double? = nil, catalogRevisionId: String? = nil, catalogContentHash: String? = nil,
         keyframes: [Keyframe] = [], isMissing: Bool = false, extraFieldsJson: String? = nil
     ) {
         self.id = id; self.trackId = trackId; self.mediaAssetId = mediaAssetId; self.kind = kind; self.name = name
@@ -240,7 +241,7 @@ struct Clip: Identifiable, Equatable, Codable {
         self.filterIntensity = filterIntensity; self.exposure = exposure; self.contrast = contrast; self.saturation = saturation
         self.temperature = temperature; self.tint = tint; self.brightness = brightness; self.vignette = vignette
         self.grainIntensity = grainIntensity; self.effectKind = effectKind; self.bodyEffectKind = bodyEffectKind
-        self.transitionAfter = transitionAfter; self.catalogRevisionId = catalogRevisionId; self.catalogContentHash = catalogContentHash
+        self.transitionAfter = transitionAfter; self.transitionDurationSec = transitionDurationSec; self.catalogRevisionId = catalogRevisionId; self.catalogContentHash = catalogContentHash
         self.keyframes = keyframes; self.isMissing = isMissing; self.extraFieldsJson = extraFieldsJson
     }
 
@@ -310,6 +311,7 @@ struct Clip: Identifiable, Equatable, Codable {
         effectKind = try c.decodeIfPresent(String.self, forKey: .effectKind) ?? "None"
         bodyEffectKind = try c.decodeIfPresent(String.self, forKey: .bodyEffectKind)
         transitionAfter = try c.decodeIfPresent(String.self, forKey: .transitionAfter)
+        transitionDurationSec = try c.decodeIfPresent(Double.self, forKey: .transitionDurationSec)
         catalogRevisionId = try c.decodeIfPresent(String.self, forKey: .catalogRevisionId)
         catalogContentHash = try c.decodeIfPresent(String.self, forKey: .catalogContentHash)
         keyframes = try c.decodeIfPresent([Keyframe].self, forKey: .keyframes) ?? []
@@ -362,7 +364,7 @@ struct Clip: Identifiable, Equatable, Codable {
         try c.encodeIfPresent(temperature, forKey: .temperature); try c.encodeIfPresent(tint, forKey: .tint)
         try c.encodeIfPresent(brightness, forKey: .brightness); try c.encodeIfPresent(vignette, forKey: .vignette)
         try c.encodeIfPresent(grainIntensity, forKey: .grainIntensity); try c.encode(effectKind, forKey: .effectKind)
-        try c.encodeIfPresent(bodyEffectKind, forKey: .bodyEffectKind); try c.encodeIfPresent(transitionAfter, forKey: .transitionAfter)
+        try c.encodeIfPresent(bodyEffectKind, forKey: .bodyEffectKind); try c.encodeIfPresent(transitionAfter, forKey: .transitionAfter); try c.encodeIfPresent(transitionDurationSec, forKey: .transitionDurationSec)
         try c.encodeIfPresent(catalogRevisionId, forKey: .catalogRevisionId); try c.encodeIfPresent(catalogContentHash, forKey: .catalogContentHash)
         try c.encode(keyframes, forKey: .keyframes); try c.encode(isMissing, forKey: .isMissing)
 
@@ -457,6 +459,7 @@ struct Clip: Identifiable, Equatable, Codable {
             effectKind: self.effectKind,
             bodyEffectKind: self.bodyEffectKind,
             transitionAfter: self.transitionAfter,
+            transitionDurationSec: self.transitionDurationSec,
             catalogRevisionId: self.catalogRevisionId,
             catalogContentHash: self.catalogContentHash,
             keyframes: keyframes ?? self.keyframes,
