@@ -1217,28 +1217,42 @@ final class CatalogRepository {
 
     func fetch(_ kind: CatalogKind, isOnline: Bool, includeBuiltIn: Bool = true) -> CatalogFetchResult {
         if kind == .transition {
+            let localSlideLeft = CatalogItem(
+                id: "slide-left",
+                kind: .transition,
+                category: "Slide",
+                title: "Slide Left",
+                revisionId: "local-v1",
+                contentHash: "local:slide-left",
+                colorSeedHex: 0x2563EB,
+                isBuiltIn: true,
+                isFromApi: false,
+                durationSec: 0.6,
+                renderer: "slide-left",
+                easing: "ease-in-out"
+            )
             let downloaded = RemoteCatalogClient.loadDownloadedTransitions()
             downloaded.forEach { cachedIds.insert($0.id) }
             if isOnline {
                 let inMemory = remoteItemsByKind[kind]
                 let remote = inMemory ?? RemoteCatalogClient.loadCache(kind: kind)
                 let isLive = inMemory != nil && !remote.isEmpty
+                let merged = remote.contains(where: { $0.id == localSlideLeft.id }) ? remote : ([localSlideLeft] + remote)
                 return CatalogFetchResult(
-                    items: remote,
+                    items: merged,
                     isFromOfflineCache: false,
                     isLiveApi: isLive,
-                    hasCachedRemote: !remote.isEmpty,
+                    hasCachedRemote: !merged.isEmpty,
                     message: remote.isEmpty ? "Loading transitions from API…" : nil
                 )
             } else {
+                let offline = downloaded.contains(where: { $0.id == localSlideLeft.id }) ? downloaded : ([localSlideLeft] + downloaded)
                 return CatalogFetchResult(
-                    items: downloaded,
+                    items: offline,
                     isFromOfflineCache: true,
                     isLiveApi: false,
-                    hasCachedRemote: !downloaded.isEmpty,
-                    message: downloaded.isEmpty
-                        ? "Offline — no downloaded transitions yet."
-                        : "Offline — showing \(downloaded.count) downloaded transition\(downloaded.count == 1 ? "" : "s")."
+                    hasCachedRemote: !offline.isEmpty,
+                    message: "Offline — showing \(offline.count) available transition\(offline.count == 1 ? "" : "s")."
                 )
             }
         }

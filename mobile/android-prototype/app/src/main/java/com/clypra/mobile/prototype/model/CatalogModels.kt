@@ -1497,6 +1497,20 @@ class CatalogRepository {
 
     fun fetch(kind: CatalogKind, isOnline: Boolean, includeBuiltIn: Boolean = true): CatalogFetchResult {
         if (kind == CatalogKind.TRANSITION) {
+            val localValidationItem = CatalogItem(
+                id = "slide-left",
+                kind = CatalogKind.TRANSITION,
+                category = "Slide",
+                title = "Slide Left",
+                revisionId = "local-v1",
+                contentHash = "local:slide-left",
+                colorSeedHex = 0xFF2563EB,
+                isBuiltIn = true,
+                isFromApi = false,
+                durationSec = 0.6,
+                renderer = "slide-left",
+                easing = "ease-in-out"
+            )
             val downloaded = RemoteCatalogClient.loadDownloadedTransitions()
             downloaded.forEach { cachedIds.add(it.id) }
             if (isOnline) {
@@ -1505,26 +1519,24 @@ class CatalogRepository {
                     remoteItemsByKind[kind] = it
                 }
                 val isLive = inMemory != null && remote.isNotEmpty()
-                android.util.Log.i("ClypraTransitions", "transitions_fetch_online count=${remote.size} downloaded=${downloaded.size} live=$isLive")
+                val merged = if (remote.any { it.id == localValidationItem.id }) remote else listOf(localValidationItem) + remote
+                android.util.Log.i("ClypraTransitions", "transitions_fetch_online count=${merged.size} downloaded=${downloaded.size} live=$isLive")
                 return CatalogFetchResult(
-                    items = remote,
+                    items = merged,
                     isFromOfflineCache = false,
                     isLiveApi = isLive,
-                    hasCachedRemote = remote.isNotEmpty(),
+                    hasCachedRemote = merged.isNotEmpty(),
                     message = if (remote.isEmpty()) "Loading transitions from API…" else null
                 )
             } else {
-                android.util.Log.i("ClypraTransitions", "transitions_fetch_offline count=${downloaded.size}")
+                val offline = if (downloaded.any { it.id == localValidationItem.id }) downloaded else listOf(localValidationItem) + downloaded
+                android.util.Log.i("ClypraTransitions", "transitions_fetch_offline count=${offline.size}")
                 return CatalogFetchResult(
-                    items = downloaded,
+                    items = offline,
                     isFromOfflineCache = true,
                     isLiveApi = false,
-                    hasCachedRemote = downloaded.isNotEmpty(),
-                    message = if (downloaded.isEmpty()) {
-                        "Offline — no downloaded transitions yet."
-                    } else {
-                        "Offline — showing ${downloaded.size} downloaded transition${if (downloaded.size == 1) "" else "s"}."
-                    }
+                    hasCachedRemote = offline.isNotEmpty(),
+                    message = "Offline — showing ${offline.size} available transition${if (offline.size == 1) "" else "s"}."
                 )
             }
         }
