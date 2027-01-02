@@ -204,6 +204,8 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                 }
             }
 
+            // Search bar, kind switcher pills, and category chips (hidden on focused Transitions sheet)
+            if (kind != CatalogKind.TRANSITION) {
             // Inline search bar
             Row(
                 modifier = Modifier
@@ -343,6 +345,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                         }
                     }
                 }
+            }
             }
 
             if (result.isFromOfflineCache && result.message != null) {

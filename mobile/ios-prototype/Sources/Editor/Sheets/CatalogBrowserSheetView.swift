@@ -115,7 +115,8 @@ struct CatalogBrowserSheetView: View {
                 .accessibilityLabel("Close")
             }
 
-            // Inline Search Field
+            // Inline Search Field (hidden on focused Transitions sheet)
+            if kind != .transition {
             HStack(spacing: 8) {
                 ClypraIcon(name: .search, size: 15)
                     .foregroundColor(p.textMuted)
@@ -138,7 +139,7 @@ struct CatalogBrowserSheetView: View {
             .background(p.surfaceRaised)
             .clipShape(RoundedRectangle(cornerRadius: 11))
 
-            // Kind Switcher Pills
+            // Kind Switcher Pills (hidden on focused Transitions sheet)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     ForEach(quickKinds, id: \.0) { k, lbl in
@@ -205,6 +206,7 @@ struct CatalogBrowserSheetView: View {
                         }
                     }
                 }
+            }
             }
 
             // Offline Banner

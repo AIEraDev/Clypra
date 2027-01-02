@@ -300,7 +300,7 @@ enum RemoteCatalogClient {
                 "name": t.title,
                 "category": t.category,
                 "revisionId": t.revisionId,
-                "duration": t.durationSec,
+                "duration": t.durationSec ?? 0.5,
                 "renderer": t.renderer ?? "",
                 "easing": t.easing ?? ""
             ]

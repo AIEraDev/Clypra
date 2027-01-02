@@ -1668,7 +1668,7 @@ class PrototypeStore {
 
     suspend fun refreshCatalog(kind: CatalogKind, force: Boolean = false) {
         if (!effectiveIsOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
-        if (!force && catalogRepo.hasAttemptedRemote(kind)) return
+        if (!force && catalogRepo.hasRemote(kind)) return
         isFetchingCatalog = true
         catalogFetchingKind = kind
         catalogFailedKinds = catalogFailedKinds - kind
@@ -1746,7 +1746,6 @@ class PrototypeStore {
                         ) else it
                     }
                 }
-                catalogRepo.markTransitionDownloaded(item)
                 showToast("Transition: ${item.title}")
             }
             CatalogKind.TEXT_EFFECT -> {
