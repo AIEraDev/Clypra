@@ -33,6 +33,8 @@ struct EngineState {
     active_render_path: Option<RenderPathKind>,
     gpu: Option<Arc<GpuContext>>,
     composer: Option<(MultiTrackCompositor, u32, u32, wgpu::TextureFormat)>,
+    #[cfg(feature = "ffmpeg")]
+    transition_textures: Option<(wgpu::TextureView, wgpu::TextureView, u32, u32, wgpu::TextureFormat)>,
 }
 
 struct EngineInner {
@@ -103,6 +105,8 @@ impl Engine {
                     active_render_path: None,
                     gpu: None,
                     composer: None,
+                    #[cfg(feature = "ffmpeg")]
+                    transition_textures: None,
                 }),
                 services,
                 default_executor,
@@ -866,28 +870,45 @@ impl Engine {
         });
         #[cfg(feature = "ffmpeg")]
         if let Some((from_idx, to_idx, uniforms)) = transition_pair {
-            // Composite outgoing & incoming layers into canvas-sized intermediate textures
-            // first so aspect ratio, letterboxing, rotation, flip, scale, and filters match
-            // normal single-layer rendering (never stretch raw decoded frames edge-to-edge).
+            // Composite outgoing & incoming layers into cached canvas-sized intermediate
+            // textures first so aspect ratio, letterboxing, rotation, flip, scale, and
+            // filters match normal single-layer rendering (never stretch raw frames
+            // edge-to-edge) without allocating two GPU textures every frame.
             let fmt = presenter.format();
-            let tex_desc = |label| wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: w.max(1),
-                    height: h.max(1),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: fmt,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            };
-            let from_tex = gpu.device.create_texture(&tex_desc("Mobile Transition From"));
-            let to_tex = gpu.device.create_texture(&tex_desc("Mobile Transition To"));
-            let from_view = from_tex.create_view(&wgpu::TextureViewDescriptor::default());
-            let to_view = to_tex.create_view(&wgpu::TextureViewDescriptor::default());
+            let needs_tr_tex = !matches!(
+                &state.transition_textures,
+                Some((_, _, tw, th, tfmt)) if *tw == w.max(1) && *th == h.max(1) && *tfmt == fmt
+            );
+            if needs_tr_tex {
+                let tex_desc = |label| wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: w.max(1),
+                        height: h.max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: fmt,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                };
+                let from_tex = gpu.device.create_texture(&tex_desc("Mobile Transition From"));
+                let to_tex = gpu.device.create_texture(&tex_desc("Mobile Transition To"));
+                let from_view = from_tex.create_view(&wgpu::TextureViewDescriptor::default());
+                let to_view = to_tex.create_view(&wgpu::TextureViewDescriptor::default());
+                state.transition_textures = Some((from_view, to_view, w.max(1), h.max(1), fmt));
+            }
+            let EngineState {
+                ref mut presenter,
+                ref composer,
+                ref transition_textures,
+                ..
+            } = *state;
+            let presenter = presenter.as_mut().unwrap();
+            let composer = &composer.as_ref().unwrap().0;
+            let (from_view, to_view, _, _, _) = transition_textures.as_ref().unwrap();
             let mut from_layer = composite_layers[from_idx].clone();
             from_layer.opacity = 1.0;
             let mut to_layer = composite_layers[to_idx].clone();
@@ -895,18 +916,18 @@ impl Engine {
             let _ = composer.composite_layers(
                 &gpu.device,
                 &gpu.queue,
-                &from_view,
+                from_view,
                 std::slice::from_ref(&from_layer),
                 Some(clear),
             );
             let _ = composer.composite_layers(
                 &gpu.device,
                 &gpu.queue,
-                &to_view,
+                to_view,
                 std::slice::from_ref(&to_layer),
                 Some(clear),
             );
-            presenter.present_transition(&gpu, &composer, &from_view, &to_view, &uniforms, clear)?;
+            presenter.present_transition(&gpu, &composer, from_view, to_view, &uniforms, clear)?;
         } else {
             presenter.present_layers(&gpu, &composer, &composite_layers, clear)?;
         }
@@ -1105,8 +1126,12 @@ impl Engine {
                 continue;
             }
 
+            // Key decoder & cached frame by (layer_id, resolved_path) so two clips split
+            // from the same source video NEVER thrash a single decoder with ping-pong
+            // keyframe seeks during a transition.
+            let decoder_key = format!("{}|{}", layer.layer_id, resolved_path);
             let mut cache_guard = self.inner.decoder_cache.lock();
-            if let Some(pos) = cache_guard.iter().position(|(p, _)| p == &resolved_path) {
+            if let Some(pos) = cache_guard.iter().position(|(k, _)| k == &decoder_key) {
                 let last = cache_guard.len() - 1;
                 if pos != last {
                     let item = cache_guard.remove(pos);
@@ -1118,7 +1143,7 @@ impl Engine {
                 }
                 let opened = PortableVideoDecoder::open(&resolved_path, config, prefer_hw)
                     .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
-                cache_guard.push((resolved_path.clone(), opened));
+                cache_guard.push((decoder_key.clone(), opened));
             }
             let target_micros = layer.source_time.media_time()?.as_micros();
             let frame_dur_micros = (1_000_000.0 / (scene.project.frame_rate.max(1) as f64))
@@ -1131,7 +1156,7 @@ impl Engine {
             if !is_still_image && decoder.should_reuse_current(target_micros, frame_dur_micros) {
                 let last_guard = self.inner.last_video_layer_cache.lock();
                 if let Some((_, _, cw, ch, rot, path_kind, cached_view)) =
-                    last_guard.iter().find(|(p, _, _, _, _, _, _)| p == &resolved_path)
+                    last_guard.iter().find(|(k, _, _, _, _, _, _)| k == &decoder_key)
                 {
                     actual_render_path = *path_kind;
                     let user_scale = (layer_w / canvas_w).max(0.01);
@@ -1224,12 +1249,12 @@ impl Engine {
                         img_guard.push((resolved_path.clone(), tex_view.clone()));
                     } else {
                         let mut last_guard = self.inner.last_video_layer_cache.lock();
-                        last_guard.retain(|(p, _, _, _, _, _, _)| p != &resolved_path);
-                        if last_guard.len() >= 4 {
+                        last_guard.retain(|(k, _, _, _, _, _, _)| k != &decoder_key);
+                        if last_guard.len() >= 8 {
                             last_guard.remove(0);
                         }
                         last_guard.push((
-                            resolved_path.clone(),
+                            decoder_key.clone(),
                             decoded_pts,
                             width,
                             height,
@@ -1364,12 +1389,12 @@ impl Engine {
                     gpu.queue.submit(std::iter::once(encoder.finish()));
                     {
                         let mut last_guard = self.inner.last_video_layer_cache.lock();
-                        last_guard.retain(|(p, _, _, _, _, _, _)| p != &resolved_path);
-                        if last_guard.len() >= 4 {
+                        last_guard.retain(|(k, _, _, _, _, _, _)| k != &decoder_key);
+                        if last_guard.len() >= 8 {
                             last_guard.remove(0);
                         }
                         last_guard.push((
-                            resolved_path.clone(),
+                            decoder_key.clone(),
                             decoded_pts,
                             width,
                             height,
